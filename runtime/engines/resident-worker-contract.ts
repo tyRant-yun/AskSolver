@@ -6,6 +6,7 @@ import {
   type StorageTargetIntent,
 } from "../../contracts/solver/storage-target.ts";
 import { dcfr, layoutArgs, workerCli } from "./resident-adapter.ts";
+import { adaptiveLibrary } from "./resident-volume.ts";
 import { nativeMode } from "./resident-native-contract.ts";
 import { fullRecoverySeconds, fullSaveSeconds, fullWatchdog } from "./resident-recovery.ts";
 import { trainingArgs } from "./resident-schedule.ts";
@@ -81,6 +82,7 @@ export type WorkerRequest =
       op: "solve";
       target: Legacy | (Native & { limitMiB: number });
       input: string;
+      libraryBytes?: number;
       archive: string;
       cancel: string;
       plan: Parameters<typeof trainingArgs>[0];
@@ -89,6 +91,7 @@ export type WorkerRequest =
       op: "resume";
       intent: StorageTargetIntent;
       lease: { leasePath: string; leaseSha256: string };
+      libraryBytes?: number;
       archive: string;
       limitMiB: number;
     }
@@ -104,6 +107,15 @@ const runtimes = {
   full: { direct: true, native: false },
   native: { direct: true, native: true },
 } as const;
+
+function libraryFlags(host: WorkerHost, bytes?: number) {
+  if (adaptiveLibrary(host)) {
+    if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 1) throw Error("CUDA_FULL_DISK");
+    return ["--library-bytes", String(bytes)];
+  }
+  if (bytes !== undefined) throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
+  return [];
+}
 
 function command(host: WorkerHost, req: WorkerRequest, seconds: number, progress: boolean) {
   const timeout = ["--timeout", String(seconds)];
@@ -138,6 +150,7 @@ function command(host: WorkerHost, req: WorkerRequest, seconds: number, progress
           ...target.storage,
           "--study-limit-mib",
           String(req.limitMiB),
+          ...libraryFlags(host, req.libraryBytes),
           ...timeout,
         ],
       };
@@ -174,6 +187,7 @@ function command(host: WorkerHost, req: WorkerRequest, seconds: number, progress
                 ...(target.intent.qualityAudit ? ["--study-verify-quality"] : []),
               ]
             : []),
+          ...(direct ? libraryFlags(host, req.libraryBytes) : []),
           ...(direct && progress ? ["--phase-progress"] : []),
         ],
       };

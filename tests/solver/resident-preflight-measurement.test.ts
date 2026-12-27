@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -214,5 +214,26 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
   assert.equal(readFileSync(file,"utf8"),before);
   assert.equal(readFileSync(failure.recovery.archivePath,"utf8"),"stub");
   assert.equal(readFileSync(failure.recovery.leasePath,"utf8"),"{}");
+  const context=JSON.parse(readFileSync(join(dirname(file),"target-intent.json"),"utf8"));
+  const add=(name:string|null,raw:string,version=mainlineWorkerSource as string)=>{
+    const id=randomUUID(),folder=join(catalog.home,"jobs",id);
+    make(join(folder,"target-intent.json"),JSON.stringify({...context,sourceCommit:version}));
+    make(join(folder,"frozen.json"),readFileSync(join(dirname(file),"frozen.json"),"utf8"));
+    if(name)make(join(folder,name),raw);
+    return id;
+  };
+  const invalid=add("native-result.json","{}"),torn=add("native-result.json","{");
+  const outdated=add("native-failure.json",before,"d".repeat(40));
+  const malformedLease=add("native-failure.json",JSON.stringify({ok:false,recovery:{}}));
+  add("native-failure.json",JSON.stringify({ok:false,code:"cancelled"}));
+  add(null,"");
+  const shown=await api({op:"native-recoveries"});
+  assert(Array.isArray(shown));
+  const bad=[invalid,torn,malformedLease].map(id=>({id,kind:"unavailable",reason:"invalid-record"}));
+  const expected=[job,...bad,{id:outdated,kind:"unavailable",reason:"source-version"}];
+  assert.deepEqual(new Set<unknown>(shown),new Set<unknown>(expected));
+  for(const id of [invalid,torn,outdated,malformedLease])
+    await assert.rejects(api({op:"native-recover",id}));
+  assert.equal(readFileSync(file,"utf8"),before);
   assert.equal(catalog.list().entries.length,0);
 });

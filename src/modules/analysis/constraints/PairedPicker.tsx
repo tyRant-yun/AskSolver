@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ArchivedStudyView } from "../../../../contracts/solver/offline-turn-source";
 import { getProductLocale } from "../../../i18n/product-locale";
 import { Board } from "../../../shared/ui";
 import { readArchive } from "../archive-query";
 import { archiveNumber, frequency, lockAction } from "../archive-display";
 import { message } from "./research";
+import { HelpButton } from "./LockHelp";
+import { lockRate } from "./lock-rates";
 import {
   addObservation, applyPoint, at, bookmark, pathLabel, seatLabel, spotName, tr, type Bookmark, type Sheet,
 } from "./paired-model";
@@ -60,7 +62,7 @@ function HandPicker({ view, sheet, update, mark }: Pick<PickerProps, "sheet" | "
   }
   return <div className="pl-hands">
     <div className="pl-line">
-      <h3>{tr("实体组合", "Physical hands")} · {selected.length}/{live.length}</h3>
+      <h3>{tr("实体组合", "Physical hands")} · {selected.length}/{live.length}<HelpButton topic="hands" /></h3>
       <button type="button" onClick={() => choose(live.map(x => x.combo))}>{tr("全选可达", "All live")}</button>
       <button type="button" onClick={clear}>{tr("清空输入", "Clear input")}</button>
     </div>
@@ -81,7 +83,7 @@ function HandPicker({ view, sheet, update, mark }: Pick<PickerProps, "sheet" | "
     <div className="pl-inputs">
       {study.actions.map((name, i) => <label key={name}>{label(name)} %
         <input type="number" min="0" max="100" step="any" value={values[name] ?? ""}
-          placeholder={selected.length === 1 && first?.allocation ? tr("原 ", "Was ") + frequency(first.allocation[i]) : tr("自由", "Free")}
+          placeholder={selected.length === 1 && first?.allocation ? tr("原 ", "Was ") + lockRate(first.allocation[i]) : tr("自由", "Free")}
           onChange={e => {
             const next = { ...values, [name]: e.target.value };
             edit(next);
@@ -90,7 +92,7 @@ function HandPicker({ view, sheet, update, mark }: Pick<PickerProps, "sheet" | "
           }} />
       </label>)}
     </div>
-    <p>{tr("每手固定相同百分比。留空分配剩余概率，0 表示禁用。", "Set each selected hand. Blank leaves the remainder free. Zero forbids an action.")}</p>
+    <p>{tr("每手固定相同百分比。留空分配剩余概率，0 表示禁用。", "Set each selected hand. Blank leaves the remainder free. Zero forbids an action.")}<HelpButton topic="manual" /></p>
     {error && <p role="alert">{error}</p>}
     <button className="pl-apply" type="button" onClick={apply} disabled={!selected.length || !pending}>
       {replacing ? tr("替换已有约束", "Replace existing locks") + " (" + replacing + ") · " : ""}
@@ -101,6 +103,20 @@ function HandPicker({ view, sheet, update, mark }: Pick<PickerProps, "sheet" | "
 
 export function PairedPicker(props: PickerProps) {
   const { anchor, cursor, sheet, navigate, update, dirty } = props;
+  const included = [...sheet.points, ...sheet.observe].some(p => at(p.path, cursor.path));
+  return <PhysicalPicker anchor={anchor} cursor={cursor} navigate={navigate} dirty={dirty}
+    tools={view=><button type="button" disabled={!view || dirty || included || sheet.observe.length === 8}
+      onClick={() => view && update(addObservation(sheet, bookmark(view)))}>
+      {included ? tr("已选节点", "Included") : tr("加入观察", "Observe here")}</button>}>
+    {view=><HandPicker view={view} sheet={sheet} mark={props.mark} update={update} />}
+  </PhysicalPicker>;
+}
+
+type Browse = Pick<PickerProps,"anchor"|"cursor"|"navigate"|"dirty"> & {
+  tools?:(view?:ArchivedStudyView)=>ReactNode;
+  children:(view:ArchivedStudyView)=>ReactNode;
+};
+export function PhysicalPicker({anchor,cursor,navigate,dirty,tools,children}:Browse) {
   const current = at(anchor.study.path, cursor.path) && anchor.actor === anchor.player ? anchor : undefined;
   const [view, show] = useState<ArchivedStudyView | undefined>(current);
   const [failure, setFailure] = useState("");
@@ -129,15 +145,12 @@ export function PairedPicker(props: PickerProps) {
     const deals = cursor.path.slice(depth).filter(x => typeof x === "string").length;
     navigate({ path, indices: cursor.indices.slice(0, depth), board: cursor.board.slice(0, cursor.board.length - deals) });
   };
-  const included = [...sheet.points, ...sheet.observe].some(p => at(p.path, cursor.path));
   return <section className="pl-picker">
     <div className="pl-line">
       <button type="button" disabled={dirty || !cursor.path.length} onClick={() => up(0)}>{tr("原档根", "Study root")}</button>
       <button type="button" disabled={dirty || !cursor.path.length} onClick={() => up(cursor.path.length - 1)}>{tr("上一步", "Back")}</button>
       <span className="pl-path" title={pathLabel(cursor.path)}>{view ? spotName(bookmark(view)) : pathLabel(cursor.path)}</span>
-      <button type="button" disabled={!view || dirty || included || sheet.observe.length === 8}
-        onClick={() => view && update(addObservation(sheet, bookmark(view)))}>
-        {included ? tr("已选节点", "Included") : tr("加入观察", "Observe here")}</button>
+      {tools?.(view)}
     </div>
     {failure ? <p role="alert">{failure} <button type="button" onClick={() => refresh(x => x + 1)}>{tr("重试", "Retry")}</button></p>
       : !view ? <p role="status">{tr("读取原档策略…", "Loading source strategy…")}</p> : <>
@@ -149,16 +162,16 @@ export function PairedPicker(props: PickerProps) {
         {!!view.menu?.length && <div className="pl-next">
           <span>{tr("前往", "Follow")}</span>
           {view.menu.map(item => <button type="button" disabled={dirty || cursor.path.length >= 24}
-            key={item.index} title={frequency(item.frequency)}
+            key={item.index} title={item.card ? frequency(item.frequency) : lockRate(item.frequency)}
             onClick={() => navigate({
               path: [...cursor.path, item.card ?? item.index], indices: [...cursor.indices, item.index],
               board: item.card ? [...cursor.board, item.card] : cursor.board,
             })}>
             {item.card ?? label(view.study.actions[item.index])}
-            {item.frequency != null && <small>{frequency(item.frequency)}</small>}
+            {item.frequency != null && <small>{item.card ? frequency(item.frequency) : lockRate(item.frequency)}</small>}
           </button>)}
         </div>}
-        <HandPicker view={view} sheet={sheet} mark={props.mark} update={update} />
+        {children(view)}
       </>}
   </section>;
 }

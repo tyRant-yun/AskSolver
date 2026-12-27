@@ -108,6 +108,10 @@
     .spot-line .spot-track .spot-action small {
       white-space: nowrap;
     }
+    .spot-line .spot-track .spot-action:has([data-raise-size]) {
+      flex-wrap: wrap;
+      row-gap: 0 !important;
+    }
     .spot-line .spot-deal {
       flex-direction: row !important;
       gap: 8px !important;

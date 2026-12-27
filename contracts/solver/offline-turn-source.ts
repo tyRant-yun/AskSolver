@@ -86,6 +86,7 @@ type OfflinePosition = {
       actions: string[];
       potBb: number;
       investedBb: number[];
+      raiseMenu?: import("./raise-sizing").RaiseMenu;
     };
     actor?: 0 | 1 | null;
     action: string;
@@ -105,6 +106,7 @@ type OfflinePosition = {
   actor?: 0 | 1 | null;
   player?: 0 | 1;
   investedBb?: number[];
+  raiseMenu?: import("./raise-sizing").RaiseMenu;
   reachCombos?: number | number[];
   /** Original per-seat mass, after the fifth-card blockers and all archived actions. */
   riverEntryMass?: readonly [number, number];
@@ -140,11 +142,12 @@ export type ArchivedStudyView = OfflinePosition & {
   > & {
     rootPotBb?: number;
     reports?: boolean;
+    reportCapabilities?: { chance: boolean; contributions: boolean; evBreakdown: boolean };
     profile?: "fixed-policy-lazy/1" | "stored-values/1";
     policyEvaluationProtocol?: "fixed-policy-hybrid/1";
     policyLayout?: "policy-lossless-1" | "policy-explicit-river-window/1";
     valueStatus?: "deferred" | "equity-ready" | "ready" | "stored-deferred" | "stored-ready";
-    evaluation?: {method:"fixed-subtree-native/1"|"explicit-river-window-fixed-policy/1"|"fixed-reached-equity-native/1";archiveSha256:string;evaluatorSha256:string;cacheHit:boolean;route?:"local"|"bulk-bank"|"river-frontiers"|"turn-frontiers";estimatedBytes?:number};
+    evaluation?: {method:"fixed-subtree-native/1"|"explicit-river-window-fixed-policy/1"|"fixed-reached-equity-native/1";archiveSha256:string;evaluatorSha256:string;cacheHit:boolean;route?:"local"|"bulk-bank"|"partitioned-bank"|"river-frontiers"|"turn-frontiers";estimatedBytes?:number};
     compactPosition?: boolean;
     lockReference?: ReturnType<typeof import("./offline-study").lockReference>;
     path: (string | number)[];

@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { lockPlan, operations, type ResearchOperation } from "../../../../contracts/research";
+import { lockPlan, operations, researchOperations, type ResearchOperation } from "../../../../contracts/research";
+import { lockLimitDetail, lockLimitText } from "../../../../contracts/solver/lock-budget";
+import { getProductLocale } from "../../../i18n/product-locale";
 import { connectAnalysis } from "../client";
 
 const pair = z.tuple([z.number().nullable(), z.number().nullable()]);
@@ -70,6 +72,7 @@ export const job = z.object({
   jobId: z.string().uuid(),
   status: z.enum(["queued", "running", "cancelling", "cancelled", "succeeded", "failed", "interrupted"]),
   message: z.string().nullish(),
+  limitDetail: lockLimitDetail.optional(),
   result: result.nullish(),
 });
 export const record = z.object({
@@ -83,29 +86,37 @@ export type Attempt = z.infer<typeof record>;
 
 const envelope = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), data: z.unknown() }),
-  z.object({ ok: z.literal(false), message: z.string(), code: z.string() }),
+  z.object({ ok: z.literal(false), message: z.string(), code: z.string(), limitDetail: lockLimitDetail.optional() }),
 ]);
 
 export async function research<K extends ResearchOperation, T>(
   tool: K,
-  input: z.input<(typeof operations)[K]>,
+  input: z.input<(typeof researchOperations)[K]>,
   schema: z.ZodType<T>,
   signal?: AbortSignal,
 ): Promise<T> {
   const { token } = await connectAnalysis();
-  const timeout = AbortSignal.timeout(60_000);
+  // A queued preview belongs to the mounted editor. The worker enforces
+  // an inactivity deadline. User cancellation aborts the queued request.
+  const timeout = tool === "constraint.preview" && signal ? signal : AbortSignal.timeout(60_000);
   const response = await fetch("/api/research", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-riverline-session": token },
     body: JSON.stringify({ tool, input }),
-    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    signal: signal && timeout !== signal ? AbortSignal.any([timeout, signal]) : timeout,
   });
   const reply = envelope.safeParse(await response.json());
   if (!reply.success) throw Error("未收到研究服务的有效回执。");
-  if (!reply.data.ok) throw Error(reply.data.message || reply.data.code);
+  if (!reply.data.ok) throw Error(reply.data.limitDetail
+    ? lockLimitText(reply.data.limitDetail,getProductLocale()==="en") : reply.data.message || reply.data.code);
   const parsed = schema.safeParse(reply.data.data);
   if (!parsed.success) throw Error("回执字段与工作台不一致，请检查研究服务版本。");
-  return parsed.data;
+  const data = parsed.data;
+  if (data && typeof data==="object" && "status" in data && data.status==="failed" && "limitDetail" in data && data.limitDetail) {
+    const detail = lockLimitDetail.parse(data.limitDetail);
+    return { ...data, message: lockLimitText(detail,getProductLocale()==="en") };
+  }
+  return data;
 }
 
 export function message(error: unknown) {

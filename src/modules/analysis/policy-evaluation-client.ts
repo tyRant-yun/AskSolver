@@ -4,7 +4,7 @@ import type { ArchivedStudyView, OfflineTurnView } from "../../../contracts/solv
 import { connectAnalysis } from "./client";
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
-import {policyRootState,type RootState,type RootAction} from "../../../contracts/solver/policy-evaluation";
+import {policyRootState,type RootState,type RootAction,type PolicyLimitDetail} from "../../../contracts/solver/policy-evaluation";
 export type RootPolicyEvaluation=RootState;
 export type RootEvaluationAction=RootAction;
 export type PolicyMetricStatus="deferred"|"loading"|"ready"|"error"|"not-applicable";
@@ -15,6 +15,8 @@ export type CurrentPolicyMetrics = {
   ev: PolicyMetricStatus;
   equityError?: string;
   evError?: string;
+  equityLimit?: PolicyLimitDetail;
+  evLimit?: PolicyLimitDetail;
 };
 
 export function validateRootPolicyEvaluation(value:unknown,identity:string):RootPolicyEvaluation{
@@ -38,6 +40,14 @@ export async function rootPolicyEvaluation(action:RootEvaluationAction,studyId:s
   return validateRootPolicyEvaluation(data,identity);
 }
 const active=(s:RootPolicyEvaluation["status"])=>s==="queued"||s==="running";
+// An automatic foreground subscription would keep a paused bank running
+// even after its background owner was cancelled. Read the immutable result
+// only after completion. Explicit tools and non-root projections stay free.
+export function mayReadSelectedPolicyValues(
+  selectedRoot:boolean, managed:boolean, status:RootPolicyEvaluation["status"]|undefined,
+) {
+  return !managed || !selectedRoot || status==="complete";
+}
 export function shouldAutoStartRoot(status:RootPolicyEvaluation["status"],allowAuto:boolean,attempted:boolean){
   return status==="idle"&&allowAuto&&!attempted;
 }
@@ -64,7 +74,7 @@ export function useRootPolicyEvaluation(study:string,view:OfflineTurnView|undefi
   useEffect(()=>{allowRef.current=allowAuto;},[allowAuto]);
   useEffect(()=>{
     if(!key||!identity||busy)return;
-    let stopped=false,timer:number|undefined,controller:AbortController|undefined,delay=1500;
+    let stopped=false,timer:number|undefined,controller:AbortController|undefined,delay=40;
     async function poll(){
       if(stopped||document.hidden)return schedule();
       const abort=new AbortController();controller=abort;
@@ -75,8 +85,9 @@ export function useRootPolicyEvaluation(study:string,view:OfflineTurnView|undefi
           // This starts the root bank once for the accepted strategy archive.
           next=await rootPolicyEvaluation("start-root",study,identity!,abort.signal);
         }
-        if(!stopped&&!abort.signal.aborted){setRecord({key:key!,value:next});delay=active(next.status)?1500:6000;}
+        if(!stopped&&!abort.signal.aborted){setRecord({key:key!,value:next});delay=active(next.status)?Math.min(1200,delay*2):6000;}
       }catch{
+        delay=3000;
         if(!stopped&&!abort.signal.aborted)setRecord(old=>({key:key!,value:old&&old.key===key?old.value:undefined,error:"POLICY_ROOT_STATUS_UNAVAILABLE"}));
       }finally{schedule();}
     }

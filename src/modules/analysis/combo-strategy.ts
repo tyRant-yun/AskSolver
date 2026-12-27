@@ -1,6 +1,6 @@
 import {projectConditionalFrequency,conditionalFrequencyLabel} from "./conditional-frequency-display";
 import type { ProductLocale } from "../../../contracts/product-locale";
-import { actionLabel, type ActionSizeContext } from "./action-label";
+import { actionPresentation, type ActionSizeContext } from "./action-label";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import type { ResultRow } from "./ResultViews";
 
@@ -24,14 +24,14 @@ export function comboStrategyEntries(
       frequency > 1
     )
       return [];
-    const label = actionLabel(action, sizeContext, locale);
-    const [name, potSize] = label.split(" · ");
+    const { name, label, size: potSize, compactSize, raise } = actionPresentation(action, sizeContext, locale);
     return [
       {
         action,
         label,
         name,
         potSize,
+        raiseSize: raise ? compactSize : undefined,
         frequency,
         originalFrequency:row.allocation?.[index],
         displayLabel:conditionalFrequencyLabel(display,index),

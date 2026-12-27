@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lockLimitDetail } from "./solver/lock-budget.ts";
 import { lockPlan } from "./research.ts";
 import { action, card, digest, hand, pairedVersion, path, seat } from "./research-paired.ts";
 
@@ -20,12 +21,27 @@ const target = info.extend({
     referenceJointMass: z.number().positive(),
   })).min(1).max(1326),
 });
+export const traversalVersion = "physical-window-work/1";
+export const maxPairedWork = 250_000_000;
+const width = pos.max(1326);
 const cost = z.strictObject({
-  nodes: pos.max(20000), pairCells: pos.max(20000000), terminalCells: pos, actionCells: z.tuple([count, count]),
-  maxDepth: count, work: pos.max(250000000), estimatedBytes: pos.max(1024 ** 3),
-  estimatedReaderBytes: pos.max(2 * 1024 ** 3), estimatedArchiveBytes: pos.max(1024 ** 2),
+  nodes: pos, pairCells: pos.max(20_000_000), terminalCells: pos, actionCells: z.tuple([count, count]),
+  maxDepth: count, work: pos.max(maxPairedWork), estimatedBytes: pos.safe(),
+  estimatedReaderBytes: pos.safe(), estimatedArchiveBytes: pos.max(1024 ** 2),
   backend: z.literal("cpu-fp64"), rounds: pos.max(4096), vramBytes: z.literal(0),
-});
+  traversal: z.strictObject({
+    protocol: z.literal(traversalVersion), widths: z.tuple([width, width]), work: pos.max(maxPairedWork),
+  }).optional(),
+}).refine(c => {
+  // Historical jobs predate traversal accounting and keep their old limit.
+  if (!c.traversal) return c.nodes <= 20_000;
+  const { widths: [a, b], work } = c.traversal;
+  const [x, y] = c.actionCells;
+  return work === c.nodes * (1024 + a + b) && c.maxDepth <= 96 &&
+    c.pairCells === c.nodes * a * b && c.terminalCells <= c.pairCells &&
+    c.terminalCells % (a * b) === 0 && x % a === 0 && y % b === 0 &&
+    c.work === work + (c.terminalCells + x + y) * (2 * c.rounds + 10);
+}, "窗口物理规模或配对工作量不一致");
 
 export const pairedHeader = z.strictObject({
   version: z.literal(pairedVersion), referenceStudyId: digest, referenceRoot: path, referencePath: path,
@@ -82,7 +98,7 @@ const id = z.string().uuid();
 export const pairedPreview = pairedHeader.extend({ ...binding, intentId: id });
 export const pairedResult = pairedReport.extend({ ...binding, jobId: id, evidenceSha256: digest });
 export const pairedStatus = z.enum(["queued", "running", "cancelling", "cancelled", "failed", "interrupted", "succeeded"]);
-export const pairedJob = z.object({ jobId: id, status: pairedStatus, message: z.string().optional(), result: pairedResult.optional() });
+export const pairedJob = z.object({ jobId: id, status: pairedStatus, message: z.string().optional(), limitDetail: lockLimitDetail.optional(), result: pairedResult.optional() });
 export const pairedHistory = z.array(z.object({
   jobId: id, status: pairedStatus, version: z.string().optional(), referenceStudyId: digest.optional(),
   referencePath: path.optional(),

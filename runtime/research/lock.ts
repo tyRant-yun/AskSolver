@@ -1,17 +1,20 @@
-import { spawn } from "node:child_process";
+import { InspectionPages } from "./inspection-pages.ts";
+import { lockProcess } from "./lock-process.ts";
+import { admitLock, checkLockPeak, lockLimit, lockWorkerFailure, policyReaderMinimum, publicLockDetail, type LockPlatform, type LockGrant } from "./lock-budget.ts";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmdirSync, rmSync, statfsSync, lstatSync } from "node:fs";
+import { existsSync, mkdirSync, rmdirSync, rmSync, lstatSync } from "node:fs";
 import { freemem } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { lockPlan,type LockPlan } from "../../contracts/research.ts";
+import { isExperiment, lockPlan, type ConstraintPlan, type LockPlan } from "../../contracts/research.ts";
 import { policySolvePlan, type SolvePlan } from "../../contracts/research-solve.ts";
 import { frozenPolicySource, storageTargetIntent, storageTargetWitness, storageVerification, storageValueCoverage, storageTargetExpectation } from "../../contracts/solver/storage-target.ts";
 import { frozenSourceDigest, verifyStorageTargetBinding } from "../engines/storage-target-binding.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
 import { requirePolicySolve, policySolveStreet, newNodeLockUnavailable } from "./policy-solve.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
-import { cap, M,archivePublicationIdentity } from "../analysis/managed-studies.ts";
+import { workspaceSpace } from "../desktop-storage.ts";
+import { M,archivePublicationIdentity } from "../analysis/managed-studies.ts";
 import { PolicyArchiveReader,policyArchiveLayout } from "../engines/policy-archive-reader.ts";
 import { StudyS1 } from "../engines/study-s1.ts";
 import { studyMeta, studyNode } from "../../contracts/solver/offline-study.ts";
@@ -20,7 +23,9 @@ import { hash } from "../store.ts";
 import { type Cpu, problem } from "./observe.ts";
 import { compileSolve } from "./model.ts";
 import { qualityTargetCbb } from "../../contracts/study-quality.ts";
-import { pairedCommit, pairedFeatures, pairedWorker } from "./paired-worker.ts";
+import { experimentVersion } from "../../contracts/research-opponent.ts";
+import { readOpponentReceipt } from "./opponent-evidence.ts";
+import { adaptiveLock, opponentWorker, pairedCommit, pairedFeatures, pairedWorker } from "./paired-worker.ts";
 import { pairedBinding, readPairedReceipt } from "./paired-evidence.ts";
 
 const size = z.number().int().nonnegative();
@@ -225,11 +230,11 @@ except (LockMemoryError,MemoryError):
 except (ValueError,KeyError,IndexError) as e:
     print(json.dumps(dict(error=str(e)[:300] if isinstance(e,ValueError) else '无效节点或组合')))
 `;
-function worker(
+async function worker(
   cpu: Cpu,
   plan: LockPlan,
   signal: AbortSignal,
-  memoryBytes: number,
+  grant: LockGrant,
   output?: string,
 ) {
   const entry = cpu.find(plan.studyId);
@@ -253,100 +258,61 @@ function worker(
     );
   const stamp=archivePublicationIdentity(entry.archive);
   const host=policy?cpu.host.policyHost!:cpu.host;
-  return new Promise<Record<string, unknown>>((accept, reject) => {
-    const child = spawn(
-      host.python,
-      [
-        "-I",
-        "-B",
-        "-c",
-        policy?policyScript:script,
-        host.evaluationRoot,
-        entry.archive,
-        ...(policy?[plan.studyId,"--memory-bytes",String(memoryBytes),"--source-nodes",String(sourceNodes)]:[String(memoryBytes),String(sourceNodes)]),
-      ],
-      {
-        windowsHide: true,
-        env: { ...process.env, OPENBLAS_NUM_THREADS: "1" },
-        stdio: "pipe",
-      },
-    );
-    const stop = () => {
-      child.kill();
-    };
-    signal.addEventListener("abort", stop, { once: true });
-    if (signal.aborted) stop();
-    const timer = setTimeout(stop, output ? 120000 : 30000);
-    let raw = "";
-    child.stdout.setEncoding("utf8").on("data", (part) => {
-      raw += part;
-      if (raw.length > 1024 * 1024) stop();
-    });
-    child.stderr.resume();
-    child.stdin.on("error", () => {});
-    child.once("error", () =>
-      reject(problem("WORKER_ERROR", "无法启动 CPU 研究模块")),
-    );
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-      try {
-        const reply = JSON.parse(raw);
-        if (reply.error)
-          return reject(
-            problem(
-              reply.code === "RESOURCE_LIMIT"
-                ? "RESOURCE_LIMIT"
-                : "LOCK_INVALID",
-              policy ? (reply.code==="RESOURCE_LIMIT"?"河牌锁定窗口超过资源预算":"参考策略、锁定输入或约束窗口未通过核对") : reply.error,
-            ),
-          );
-        if (code !== 0 || !reply.result || reply.result.referenceStudyId !== plan.studyId ||
-          hash(archivePublicationIdentity(entry.archive))!==hash(stamp))
-          throw Error();
-        if(policy)checkReference(reply.result,plan);
-        accept(reply.result);
-      } catch {
-        reject(
-          problem(
-            "WORKER_ERROR",
-            "约束计算已停止或无法核对结果，请检查研究档、计算规模和运行环境",
-          ),
-        );
-      }
-    });
-    child.stdin.end(
-      JSON.stringify({ ...plan, action: output ? "solve" : "preview", output }),
-    );
-  });
+  const memory = String(grant.memoryBytes);
+  const { raw, code } = await lockProcess(host.python, [
+    policy ? policyScript : script, host.evaluationRoot, entry.archive,
+    ...(policy ? [plan.studyId, "--memory-bytes", memory, "--source-nodes", String(sourceNodes)]
+               : [memory, String(sourceNodes)]),
+  ], JSON.stringify({ ...plan, action: output ? "solve" : "preview", output }), signal, grant, !!output);
+  let reply: unknown;
+  try { reply = JSON.parse(raw); }
+  catch { throw problem("WORKER_ERROR", "无法解析约束计算回执"); }
+  if (code === 1 && reply && typeof reply === "object" && "code" in reply) {
+    if (reply.code === "RESOURCE_LIMIT") throw lockWorkerFailure(reply);
+    if (reply.code === "LOCK_INVALID")
+      throw problem("LOCK_INVALID", "参考策略、锁定输入或约束窗口未通过核对");
+  }
+  if (code !== 0 || !reply || typeof reply !== "object" || !("result" in reply) ||
+      !reply.result || typeof reply.result !== "object" || !("referenceStudyId" in reply.result) ||
+      reply.result.referenceStudyId !== plan.studyId)
+    throw problem("WORKER_ERROR", "无法核对约束计算结果，请检查研究档和计算模块");
+  if (!cpu.find(plan.studyId) || hash(archivePublicationIdentity(entry.archive)) !== hash(stamp))
+    throw problem("STALE_PREVIEW", "参考档发生变化，请重新预览");
+  if (policy) checkReference(reply.result, plan);
+  return reply.result as Record<string, unknown>;
 }
 
 export function lockService(
   cpu: Cpu,
   allowed: () => boolean,
   available = freemem,
-  platform?: import("../desktop-platform.ts").DesktopPlatform,
+  platform?: LockPlatform,
 ) {
   const { catalog } = cpu;
   const issued = new Map<
     string,
-    { previewId: string; digest: string; expires: number }
+    { previewId: string; digest: string; expires: number; peak?: number; diskBytes?: number }
   >();
+  const pages=new InspectionPages();
   let previewing: AbortController | undefined;
   const identity = (plan: Submit["plan"], frame?: string,evidence?:ReturnType<typeof referenceBinding>) =>
     hash({
       plan,
       source: "kind" in plan ? cpu.solveSource : evidence?cpu.policyLockSource:cpu.lockSource,
-      ...(evidence && !("kind" in plan) && plan.paired
-        ? { policyWindow: plan.paired.version, engineCommit: pairedCommit, evidence }
-        : evidence ? { policyWindow: "policy-explicit-river-window/1", evidence } : {}),
+      ...(evidence && !("kind" in plan)
+        ? isExperiment(plan)
+          ? { policyWindow: experimentVersion, engineCommit: pairedCommit, evidence }
+          : plan.paired
+            ? { policyWindow: plan.paired.version, engineCommit: pairedCommit, evidence }
+            : { policyWindow: "policy-explicit-river-window/1", evidence }
+        : {}),
       ...("kind" in plan ? { qualityTarget: "fractional-cbb/1", newStorage:"complete-strategy-only/1" } : {}),
       frame,
     });
   function issue<P extends Submit["plan"]>(
     plan: P,
     frame?: string,
-    blocked = false, evidence?:ReturnType<typeof referenceBinding>,
+    blocked = false, evidence?:ReturnType<typeof referenceBinding>, peak?: number, diskBytes?: number,
   ) {
     const previewId = identity(plan, frame,evidence);
     const intentId = randomUUID();
@@ -355,7 +321,7 @@ export function lockService(
         if (item.expires <= Date.now() || issued.size >= 256) issued.delete(id);
       issued.set(intentId, {
         previewId,
-        digest: hash(plan),
+        digest: hash(plan), peak, diskBytes,
         expires: Date.now() + 15 * 60 * 1000,
       });
     }
@@ -370,71 +336,82 @@ export function lockService(
       requirePolicySolve(cpu,plan);
       return;
     }
-    if (plan.paired && !pairedFeatures(cpu))
+    if (isExperiment(plan)) {
+      if (pairedFeatures(cpu)?.opponentProtocol!==experimentVersion)
+        throw problem("LOCK_UNAVAILABLE","未启用与原始策略读取器同源的对手模型模块，请检查完整组件");
+    } else if (plan.paired && !pairedFeatures(cpu))
       throw problem("LOCK_UNAVAILABLE", "当前未启用经过核验的三街配对研究模块");
     // Production constraints may write the new complete policy window only.
     if(!cpu.policyLockSource||!cpu.host?.policyHost?.policyWindow)
       throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
   }
-  function guardMemory(required = 258 * M) {
-    const free = available();
-    if (
-      !Number.isSafeInteger(free) ||
-      !Number.isSafeInteger(required) ||
-      required < 0 ||
-      free - 768 * M < required
-    )
-      throw problem("RESOURCE_LIMIT", "可用内存不足，请先释放内存");
-    return Math.min(2 * 1024 * M, free - 768 * M);
+  function admission(plan: ConstraintPlan) {
+    check(plan);
+    const entry = cpu.find(plan.studyId);
+    if (!entry) throw problem("REFERENCE_REQUIRED","无法找到参考档");
+    if (!isExperiment(plan) && !plan.paired) routePolicy(cpu,plan);
+    else if (entry.analysisProfile !== "fixed-policy-lazy/1" ||
+             policyArchiveLayout(entry.archive,plan.studyId) !== "policy-lossless-1")
+      throw problem("LOCK_UNAVAILABLE","仅支持已登记的完整原始策略档");
+    return {
+      floor: policyReaderMinimum(entry.archive),
+      ceiling: adaptiveLock ? undefined : 2 * 1024 * M,
+    };
   }
   const windowCost = z.object({
-    estimatedBytes: size.positive().max(1024 * M),
-    estimatedReaderBytes: size.positive().max(2 * 1024 * M),
-    estimatedArchiveBytes: size.positive().max(1024 * M),
+    estimatedBytes: size.positive().safe(),
+    estimatedReaderBytes: size.positive().safe(),
+    estimatedArchiveBytes: size.positive().safe(),
   });
-  function pairedRoom() {
-    // The report is journalled, never debited as a new Study in the catalog.
-    const fs = statfsSync(catalog.home);
-    if (fs.bavail * fs.bsize < (64 + 2) * M)
-      throw problem("RESOURCE_LIMIT", "研究作业记录空间不足");
+  // Include a durable job event in each quote. Paired reports have no
+  // derived archive. Existing library files are already reflected in free.
+  const journalBytes = 2*M;
+  function archiveRoom(required = journalBytes) {
+    let available: number;
+    try { available=workspaceSpace(catalog.library).availableBytes; }
+    catch { throw lockLimit("disk-sample",null,null); }
+    if (!Number.isSafeInteger(required)||required<=0) throw problem("WORKER_ERROR","工作空间估算无效");
+    if (required > available) throw lockLimit("disk", required, available);
+    return required;
   }
-  async function preview(plan: LockPlan) {
+  async function preview(plan: ConstraintPlan, request?: AbortSignal) {
+    request?.throwIfAborted();
     check(plan);
     if (previewing || cpu.busy()) throw problem("BUSY", "正在预览另一项约束");
     catalog.ensureWritable();
     if (plan.root.some((step, i) => plan.path[i] !== step))
       throw problem("WINDOW_MISMATCH", "观察根必须覆盖锁定节点");
-    const release = cpu.acquire("");
     const controller = (previewing = new AbortController());
     try {
-      if (plan.paired) {
-        pairedRoom();
-        const r = await pairedWorker({ cpu, plan, signal: controller.signal, memoryBytes: guardMemory() }, "preview");
+      const pending = request ? AbortSignal.any([request, controller.signal]) : controller.signal;
+      return await admitLock({ platform, signal: pending, available, ...admission(plan) }, async (signal, grant) => {
         check(plan);
-        controller.signal.throwIfAborted();
-        guardMemory(r.cost.estimatedBytes + r.cost.estimatedReaderBytes);
-        return { ...r, engineCommit: pairedCommit, ...issue(plan, undefined, false, pairedBinding(r)) };
-      }
-      const result = await worker(cpu, plan, controller.signal, guardMemory());
-      check(plan);
-      const cost = windowCost.parse(result.cost);
-      guardMemory(cost.estimatedBytes + cost.estimatedReaderBytes);
-      const fs = statfsSync(catalog.library);
-      if (
-        cost.estimatedArchiveBytes >
-        Math.min(
-          fs.bavail * fs.bsize - 64 * M,
-          cap -
-            catalog
-              .list()
-              .entries.reduce((s, e) => s + e.receipt.archiveBytes, 0),
-        )
-      )
-        throw problem("RESOURCE_LIMIT", "研究库预算或磁盘空间不足");
-      return { ...result, ...issue(plan,undefined,false,routePolicy(cpu,plan)?referenceBinding(result,plan):undefined) };
+        if (cpu.busy()) throw problem("BUSY", "正在运行其他求解任务");
+        const release = cpu.acquire("");
+        try {
+          if (isExperiment(plan) || plan.paired) {
+            archiveRoom();
+            const r = isExperiment(plan)
+              ? await opponentWorker({cpu,plan,signal,grant,pages}, "preview")
+              : await pairedWorker({cpu,plan,signal,grant}, "preview");
+            check(plan);
+            signal.throwIfAborted();
+            const peak = checkLockPeak(r.cost,grant);
+            return { ...r, engineCommit: pairedCommit, ...issue(plan, undefined, false, pairedBinding(r), peak,journalBytes) };
+          }
+          const result = await worker(cpu, plan, signal, grant);
+          check(plan);
+          signal.throwIfAborted();
+          const cost = windowCost.parse(result.cost);
+          const peak = checkLockPeak(cost,grant);
+          const diskBytes=archiveRoom(cost.estimatedArchiveBytes+journalBytes);
+          return { ...result, ...issue(plan,undefined,false,referenceBinding(result,plan),peak,diskBytes) };
+        } finally {
+          release();
+        }
+      });
     } finally {
       previewing = undefined;
-      release();
     }
   }
   async function solvePreview(plan: SolvePlan) {
@@ -468,7 +445,7 @@ export function lockService(
   }
   const home = join(catalog.home, "experiments");
   const pending = (id: string) => resolve(catalog.library, id + ".rls");
-  async function execute(input: Submit, jobId: string, signal: AbortSignal) {
+  async function execute(input: Submit, jobId: string, signal: AbortSignal, grant?: LockGrant) {
     const plan = input.plan;
     check(plan);
     if ("kind" in plan) {
@@ -501,19 +478,23 @@ export function lockService(
         throw Error("基础求解档案摘要不匹配");
       return { studyId: event.key, receipt };
     }
-    if (plan.paired) {
-      if (cpu.busy() || previewing) throw problem("BUSY", "已有其他求解或预检任务在运行");
-      pairedRoom();
+    if (!grant) throw problem("WORKER_ERROR","锁定任务缺少资源授权");
+    if (isExperiment(plan) || plan.paired) {
+      if (cpu.busy()) throw problem("BUSY", "已有其他求解或预检任务在运行");
+      archiveRoom();
       const release = cpu.acquire("");
       try {
-        const r = await pairedWorker({ cpu, plan, signal, memoryBytes: guardMemory() }, "solve");
+        const r = isExperiment(plan)
+          ? await opponentWorker({cpu,plan,signal,grant}, "solve")
+          : await pairedWorker({cpu,plan,signal,grant}, "solve");
+        checkLockPeak(r.cost, grant);
         check(plan);
         signal.throwIfAborted();
         const previewId = identity(plan, undefined, pairedBinding(r));
         if (input.previewId !== previewId)
           throw problem("STALE_PREVIEW", "参考策略、求解引擎或预检证据已变化");
         const body = { ...r, jobId, plan, previewId, engineCommit: pairedCommit };
-        pairedRoom();
+        archiveRoom();
         return { ...body, evidenceSha256: hash(body) };
       } finally {
         release();
@@ -527,15 +508,15 @@ export function lockService(
     const sourceStamp=policy?archivePublicationIdentity(source.archive):undefined;
     const dir = join(home, jobId);
     // Another desktop solver may own the publisher even when the lock queue is empty.
-    if (cpu.busy() || previewing)
+    if (cpu.busy())
       throw problem("BUSY", "其他求解任务占用解库，请在其完成后重新预览");
     const release = cpu.acquire(dir);
     const temp = pending(jobId);
     try {
       mkdirSync(dir);
-      const result = await worker(cpu, plan, signal, guardMemory(), temp);
+      const result = await worker(cpu, plan, signal, grant, temp);
       const cost = windowCost.parse(result.cost);
-      guardMemory(cost.estimatedBytes + cost.estimatedReaderBytes);
+      checkLockPeak(cost,grant);
       signal.throwIfAborted();
       const studyId = studyDigest.parse(result.manifestSha256);
       const publicationIdentity=archivePublicationIdentity(temp);
@@ -654,17 +635,29 @@ export function lockService(
   }
   async function run(input: Submit, jobId: string, signal: AbortSignal) {
     try {
-      // Solve plans already enter the compact CPU gate. The journal owns
+      // Compact solve already has its own gate. The job journal owns
       // cancellation and a verified publication still wins a cancellation race.
-      if (!platform || "kind" in input.plan) return await execute(input, jobId, signal);
-      return await platform.run({
-        kind:"node-lock",priority:"background",signal,interruptible:true,
-      }, async admitted=>{
-        try { return await execute(input, jobId, admitted); }
-        catch (error) { admitted.throwIfAborted(); throw error; }
-      });
+      if ("kind" in input.plan) return await execute(input, jobId, signal);
+      let item = issued.get(input.intentId);
+      if (!item) {
+        // A queued job can outlive the process or the in-memory preview map.
+        // Recompute its quote with a fresh grant and the same source binding.
+        const fresh = await preview(input.plan,signal);
+        item=issued.get(fresh.intentId);
+        issued.delete(fresh.intentId);
+      }
+      if (!item || item.previewId!==input.previewId || item.digest!==hash(input.plan) ||
+          !item.peak || !item.diskBytes)
+        throw problem("STALE_PREVIEW","参考策略或约束预览已变化，请重新预览");
+      const { peak, diskBytes }=item;
+      return await admitLock({ platform, signal, available, ...admission(input.plan), peak, diskBytes, execution:true },
+        (admitted, grant) => {
+          archiveRoom(diskBytes);
+          return execute(input,jobId,admitted,grant);
+        });
     } catch (err) {
       if (err instanceof Error && err.name==="AbortError" && !signal.aborted) jobs.cancel(jobId);
+      if (publicLockDetail(err).limitDetail) throw err;
       // Native process and filesystem failures can contain private workspace paths.
       if (
         err instanceof Error &&
@@ -694,6 +687,8 @@ export function lockService(
         const job = jobs.get(jobId);
         if (job.result?.version === "node-lock/2")
           job.result = readPairedReceipt(jobId, job.result);
+        if (job.result?.version === experimentVersion)
+          job.result = readOpponentReceipt(jobId, job.result);
         return job;
       },
     },
@@ -723,6 +718,7 @@ export function lockService(
     },
     close() {
       previewing?.abort();
+      pages.clear();
       return jobs.close();
     },
   };

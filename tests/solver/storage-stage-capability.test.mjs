@@ -54,6 +54,9 @@ test("stage capability binds exact payload files and only the real probed profil
   const f=fixture(); t.after(()=>rmSync(f.root,{recursive:true,force:true}));
   const cap=f.run();
   assert.equal(cap.protocol,"asksolver-storage-target/1");
+  assert(!("libraryBudget" in cap));
+  assert.equal(f.run({...f.probe,libraryBudget:"workspace-bytes/1"}).libraryBudget,"workspace-bytes/1");
+  assert.throws(()=>f.run({...f.probe,libraryBudget:"workspace-bytes/2"}),/handshake/);
   assert.equal(cap.buildSha256,f.nativeHash);
   assert.deepEqual(cap.profiles,["s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"]);
   assert(cap.files.some(x=>x.path==="gpu/cuda/worker/packed_native.py"));

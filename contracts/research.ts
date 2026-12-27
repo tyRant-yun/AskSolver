@@ -6,6 +6,7 @@ import {actionResponseQuery} from "./research-action-response.ts";
 import { knowledgeSearch, theoryTopic } from "./research-knowledge.ts";
 export type { TheoryTopic } from "./research-knowledge.ts";
 import { spot, solvePlan } from "./research-solve.ts";
+import { experimentPlan, type ExperimentPlan } from "./research-opponent.ts";
 import { pairedRequest, validatePaired } from "./research-paired.ts";
 
 export const researchVersion = "riverline-research/1";
@@ -70,6 +71,14 @@ export const lockPlan = z
   .superRefine(validatePaired);
 export type LockPlan = z.infer<typeof lockPlan>;
 
+// The original lock plan remains the contract for a derived window and node-lock/2.
+// Opponent studies are self-contained experiment receipts and never create a Study.
+export const constraintPlan = z.union([lockPlan, experimentPlan]);
+export type ConstraintPlan = z.infer<typeof constraintPlan>;
+export function isExperiment(plan: ConstraintPlan): plan is ExperimentPlan {
+  return plan.rule.kind === "opponent";
+}
+
 export const operations = {
   "theory.lookup":z.strictObject({topic:theoryTopic}),
   "theory.search": knowledgeSearch,
@@ -121,6 +130,14 @@ export const operations = {
   "job.cancel": z.object({ jobId: id }).strict(),
   "job.list": z.object({}).strict(),
 };
+// Bridge consumers must opt in after reviewing the experiment confirmation and
+// evidence UI. Existing manual-lock agents cannot describe a multi-rule plan.
+export const experimentSubmit = operations["experiment.submit"].extend({plan:experimentPlan});
+export const researchOperations = {
+  ...operations,
+  "constraint.preview": constraintPlan,
+  "experiment.submit": z.union([operations["experiment.submit"], experimentSubmit]),
+};
 export type ResearchOperation = keyof typeof operations;
 export const readOperations = new Set<ResearchOperation>([
   "theory.lookup",
@@ -145,4 +162,4 @@ export const readOperations = new Set<ResearchOperation>([
 ]);
 export type ResearchReply =
   | { ok: true; data: unknown }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; limitDetail?: import("./solver/lock-budget.ts").LockLimitDetail };

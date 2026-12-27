@@ -1,13 +1,14 @@
 import { useProductLocale } from "../../i18n/product-locale";
 import type { CurrentPolicyMetrics, PolicyMetricStatus, RootPolicyEvaluationState } from "./policy-evaluation-client";
-import { policyIssueText, policyMetricIssue } from "./policy-metric-issue";
+import { fixedPolicyLimit, policyIssueText, policyLimitText, policyMetricIssue } from "./policy-metric-issue";
 import "./policy-value-status.css";
 
 export function CurrentPolicyValueStatus({value,retryEv,retryEq}:{value:CurrentPolicyMetrics;retryEv:()=>void;retryEq:()=>void}){
   const {locale}=useProductLocale(), en=locale==="en";
   const label=(status:PolicyMetricStatus)=>en?({deferred:"Waiting",loading:"Reading",ready:"Ready",error:"Unavailable","not-applicable":"—"}[status]):({deferred:"待计算",loading:"计算中",ready:"已就绪",error:"暂不可用","not-applicable":"—"}[status]);
   function hint(name: string, state: PolicyMetricStatus, error?: string) {
-    const text = state === "error" ? policyIssueText(error, en) : label(state);
+    const details=policyLimitText(name==="EQ"?value.equityLimit:value.evLimit,en);
+    const text = state === "error" ? [policyIssueText(error, en),details].filter(Boolean).join(" ") : label(state);
     if (name !== "EQ") return text;
     if (!value.equityBySeat) return value.selectedPlayer === undefined ? text :
       [value.selectedPlayer === 0 ? "OOP" : "IP", "EQ", text].join(" ");
@@ -18,7 +19,9 @@ export function CurrentPolicyValueStatus({value,retryEv,retryEq}:{value:CurrentP
     value.equityBySeat?.[value.selectedPlayer] !== "ready";
   return <div className="policy-current-status" aria-label={en?"Current node values":"当前节点估值"}>
     {([["EQ",value.equity,value.equityError,retryEq],["EV",value.ev,value.evError,retryEv]] as const).map(([name,state,error,retry])=>
-      state==="not-applicable"?null:state==="error"||state==="deferred"&&value.equity!=="loading"?
+      state==="not-applicable"?null:state==="error"&&fixedPolicyLimit(error)?
+      <span key={name} data-current-value={name.toLowerCase()} data-state={state} role="status" tabIndex={0} aria-label={name+" "+hint(name,state,error)} title={hint(name,state,error)}>{name} <span>{en?"Limit":"受限"}</span></span>:
+      state==="error"||state==="deferred"&&value.equity!=="loading"?
       <button key={name} type="button" data-current-value={name.toLowerCase()} data-state={state} title={hint(name,state,error)} disabled={name==="EQ"&&value.ev==="loading"&&selectedEqPending} onClick={retry}>{name} <span>{state==="error"?(en?"Retry":"重试"):(en?"Compute":"计算")}</span></button>:
       <span key={name} data-current-value={name.toLowerCase()} data-state={state} role="status" title={hint(name,state,error)}>{state==="loading"&&<i aria-hidden="true"/>}{name} <span>{label(state)}</span></span>)}
   </div>;
@@ -39,7 +42,7 @@ export function RootPolicyValueStatus({state}:{state:RootPolicyEvaluationState})
     : s === "evicted" ? "POLICY_VALUE_EVICTED" : undefined;
   const deferred = problem || s === "cancelled"
     ? (en ? "Not produced" : "未产出") : (en ? "Pending" : "待计算");
-  const canStart=!s||s==="idle"||s==="cancelled"||s==="error"||s==="resource-limit"||s==="evicted";
+  const canStart=!s||s==="idle"||s==="cancelled"||s==="error"||(s==="resource-limit"&&!fixedPolicyLimit(problem))||s==="evicted";
   return <details className="policy-root-status" data-root-policy-status={s??"unknown"}>
     <summary title={en?"Background root evaluation. Current node values are read separately.":"后台根估值与当前节点估值分别读取。"}>
       {state.running&&<i aria-hidden="true"/>}
@@ -47,8 +50,9 @@ export function RootPolicyValueStatus({state}:{state:RootPolicyEvaluationState})
     </summary>
     <div className="policy-root-menu" aria-label={en?"Root evaluation controls":"后台根估值控制"}>
       <strong>{en?"Background root evaluation":"后台根节点估值"}</strong>
-      <small>{en?"Only fully merged groups count toward progress. Current node EQ and EV are read separately. Navigation does not stop this job.":"这里只统计后台已完整合并的分组。当前节点的 EQ 和 EV 单独读取，切换节点不会停止后台任务。"}</small>
+      <small>{en?"Only merged groups count. Root EV follows this job. Current EQ and other nodes can be read independently.":"只统计完整合并的组。根节点 EV 随此任务暂停或继续，当前 EQ 和其他节点可独立读取。"}</small>
       {problem && <small role="status">{policyIssueText(problem,en)}</small>}
+      {problem && value?.limitDetail && <small data-policy-limit={value.limitDetail.stage}>{policyLimitText(value.limitDetail,en)}</small>}
       {value&&<div className="policy-root-progress">
         <span>{progress ? (en ? "Frontier groups merged" : "已合并前沿组") : trans[value.status]}</span>
         {progress&&<b>{progress}</b>}

@@ -1,4 +1,4 @@
-import { formatStrategyProbability } from "./probability-display";
+import { formatEquityRealization, formatStrategyProbability } from "./probability-display";
 import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
 import { useProbabilityUnit, rawProbability } from "./probability-display";
 import { rareStudyNodeReach } from "./effective-reach";
@@ -118,7 +118,7 @@ function StudyEvidence({
                 <th scope="row">{seat}</th>
                 <td>{bb(study.evBb[i])}</td>
                 <td>{formatStrategyProbability(study.equity[i],{digits:2})}</td>
-                <td>{formatStrategyProbability(study.eqr[i],{digits:2,allowAboveOne:true})}</td>
+                <td>{formatEquityRealization(study.eqr[i],{digits:2})}</td>
               </tr>
             ))}
           </tbody>

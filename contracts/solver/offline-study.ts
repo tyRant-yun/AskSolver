@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { studyRaiseFields } from "./raise-sizing.ts";
 
 export const studyDigest = z.string().regex(/^[a-f0-9]{64}$/);
 const card = z.string().regex(/^[2-9TJQKA][cdhs]$/);
@@ -62,7 +63,11 @@ export const studyMeta = z.object({
     equity: z.literal("fraction"),
   }),
   game: z.object({ board, paidBb: z.tuple([mass, mass]) }),
-  spec: z.object({ stack: z.number().int().positive(), minBet: z.number().int().positive().optional() }).optional(),
+  spec: z.object({
+    stack: z.number().int().positive(),
+    minBet: z.number().int().positive().optional(),
+    ...studyRaiseFields,
+  }).optional(),
   provenance: z.object({
     referenceStudyId: studyDigest.optional(),
     referenceGameId:studyDigest.optional(),referenceContextId:studyDigest.optional(),

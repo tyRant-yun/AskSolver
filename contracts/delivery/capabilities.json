@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "69b15ba59db25e06445b5d00fd26a43eb569b9d5"
+      "reviewed": "b193b65394d53584c357876bcde41afc24d7cbe3"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "69b15ba59db25e06445b5d00fd26a43eb569b9d5"
+      "reviewed": "b193b65394d53584c357876bcde41afc24d7cbe3"
     }
   },
   "sharedStudyUses": "resident",
@@ -496,8 +496,8 @@
   "reviewedStudy": {
     "path": "contracts/solver/resident-worker.json",
     "field": "residentEvaluationSourceSha256",
-    "reviewed": "9b28e59d4085fcb060d99776fc182180976260da92e47cdd8ea31be5418b9ffd",
-    "coreCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
-    "scope": "Core #56 through #59, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows and direct verification of near-zero showdown mass. Paired NodeLock uses separately pinned modules from the same revision. Hybrid evaluation uses host headroom when no budget is set. Explicit budgets and cancellation remain enforced. Source review only. Signed Windows acceptance is separate."
+    "reviewed": "41b0561496af61743e1acbf33f8df004161a283192ed54b4d98b8f65a776b736",
+    "coreCommit": "b193b65394d53584c357876bcde41afc24d7cbe3",
+    "scope": "Core #61 candidate with mixed-frontier recovery, selected reads, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows and direct verification of near-zero showdown mass. Paired NodeLock uses separately pinned modules from the same revision. Hybrid evaluation uses host headroom when no budget is set. Explicit budgets and cancellation remain enforced. Source review only. Signed Windows acceptance is separate."
   }
 }

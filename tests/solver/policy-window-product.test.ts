@@ -14,6 +14,8 @@ import {researchService} from "../../runtime/research/service.ts";
 import {setTimeout as delay} from "node:timers/promises";
 import {managedStudies} from "../../runtime/analysis/managed-studies.ts";
 import {authenticateManagedPolicyPublication} from "../../runtime/engines/policy-publication.ts";
+import {readArchiveMetrics} from "../../src/modules/analysis/archive-query.ts";
+import type {ArchivedStudyView} from "../../contracts/solver/offline-turn-source.ts";
 import {OfflineStudies} from "../../runtime/analysis/offline-study.ts";
 import {PolicyArchiveReader,policyArchiveLayout,verifyPolicyImport} from "../../runtime/engines/policy-archive-reader.ts";
 import {lockService} from "../../runtime/research/lock.ts";
@@ -229,6 +231,28 @@ test("dual-capability host exposes hybrid only on actual complete physical archi
   archive:join(files!,r.file),digest:r.digest,label:"public",analysisProfile:"fixed-policy-lazy/1"
  },{...host,policyHost:host});
  const physical=await attach(proof.reference),window=await attach(proof.derived);
+ // A window and a full physical study can coexist. Only a window uses the
+ // standalone metric worker on a dual-capability host.
+ const entry={archive:join(files!,proof.derived.file),manifestSha256:proof.derived.digest,label:"derived"};
+ const low=await PolicyArchiveReader.open({...host,metricBudgetBytes:1024},entry);
+ try {
+  await assert.rejects(low.metricRange([],0), (error:unknown)=>{
+   const f=error as {code:string;reason:string;limitDetail:{unit:string;stage:string;limit:number;required:number}};
+   assert.equal(f.code,"POLICY_VALUE_RESOURCE_LIMIT");
+   assert.equal(f.reason,"VALUE_LIMIT_WORKSPACE");
+   assert.equal(f.limitDetail.stage,"river");
+   assert.equal(f.limitDetail.unit,"bytes");
+   assert.equal(f.limitDetail.limit,1024);
+   assert(f.limitDetail.required>1024);
+   return true;
+  });
+  assert.equal((await low.range([],0)).node.valueStatus,"deferred");
+ } finally {await low.close();}
+ const large=await PolicyArchiveReader.open({...host,metricBudgetBytes:1024**3},entry);
+ try {
+  const data=await large.metricRange([],1);
+  assert.deepEqual(data.node.ev,proof.metrics.ev);
+ } finally {await large.close();}
  const source=await studies.view(physical,null,0),derived=await studies.view(window,null,0);
  assert.equal(source.study.policyEvaluationProtocol,"fixed-policy-hybrid/1");
  assert.equal(derived.study.policyLayout,"policy-explicit-river-window/1");
@@ -239,6 +263,21 @@ test("dual-capability host exposes hybrid only on actual complete physical archi
  const values=await studies.view(window,null,0,null,new AbortController().signal);
  assert("evaluation" in values.study);assert.equal(values.study.evaluation?.method,"explicit-river-window-fixed-policy/1");
  assert.deepEqual(values.study.evBb,proof.metrics.ev);
+ // Exercise the same identity check the renderer uses after reopening.
+ let reply: unknown = values;
+ t.mock.method(globalThis,"fetch",async()=>Response.json(reply));
+ const read=()=>readArchiveMetrics(derived as ArchivedStudyView,null,new AbortController().signal);
+ const restored=await read();
+ assert.deepEqual(restored.study.evBb,proof.metrics.ev);
+ assert.deepEqual(restored.rows,values.rows);
+ for (const change of [
+  {policyLayout:"policy-lossless-1"},
+  {evaluation:{...values.study.evaluation,method:"fixed-subtree-native/1"}},
+  {evaluation:{...values.study.evaluation,archiveSha256:proof.reference.digest}},
+ ]) {
+  reply={...values,study:{...values.study,...change}};
+  await assert.rejects(read(),/identity mismatch/);
+ }
  const eq=await studies.researchEquity(proof.reference.digest,[],0);
  assert.equal(eq.node.valueStatus,"equity-ready");
  assert.deepEqual(eq.node.ev,[null,null]);

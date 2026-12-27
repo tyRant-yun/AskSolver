@@ -328,6 +328,9 @@
     .spot-track[data-long="true"] .spot-column:not(:has(.spot-action small)) {
       width: clamp(91px, 7vw, 144px);
     }
+    &[data-line="top"] .spot-track .spot-column:has([data-raise-size]) {
+      min-width: max-content;
+    }
     .spot-line .spot-track[data-long="true"] .spot-action {
       gap: 3px !important;
       padding-inline: 4px !important;

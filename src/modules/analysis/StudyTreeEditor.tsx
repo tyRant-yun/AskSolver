@@ -7,6 +7,7 @@ import type { StudyDraft } from "./study-templates";
 import {
   applyStreetMenuPreset,
   balancedTwoRaiseMenu,
+  splitRaise,
 } from "./study-tree-presets";
 export type DraftUpdate = <K extends keyof StudyDraft>(
   key: K,
@@ -14,12 +15,6 @@ export type DraftUpdate = <K extends keyof StudyDraft>(
 ) => void;
 type PresetDescription = Parameters<typeof setupLabel>[0];
 const isTwoAndHalf = (token: string) => /^0*2\.50{0,3}[x×]$/i.test(token.trim());
-const splitRaise = (value: string) => {
-  const prefix = /^@([0-4]):/.exec(value);
-  return prefix
-    ? { cap: prefix[1], value: value.slice(prefix[0].length) }
-    : { cap: value.startsWith("@") ? "custom" : "auto", value };
-};
 const formatRaise = (cap: string, value: string) =>
   cap === "auto" ? value : `@${cap}:${value}`;
 
@@ -54,6 +49,7 @@ export function StudyTreeEditor({
   const multi = ["general", "compressed"].includes(draft.model),
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
   const helpId = useId();
+  const raiseHelpId = useId();
   const helpDialog = useRef<HTMLDialogElement>(null);
   const [notice, setNotice] = useState<
     | { kind: "preset"; first: number; description: PresetDescription }
@@ -184,6 +180,7 @@ export function StudyTreeEditor({
                   {player === 0 ? "OOP" : "IP"}
                   {kind === "bet" ? setupLabel("下注 · 底池 %") : setupLabel("加注")}
                   <input
+                    aria-describedby={kind === "raise" ? raiseHelpId : undefined}
                     aria-label={(isSetupEnglish() ? `${["Flop", "Turn", "River"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "bet" : "raise"}` : `${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`)}
                     value={
                       kind === "raise" && cap !== "custom"
@@ -341,7 +338,7 @@ export function StudyTreeEditor({
                 onClick={() =>
                   applyPreset(balancedTwoRaiseMenu, "均衡进阶（最多 2 次普通加注）")
                 }
-              >{setupLabel("均衡进阶・2 次加注")}</button>
+              >{setupLabel("均衡进阶・2 次加注")} · 60%</button>
               {lastMenus && (
                 <button
                   type="button"
@@ -353,6 +350,11 @@ export function StudyTreeEditor({
                 >{setupLabel("撤销快捷设置")}</button>
               )}
             </div>
+            <p id={raiseHelpId} className="study-tree-notice">
+              {isSetupEnglish()
+                ? "3x raises to 3 times the opponent’s total bet on this street. 60% adds 60% of the pot after calling."
+                : "3x 表示加注至对方本街累计投入的 3 倍。60% 表示跟齐后，再加跟注后底池的 60%。"}
+            </p>
             {notice && (
               <p role="status" className="study-tree-notice">
                 {noticeText()}

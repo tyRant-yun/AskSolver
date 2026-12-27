@@ -191,7 +191,7 @@ export function TrialLibrary({
   const rows = all.filter(
     (r) =>
       !!r.trash === trash &&
-      (trash || bySource(r.receipt.source === "GPU" ? "gpu" : "cpu")) &&
+      (trash || bySource(r.receipt.source === "GPU" ? "gpu" : r.receipt.source === "Node Lock" ? "lock" : "cpu")) &&
       match(r.title + r.receipt.board.join("")),
   );
   const external = offline.entries.filter(
@@ -301,6 +301,7 @@ export function TrialLibrary({
             <option value="all">{t("all")}</option>
             <option value="cpu">{t("cpuImported")}</option>
             <option value="gpu">GPU</option>
+            <option value="lock">Node Lock</option>
             <option value="offline">{t("offline")}</option>
           </select>
         )}

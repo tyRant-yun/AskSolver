@@ -134,8 +134,9 @@ export function ComboSlotMatrix({
         // Filtering only masks physical slots. Neither color scale normalizes this number.
         const inputs = isReach && lineReach && !lineReachError
           ? slots.flatMap(slot => {
-              const reading = lineReach.combos[comboKey(slot.combo)];
-              return reading && slot.status !== "blocked" && slot.status !== "filtered" ? [reading] : [];
+              const key = comboKey(slot.combo);
+              const reading = visible.has(key) && lineReach.combos[key];
+              return reading && slot.status !== "blocked" ? [reading] : [];
             })
           : [];
         const classP = inputs.length ? lineReach?.classes[label] : undefined;
@@ -188,11 +189,12 @@ export function ComboSlotMatrix({
               data-group-muted={!!focusedSuit && focusedSuit !== group.id || undefined}>
               {group.slots.map(({combo, reach, allocation, status}) => {
                 const key = comboKey(combo);
-                const effective = reachPresentation?.rows.get(key)?.status;
-                const reading = lineReach?.combos[key];
-                const p = reading?.probability ?? null;
                 const filtered = status === "filtered", blocked = status === "blocked";
-                const rawReach = byCombo.get(key)?.conditionalProbability;
+                const shown = !blocked && visible.has(key);
+                const effective = shown ? reachPresentation?.rows.get(key)?.status : undefined;
+                const reading = shown ? lineReach?.combos[key] : undefined;
+                const p = reading?.probability ?? null;
+                const rawReach = shown ? byCombo.get(key)?.conditionalProbability : undefined;
                 const low = !rawFrequency && (effective === "effective-zero" || effective === "low-reach");
                 const resolvedStatus = isReach
                   ? blocked ? "blocked" : filtered ? "filtered" :
@@ -216,8 +218,8 @@ export function ComboSlotMatrix({
                   isReach && resolvedStatus === "zero" ? copy("条件到达率为零", "Zero conditional line reach") :
                   resolvedStatus === "no-denominator" ? copy("起始相容质量为零，条件概率未定义", "No compatible root mass; conditional probability undefined") : studyTerm(comboSlotStatus[resolvedStatus]),
                   dot && (effective === "effective-zero" ? studyText("effectiveZeroReach") : copy("低节点占比（非零）", "Low node share (positive)")),
-                  isReach ? copy("条件到达率", "Conditional line reach") + " " + formatProbability(p) :
-                    reach !== null && (!strategyHeight || strategyHeight.entry) ? studyText("ownReach") + formatEntryReach(reach) : undefined,
+                  shown && (isReach ? copy("条件到达率", "Conditional line reach") + " " + formatProbability(p) :
+                    reach !== null && (!strategyHeight || strategyHeight.entry) ? studyText("ownReach") + formatEntryReach(reach) : undefined),
                   rawReach !== undefined && rawReach !== null ? copy("节点占比", "Node share") + " " + formatProbability(rawReach) : undefined,
                   !isReach && allocation && displayOrder.map(({action, index}) =>
                     actionLabel(action,sizeContext,getProductLocale()) + " " + conditionalFrequencyLabel(distribution,index) +
@@ -231,7 +233,7 @@ export function ComboSlotMatrix({
                   data-own-reach={reach ?? undefined}
                   data-raw-strategy={!isReach && allocation ? JSON.stringify(allocation) : undefined}
                   data-line-reach={isReach && p !== null && !blocked ? p : undefined}
-                  data-line-reach-status={isReach ? reading?.status ?? "unknown" : undefined}
+                  data-line-reach-status={isReach && shown ? reading?.status ?? "unknown" : undefined}
                   data-heat-intensity={canPaint && isReach ? intensity ?? undefined : undefined}
                   data-reach-band={isReach && canPaint && band >= 0 ? band : undefined}
                   data-slot-height={!isReach ? height : undefined}

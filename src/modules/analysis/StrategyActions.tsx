@@ -3,7 +3,7 @@ import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
 import { Icon } from "../../shared/ui";
 import { actionPaint } from "./action-colors";
-import { actionLabel, type ActionSizeContext } from "./action-label";
+import { actionLabel, actionPresentation, type ActionSizeContext } from "./action-label";
 
 export function StrategyActions({
   seatLabel,
@@ -76,8 +76,7 @@ export function StrategyActions({
       </header>
       <div className="rl-choices">
         {choices.map(({ action, index },i) => {
-          const label = actionLabel(action, sizeContext, getProductLocale());
-          const [name, size] = label.split(" · ");
+          const { name, label, size, compactSize, raise } = actionPresentation(action, sizeContext, getProductLocale());
           const active = highlighted === action;
           const percent = conditionalFrequencyLabel(display,i);
           return (
@@ -102,12 +101,12 @@ export function StrategyActions({
                     : "")
                 }
                 aria-pressed={active}
-                title={active ? studyText("clearHighlight") : studyText("highlightHandsTakingThisAction")}
+                title={label + " · " + (active ? studyText("clearHighlight") : studyText("highlightHandsTakingThisAction"))}
                 onClick={() => onHighlight(active ? undefined : action)}
               >
                 <span>
                   {name}
-                  {size && <small>{size}</small>}
+                  {size && <small data-raise-size={raise}>{comparison && raise ? compactSize : size}</small>}
                 </span>
                 <span className="rl-action-frequency">
                   <b>{percent}</b>

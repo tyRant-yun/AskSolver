@@ -1714,7 +1714,7 @@
         .rl-choice > button.hu-action-card:first-child > span {
           font-size: 12px !important;
         }
-        .rl-choice .hu-action-card > span:first-child small {
+        .rl-choice .hu-action-card > span:first-child small:not([data-raise-size]) {
           display: none !important;
         }
         .rl-choice .rl-action-frequency b {
@@ -1722,6 +1722,12 @@
         }
         header > span {
           font-size: 11px !important;
+        }
+      }
+      .rl-choice > button.hu-action-card:first-child > span:first-child:has([data-raise-size]) {
+        white-space: normal !important;
+        small {
+          white-space: nowrap;
         }
       }
     }

@@ -12,6 +12,7 @@ import { Board, Dialog, Icon } from "../../../shared/ui";
 import { archiveNumber, frequency, lockAction } from "../archive-display";
 import { url } from "../study-file-info";
 import { LockEditor, initialDraft, planFor, position, referenceIssue } from "./LockEditor";
+import { HelpButton, LockHelp, LockHelpPanel, LockNotice } from "./LockHelp";
 import { LockResult } from "./LockResult";
 import { PairedEntry } from "./PairedLock";
 import {
@@ -54,7 +55,7 @@ function active(job: Job | undefined) {
   return !job || job.status === "queued" || job.status === "running" || job.status === "cancelling";
 }
 
-function Experiment({ view, storageKey, pair }: Props & { storageKey: string; pair?: () => void }) {
+function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: string; pair?: () => void; opponent?: () => void }) {
   const [saved] = useState(() => restore(storageKey, view));
   const [draft, setDraft] = useState(() => initialDraft(view));
   const [review, setReview] = useState<Preview>();
@@ -186,13 +187,17 @@ function Experiment({ view, storageKey, pair }: Props & { storageKey: string; pa
   const status = busy === "preview" ? studyText("checkingStrategyAndPayoffs") : busy === "submit" ? studyText("submitting")
     : busy === "cancel" ? studyText("requestingCancellation") : current ? statuses[current.status]
     : id ? studyText("reconnecting") : attempt ? studyText("submissionUnconfirmed") : review ? studyText("previewPassed") : studyText("referenceArchiveIsReadOnly");
-  return <div className="rl-lock">
+  return <LockHelp><div className="rl-lock">
     <div className="rl-lock-context">
       <Board cards={view.publicBoard} small />
       <span>{view.actor === 0 ? "OOP" : "IP"}{studyText("actionPot")}{archiveNumber(view.potBb, " bb")}</span>
       <span>{studyText("lockedNode3")}{position(view, view.study.path.length)}</span>
+      {opponent && <button type="button" disabled={!!busy || (!!attempt && active(current))} onClick={opponent}>
+        {getProductLocale() === "en" ? "Opponent study" : "对手偏差研究"}</button>}
       {pair && <button type="button" disabled={!!busy || (!!attempt && active(current))} onClick={pair}>
         {getProductLocale() === "en" ? "Paired study" : "配对实验"}</button>}
+      <HelpButton topic="guide" />
+      <LockHelpPanel />
     </div>
     <div className="rl-lock-scroll" key={attempt ? "task" : "edit"}>
       {!plan ? <LockEditor view={view} draft={draft} change={patch => {
@@ -209,7 +214,8 @@ function Experiment({ view, storageKey, pair }: Props & { storageKey: string; pa
                 + lockAction(plan.rule.action, getProductLocale()) + " " + (plan.rule.deltaPp > 0 ? "+" : "") + plan.rule.deltaPp + studyText("pp2")}
           </p>
           {id && <small>{studyText("job")}{id}</small>}
-          {current?.message && <p>{current.message}</p>}
+          {current?.message && (current.status === "failed"
+            ? <LockNotice error={current.message} /> : <p>{current.message}</p>)}
           {active(current) && <p>{id ? studyText("closingThisPanelDoesNotStopTheJob")
             : studyText("noReceiptRetryTheSameSubmissionItWill")}</p>}
           {current?.status === "succeeded" && !result && <p role="alert">
@@ -224,7 +230,7 @@ function Experiment({ view, storageKey, pair }: Props & { storageKey: string; pa
         <b>{status}</b>
         {!error && !warning && !attempt && <span>{studyText("reachAtLockedNode")}{frequency(view.study.absoluteReach)}</span>}
         {warning && <span>{warning}</span>}
-        {error && <span role="alert">{error}</span>}
+        {error && <LockNotice error={error} submitted={!!attempt} />}
       </div>
       {!attempt ? <>
         <button type="button" disabled={!!busy || !!review || !!blocked} onClick={inspect}>{studyText("previewConstraints")}</button>
@@ -241,7 +247,7 @@ function Experiment({ view, storageKey, pair }: Props & { storageKey: string; pa
           <button type="button" disabled={!!busy || !!blocked} className="rl-lock-primary" onClick={submit}>{studyText("retrySubmission")}</button>
         </>}
     </div>
-  </div>;
+  </div></LockHelp>;
 }
 
 export function ResearchLock({ view, managed, pending = false, readError = false, convert }: { view?: ArchivedStudyView; managed:boolean; pending?:boolean; readError?:boolean; convert?:{source:ResidentKey;position:SourcePosition} }) {
@@ -253,8 +259,8 @@ export function ResearchLock({ view, managed, pending = false, readError = false
   const reason = block && lockReasons[block][en ? 1 : 0];
   const eligible = (!block || block === "encoding") && view?.study.policyLayout === "policy-lossless-1"
     && view.study.lockReference?.encoding === "raw-average-fp32" && view.study.lockReference.sourcePolicySha256;
-  const original = (pair?: () => void) => view && !reason
-    ? <Experiment key={key + JSON.stringify(view.study.lockReference)} view={view} storageKey={key} pair={pair} />
+  const original = (pair?: () => void, opponent?: () => void) => view && !reason
+    ? <Experiment key={key + JSON.stringify(view.study.lockReference)} view={view} storageKey={key} pair={pair} opponent={opponent} />
     : <section className="resident-tools"><p role="status">{reason}</p>
       {block === "unmanaged" && convert && <ConvertPolicy {...convert} managedOnly onWriting={setWriting} />}
     </section>;

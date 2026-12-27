@@ -8,7 +8,7 @@ import {
 } from "./range-distribution";
 import { Board, Card, Icon } from "../../shared/ui";
 import type { TurnPath } from "../../../contracts/solver/turn";
-import { actionLabel, type ActionSizeContext } from "./action-label";
+import { actionLabel, actionPresentation, type ActionSizeContext } from "./action-label";
 import { actionPaint } from "./action-colors";
 import "./SpotLine.css";
 import "./SpotRail.css";
@@ -59,8 +59,7 @@ function ActionRow({
   onClick: () => void;
 }) {
   const { locale } = useProductLocale();
-  const label = actionLabel(action, node.context, locale);
-  const [amount, scale] = label.split(" · ");
+  const { name: amount, label, compactSize, raise } = actionPresentation(action, node.context, locale);
   return (
     <button
       type="button"
@@ -74,7 +73,7 @@ function ActionRow({
     >
       <i style={{ background: actionPaint(action, node.actions) }} />
       <span>{amount.replace("下注至 ", "下注 ")}</span>
-      {scale && <small>{scale.replace(/(跟注后)?底池$/, "")}</small>}
+      {compactSize && <small data-raise-size={raise}>{compactSize}</small>}
       {selected && (
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16">
           <path
@@ -392,7 +391,7 @@ export function SpotLine({
                           branch.replace(
                             i,
                             n,
-                            actionLabel(action, node.context),
+                            actionLabel(action, node.context, locale),
                           );
                       }}
                     />

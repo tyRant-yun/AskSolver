@@ -25,7 +25,7 @@ import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
 import { HuComboSummary } from "./HuComboSummary";
 import { HuComboCards } from "./HuComboCards";
 import { classifyEffectiveReach, strategyReachEmphasis,strategyReachPaint, formatJointShare, rawJointShare, localResidualNoticeBb } from "./effective-reach";
-import { formatProbability, formatStrategyProbability, setProbabilityUnit, useProbabilityUnit } from "./probability-display";
+import { formatEquityRealization, formatProbability, formatStrategyProbability, setProbabilityUnit, useProbabilityUnit } from "./probability-display";
 import { formatNodeEv as ws, formatNodePercent as Cs } from "./combo-strategy";
 import { HuEquityBuckets, type HuEquitySelection } from "./HuEquityBuckets";
 import {
@@ -42,6 +42,7 @@ import {
   rangeResultRows,
 } from "./workbench-data";
 import { HuStrengthCompare } from "./HuStrengthCompare";
+import { fixedPolicyLimit, policyIssueText } from "./policy-metric-issue";
 import { RangeDistributionChart } from "./RangeDistributionChart";
 import {
   summarizeRange,
@@ -95,6 +96,8 @@ type Props = {
     ) => ReactNode;
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
+    rangeValueError?: string;
+    requestRangeValues?: () => void;
     requestRanges: (mode: "details" | "blockers" | null) => void;
     lineReach?: ActionLineReachDetail;
     loadLineReach?: () => Promise<ActionLineReachDetail>;
@@ -730,7 +733,7 @@ export function HuResearchWorkbench(e: Props) {
       result?.meanEquity &&
       result.meanEquity > 0 &&
       result.meanEvBb !== null
-      ? formatProbability(result.meanEvBb / (e.pot * result.meanEquity),{allowAboveOne:true,digits:1})
+      ? formatEquityRealization(result.meanEvBb / (e.pot * result.meanEquity),{digits:1})
       : "—";
   };
   const comboReach = (player: 0 | 1) => {
@@ -1456,6 +1459,11 @@ export function HuResearchWorkbench(e: Props) {
                   </div>
                 ) : se ? (
                   <>
+                    {e.archive?.rangeValueError && <div role="status">
+                      {locale==="en"?"Other seat EV · ":"另一席 EV · "}{policyIssueText(e.archive.rangeValueError,locale==="en")}
+                      {!fixedPolicyLimit(e.archive.rangeValueError)&&
+                        <button type="button" onClick={e.archive.requestRangeValues}>{studyText("retryLoading")}</button>}
+                    </div>}
                     {
                       <div className="hu-range-top">
                         {se.map((t, n) => (
@@ -1474,6 +1482,7 @@ export function HuResearchWorkbench(e: Props) {
                                         | "weight"
                                         | "equity"
                                         | "ev";
+                                      if(metric==="ev") e.archive?.requestRangeValues?.();
                                       g((last) =>
                                         n === 0
                                           ? [metric, last[1]]
@@ -1618,6 +1627,10 @@ export function HuResearchWorkbench(e: Props) {
                               status === "error" ? (locale === "en" ? "Hand equities unavailable. Retry EQ above." : "逐手权益暂不可用，请在上方重试 EQ。") : undefined
                             )}
                             equityOnly={strategyOnly}
+                            requestValues={e.archive?.requestRangeValues}
+                            evNotice={policyMetrics?.ev==="loading" ? (locale==="en"?"Reading node EV…":"正在读取节点 EV…") :
+                              policyMetrics?.evError || e.archive?.rangeValueError ?
+                                policyIssueText(policyMetrics?.evError??e.archive?.rangeValueError,locale==="en") : undefined}
                             compact
                             series={se}
                             quality={oe?.data?.quality}

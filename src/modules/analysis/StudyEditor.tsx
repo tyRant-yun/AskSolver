@@ -12,6 +12,7 @@ import { CompactControls } from "./CompactTrial";
 import { useState, useEffect, useMemo, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
+import { raiseSummary } from "./study-tree-presets";
 import { ResidentFlopPanel } from "./ResidentFlopPanel";
 import {
   StudyTreeEditor,
@@ -544,22 +545,31 @@ export function StudyEditor({
               <div className="run-streets">
                 <div>
                   <b>{setupLabel("行动树")}</b>
-                  <small>{setupLabel("OOP / IP 下注")}</small>
+                  <small>OOP / IP</small>
                 </div>
                 {(["flop", "turn", "river"] as const)
                   .slice(board.length - 3)
-                  .map((k, i) => (
-                    <div key={k}>
-                      <span>
-                        {[setupLabel("翻牌"), setupLabel("转牌"), setupLabel("河牌")][board.length - 3 + i]}
-                      </span>
-                      <strong>
-                        {draft.streetMenus[k]
-                          .map((a) => a.bet || "—")
-                          .join(" / ")}
-                      </strong>
-                    </div>
-                  ))}
+                  .map((k, i) => {
+                    const raises = raiseSummary(draft.streetMenus[k]);
+                    return (
+                      <div key={k}>
+                        <span>
+                          {[setupLabel("翻牌"), setupLabel("转牌"), setupLabel("河牌")][board.length - 3 + i]}
+                        </span>
+                        <strong>
+                          {isSetupEnglish() ? "Bet " : "下注 "}
+                          {draft.streetMenus[k]
+                            .map((a) => a.bet || "—")
+                            .join(" / ")}
+                          <br />
+                          {setupLabel("加注")} {raises.sizes}
+                          {raises.cap !== undefined && (
+                            <small> · {setupLabel("加注上限")} {raises.cap}</small>
+                          )}
+                        </strong>
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </aside>

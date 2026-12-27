@@ -18,6 +18,7 @@ import type { SolvePlan } from "../../contracts/research-solve.ts";
 import { managedStudies,archivePublicationIdentity } from "../../runtime/analysis/managed-studies.ts";
 import { researchService } from "../../runtime/research/service.ts";
 import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
+import { lockLimit } from "../../runtime/research/lock-budget.ts";
 import { lockService } from "../../runtime/research/lock.ts";
 import type { Cpu } from "../../runtime/research/observe.ts";
 import { qualityTargetCbb } from "../../contracts/study-quality.ts";
@@ -54,6 +55,26 @@ function request(): Extract<Submit, { plan: LockPlan }> {
     },
   };
 }
+
+test("lock budget rejection survives a real journal reopen without retrying the worker", async t=>{
+  const dir = workspace(t);
+  let attempts=0;
+  const rejected=lockLimit("paired-work",300_000_000,250_000_000);
+  const run=async()=>{attempts++;throw rejected;};
+  const jobs=researchJobs(dir,run);
+  const input=request();
+  const {jobId}=jobs.submit(input);
+  await tick();
+  const failed=jobs.get(jobId);
+  assert.equal(failed.status,"failed");
+  assert.deepEqual(failed.limitDetail,{stage:"paired-work",unit:"work",required:300_000_000,limit:250_000_000});
+  await jobs.close();
+  const reopened=researchJobs(dir,run);
+  assert.deepEqual(reopened.get(jobId),failed);
+  assert.deepEqual(reopened.submit(input),failed);
+  await reopened.close();
+  assert.equal(attempts,1);
+});
 
 test("lost replies and aliases replay one durable job before new admission checks", async (t) => {
   const dir = workspace(t);

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PolicyArchiveReader, type PolicyHost } from "../engines/policy-archive-reader.ts";
 import type {RootAction} from "../../contracts/solver/policy-evaluation.ts";
 import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
+import { archiveRaiseMenu } from "../../contracts/solver/raise-sizing.ts";
 import type { LedgerFacts } from "../../contracts/research-ledger.ts";
 import { projectLedgerFacts } from "./study-ledger.ts";
 import {
@@ -116,8 +117,17 @@ export function studyActionMenuEntry(
   };
 }
 
-function supportsReports(reader: Reader) {
-  return reader instanceof StudyStream || reader instanceof StudyS1;
+function reportCapabilities({ reader, meta }: Book) {
+  const stream = reader instanceof StudyStream;
+  const physical = reader instanceof PolicyArchiveReader &&
+    meta.scope === "complete-tree" && meta.sourceKind !== "locked-river-window/1";
+  // A river root has no remaining deal. Strategy-only physical readers do
+  // expose reach and frequencies. They never imply stored child values.
+  return {
+    chance: meta.game.board.length < 5 && (physical || stream || reader instanceof StudyS1),
+    contributions: stream || (physical && reader.supportsAttribution()),
+    evBreakdown: stream || (physical && reader.supportsAttribution()),
+  };
 }
 
 // S1 keeps child summaries in its authenticated index, separate from the
@@ -150,7 +160,12 @@ async function readChanceReport(book: Book, node: StudyNode, signal?:AbortSignal
   assertNode(report.node, book.meta, node.path);
   const stored = book.reader instanceof StudyStream && book.root.valueStatus === "stored-deferred";
   if (stored) assertStoredNode(report.node, node, true);
+  signal?.throwIfAborted();
   const unique = new Set(report.cards.map((c) => c.card));
+  const navigation = reader instanceof PolicyArchiveReader ? await readChanceMenu(book, node.path) : null;
+  if (navigation && (navigation.absoluteReach !== node.absoluteReach ||
+      report.node.absoluteReach !== node.absoluteReach || report.node.valueStatus !== "deferred"))
+    throw fault("OFFLINE_ARCHIVE_INVALID");
   if (
     report.node.kind !== "chance" ||
     unique.size !== 52 - node.board.length ||
@@ -162,6 +177,15 @@ async function readChanceReport(book: Book, node: StudyNode, signal?:AbortSignal
       const { card, probability, ev, eq, actions, frequencies } = child;
       assertNode(child, book.meta, [...node.path, card]);
       if (stored) assertStoredNode(child, undefined, true);
+      if (navigation) {
+        const menu = navigation.cards.find(item => item.card === card);
+        if (!menu || child.valueStatus !== "deferred" ||
+            (probability === null) !== (menu.probability === null) ||
+            Math.abs((menu.probability ?? 0) - (probability ?? 0)) > 1e-10 ||
+            Math.abs(child.absoluteReach - node.absoluteReach * (probability ?? 0)) > 1e-10 ||
+            (frequencies && Math.abs(frequencies.reduce((sum, p) => sum+p, 0)-1) > 1e-7))
+          throw fault("OFFLINE_ARCHIVE_INVALID");
+      }
       return { card, probability, ev, eq, actions, frequencies };
     }),
   };
@@ -281,6 +305,12 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
   const publicPath: TurnPath = [],
     steps: OfflineTurnView["steps"] = [];
   const paid = meta.game.paidBb.map((v) => Math.round(100 * v));
+  const raiseContext = () => {
+    // A subtree may start mid-street without the previous raise count.
+    if (meta.scope !== "complete-tree" || !node.actions.some((a) => a.startsWith("raise-to:"))) return {};
+    const raiseMenu = archiveRaiseMenu(meta.spec, node.board.length, node.actor, steps);
+    return raiseMenu ? { raiseMenu } : {};
+  };
   let closed = 0;
   let actionProduct: number | null = 1;
   const history:LedgerFacts["history"]=[];
@@ -315,6 +345,7 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
               actions: options.map((option) => option.action),
               potBb: node.potBb,
               investedBb: paid.map((value) => (value - closed) / 100),
+              ...raiseContext(),
             },
           }
         : {}),
@@ -358,6 +389,7 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
     closed,
     stacksBb,
     investedBb: paid.map((v) => (v - closed) / 100),
+    ...raiseContext(),
     actionHistory: { actionProduct, fullProduct: node.absoluteReach },
     ...(physical ? {ledger:projectLedgerFacts({
       node, rootPotBb:book.root.potBb, initialPaidBb:meta.game.paidBb, paidCbb:paid,
@@ -707,6 +739,15 @@ export class OfflineStudies {
 
   // Capability discovery is scoped to a currently available complete physical
   // policy archive and verified hybrid host, not mere method availability.
+  async reportCapabilities(studyId: string) {
+    await this.loading;
+    if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
+    const book = this.books.get("study-"+studyId);
+    if (!book || !book.reader.available() || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("UNKNOWN_BOARD");
+    return reportCapabilities(book);
+  }
+
   async hasFixedPolicyEquity(studyId?:string):Promise<boolean>{
     await this.loading;
     if(this.closed||!this.allowed())return false;
@@ -785,7 +826,10 @@ export class OfflineStudies {
       throw fault("UNKNOWN_BOARD");
     if (combo !== null && !studyCombo.safeParse(combo).success)
       throw fault("INVALID_PATH");
+    metricSignal?.throwIfAborted();
     const { node: base, closed, ...position } = await navigateOfflinePosition(book, requested);
+    metricSignal?.throwIfAborted();
+    if (equityOnly && base.kind !== "decision") throw fault("EQUITY_UNSUPPORTED_POSITION");
     const player = seat ?? base.actor ?? 0;
     const reader=book.reader; const lazy=reader instanceof PolicyArchiveReader;
     const stored=reader instanceof StudyStream&&book.root.valueStatus==="stored-deferred";
@@ -825,7 +869,11 @@ export class OfflineStudies {
         : projected;
     const blockedRows = projected.filter((r) => r.availability === "dead");
     const moves = await menu(book, node, closed);
+    metricSignal?.throwIfAborted();
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
+    if (this.books.get(key) !== book || !reader.available() || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("OFFLINE_ARCHIVE_INVALID");
+    const capabilities = reportCapabilities(book);
     const { gameId, contextId, scope, mode, analysis, units, provenance } =
       book.meta;
     return {
@@ -834,7 +882,8 @@ export class OfflineStudies {
       identity: book.reader.entry.manifestSha256,
       study: {
         rootPotBb: book.root.potBb,
-        reports: supportsReports(book.reader),
+        reports: capabilities.chance || capabilities.evBreakdown || capabilities.contributions,
+        reportCapabilities: capabilities,
         compactPosition: !!book.trial,
         lockReference: managedLockReference(book.meta,!!book.trial,node.board,!!book.policyLock,lazy?false:book.legacyLock??true),
         ...(lazy?{...(reader.supportsHybrid()?{policyEvaluationProtocol:"fixed-policy-hybrid/1" as const}:{}),policyLayout:book.meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1" as const:"policy-lossless-1" as const}:{}),
@@ -893,10 +942,12 @@ export class OfflineStudies {
     if (!book || (book.recycleMarker && existsSync(book.recycleMarker)))
       throw fault("UNKNOWN_BOARD");
     const { reader } = book;
-    if (!supportsReports(reader) ||
-        (op !== "chance" && op !== "contributions" &&
-         op !== "range-contributions" && op !== "ev-breakdown"))
-      throw fault("INVALID_PATH");
+    const caps = reportCapabilities(book);
+    const supported = op === "chance" ? caps.chance :
+      op === "ev-breakdown" ? caps.evBreakdown :
+      (op === "contributions" || op === "range-contributions") && caps.contributions;
+    if (!supported) throw fault("INVALID_PATH");
+    signal?.throwIfAborted();
     const position=await navigateOfflinePosition(book,requested);
     const {path}=position;
     const node=reader instanceof StudyStream&&position.node.valueStatus==="stored-deferred"&&op!=="chance"?
@@ -912,6 +963,11 @@ export class OfflineStudies {
       if (node.kind !== "chance" || seat !== null || combo !== null)
         throw fault("INVALID_PATH");
       result = await readChanceReport(book, node,signal);
+    } else if (reader instanceof PolicyArchiveReader) {
+      if (!op || node.kind!=="decision" || node.board.length<4 || seat===null || seat!==node.actor ||
+          !node.frequencies || (op==="contributions" ? !studyCombo.safeParse(combo).success : combo!==null))
+        throw fault("INVALID_PATH");
+      result=await reader.attribution(node.path,seat,op,combo,signal);
     } else {
       if (
         !(reader instanceof StudyStream) ||
@@ -961,7 +1017,7 @@ export class OfflineStudies {
           throw fault("OFFLINE_ARCHIVE_INVALID");
         result = { parts: range.parts, totalEv, nodeEv };
       } else {
-        if (!combo || !studyCombo.safeParse(combo).success)
+        if (op !== "contributions" || !combo || !studyCombo.safeParse(combo).success)
           throw fault("INVALID_PATH");
         result = book.root.valueStatus === "stored-deferred"
           ? await reader.storedValue(contributions,{op,path:node.path,seat,combo},signal)
@@ -972,7 +1028,7 @@ export class OfflineStudies {
     }
     signal?.throwIfAborted();
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
-    if (book !== this.books.get(key) || !reader.available())
+    if (book !== this.books.get(key) || !reader.available() || (book.recycleMarker && existsSync(book.recycleMarker)))
       throw fault("OFFLINE_ARCHIVE_INVALID");
     return { key, path: path.join("."), seat, combo, ...result };
   }
@@ -985,13 +1041,21 @@ export class OfflineStudies {
   ) {
     signal?.throwIfAborted();
     const start = performance.now();
+    await this.loading;
+    const book = this.books.get(key);
+    const reader = book?.reader;
+    // The public showdown route also serves callers outside the React workbench.
+    // Hybrid equity is independent of EV, its workspace and the root schedule.
+    const lazy = reader instanceof PolicyArchiveReader;
+    const stored = reader instanceof StudyStream && book?.root.valueStatus === "stored-deferred";
+    const request = lazy || stored ? signal ?? new AbortController().signal : undefined;
     const {
       identity,
       path,
       publicBoard: board,
       rows,
       kind,
-    } = await this.view(key, requested, seat,null,this.books.get(key)?.reader instanceof PolicyArchiveReader ? signal??new AbortController().signal:undefined);
+    } = await this.view(key, requested, seat, null, request, lazy && reader.supportsHybrid());
     signal?.throwIfAborted();
     if (kind !== "decision") throw fault("EQUITY_UNSUPPORTED_POSITION");
     return {

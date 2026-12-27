@@ -2,27 +2,31 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import type { ArchivedStudyView } from "../../../../contracts/solver/offline-turn-source";
 import { pairedHistory, type PairedJob } from "../../../../contracts/research-paired-report";
+import { experimentVersion } from "../../../../contracts/research-opponent";
+import { OpponentStudy } from "./OpponentStudy";
 import { pairedVersion } from "../../../../contracts/research-paired";
 import { downloadText } from "../../../shared/download";
 import { PairedComparison, pairedMarkdown } from "./PairedComparison";
 import { PairedEditor, Preflight } from "./PairedEditor";
+import { HelpButton, LockHelp, LockHelpPanel, LockNotice } from "./LockHelp";
 import { usePairedJob } from "./use-paired-job";
 import { initialSheet, makePairedPlan, pathLabel, tr, type Settings, type Sheet } from "./paired-model";
 import { message, research, statuses } from "./research";
 import "./paired-lock.css";
 
 const capabilities = z.object({
-  lock: z.object({ paired: z.object({ version: z.literal(pairedVersion) }).optional() }).nullable(),
+  lock: z.object({ paired: z.object({ version: z.literal(pairedVersion), opponentProtocol: z.string().optional() }).optional() }).nullable(),
   operations: z.array(z.string()),
 });
 type History = z.infer<typeof pairedHistory>;
-type EntryProps = { view: ArchivedStudyView; fallback: (choose?: () => void) => ReactNode; river: boolean };
+type EntryProps = { view: ArchivedStudyView; fallback: (choose?: () => void, opponent?:()=>void) => ReactNode; river: boolean };
 const jobStatus = (s: PairedJob["status"]) => tr(statuses[s], s);
 const bySource = (list: History, id: string) => list.filter(x => x.version === pairedVersion && x.referenceStudyId === id);
 
 export function PairedEntry({ view, fallback, river }: EntryProps) {
   const [paired, choose] = useState(!river);
-  const [support, setSupport] = useState<{ ready: boolean; history: History }>();
+  const [opponent, model]=useState(false);
+  const [support, setSupport] = useState<{ ready: boolean; models:boolean; history: History; studies:History }>();
   const [error, setError] = useState("");
   const [retry, refresh] = useState(0);
   const policy = view.study.lockReference?.sourcePolicySha256;
@@ -33,22 +37,31 @@ export function PairedEntry({ view, fallback, river }: EntryProps) {
     setError("");
     void research("capabilities.get", {}, capabilities, signal).then(async caps => {
       const list = caps.operations.includes("job.list") ? await research("job.list", {}, pairedHistory, signal) : [];
-      if (!signal.aborted) setSupport({ ready: !!caps.lock?.paired, history: bySource(list, id) });
+      if (!signal.aborted) setSupport({ ready: !!caps.lock?.paired,
+        models:caps.lock?.paired?.opponentProtocol===experimentVersion, history: bySource(list, id),
+        studies:list.filter(x=>x.version===experimentVersion && x.referenceStudyId===id) });
     }).catch(e => { if (!signal.aborted) setError(message(e)); });
     return () => ctrl.abort();
   }, [id, retry]);
-  if (!paired) return fallback(support && (support.ready || support.history.length) ? () => choose(true) : undefined);
+  const showModels=support && (support.models||support.studies.length) && policy
+    ? ()=>model(true) : undefined;
+  if (opponent && support && policy) return <OpponentStudy view={view} policy={policy} initial={support.studies}
+    ready={support.models} back={()=>{model(false);choose(true);}}/>;
+  if (!paired) return fallback(support && (support.ready || support.history.length) ? () => choose(true) : undefined,showModels);
   if (!support || error) return <div className="rl-lock pl-shell"><div className="rl-lock-context">
     <span role="status">{error || tr("正在核对三街能力…", "Checking three-street support…")}</span>
     {error && <button type="button" onClick={() => refresh(i => i + 1)}>{tr("重试", "Retry")}</button>}
   </div></div>;
-  if ((!support.ready && !support.history.length) || !policy) return fallback();
+  if ((!support.ready && !support.history.length) || !policy)
+    return support.studies.length && policy
+      ? <OpponentStudy view={view} policy={policy} initial={support.studies} ready={false} back={()=>choose(false)}/>
+      : fallback();
   return <PairedLock view={view} policy={policy} initial={support.history} ready={support.ready}
-    toLegacy={river ? () => choose(false) : undefined} />;
+    toLegacy={river ? () => choose(false) : undefined} toOpponent={showModels} />;
 }
 
-type Props = { view: ArchivedStudyView; policy: string; initial: History; ready: boolean; toLegacy?: () => void };
-function PairedLock({ view, policy, initial, ready, toLegacy }: Props) {
+type Props = { view: ArchivedStudyView; policy: string; initial: History; ready: boolean; toLegacy?: () => void; toOpponent?:()=>void };
+function PairedLock({ view, policy, initial, ready, toLegacy, toOpponent }: Props) {
   const id = view.identity;
   const job = usePairedJob(id, policy, view.study.path);
   const { current, busy, review, uncertain, running } = job;
@@ -86,7 +99,7 @@ function PairedLock({ view, policy, initial, ready, toLegacy }: Props) {
     : dirty ? tr("请应用或清空输入后继续", "Apply or clear input first.")
     : tr("原档只读 · 100 cbb = 1 bb", "Read-only source · 100 cbb = 1 bb");
   const reset = () => { job.open(); mark(false); };
-  return <div className="rl-lock pl-shell" data-paired-lock={pairedVersion}>
+  return <LockHelp><div className="rl-lock pl-shell" data-paired-lock={pairedVersion}>
     <div className="rl-lock-context pl-heading">
       <strong>{tr("配对实验", "Paired study")}</strong>
       <span title={id}>{id.slice(0, 10)}</span>
@@ -96,8 +109,12 @@ function PairedLock({ view, policy, initial, ready, toLegacy }: Props) {
         <option value="">{tr("本档实验历史", "History")} · {history.length}</option>
         {history.map(h => <option key={h.jobId} value={h.jobId}>{jobStatus(h.status)} · {pathLabel(h.referencePath ?? [])} · {h.jobId.slice(0, 8)}</option>)}
       </select>
+      {toOpponent && <button type="button" disabled={!!busy||running||uncertain||dirty} onClick={toOpponent}>
+        {tr("对手偏差研究", "Opponent study")}</button>}
       {toLegacy && <button type="button" disabled={!!busy || running || uncertain || dirty} onClick={toLegacy}>
         {tr("河牌单点存档", "River archive")}</button>}
+      <HelpButton topic="paired" />
+      <LockHelpPanel />
     </div>
     <div ref={scroller} className="rl-lock-scroll">
       {(historyIssue || job.warning) && <p role="alert">{historyIssue || job.warning}</p>}
@@ -109,7 +126,8 @@ function PairedLock({ view, policy, initial, ready, toLegacy }: Props) {
         : result ? <PairedComparison key={result.jobId} result={result} />
         : job.id ? <div className="pl-run">
           <h3>{status}</h3><p>{job.id}</p>
-          {current?.message && <p role="alert">{current.message}</p>}
+          {current?.message && (state === "failed"
+            ? <LockNotice error={current.message} /> : <p role="alert">{current.message}</p>)}
           {running ? <p>{tr("可以关闭窗口，之后从本档实验历史重开。关闭窗口不会取消作业。",
             "Reopen via this study’s history. Closing the dialog leaves the job running.")}</p>
             : <p>{tr("未登记实验结果，原档保持不变。", "No result recorded. The original stays unchanged.")}</p>}
@@ -117,7 +135,8 @@ function PairedLock({ view, policy, initial, ready, toLegacy }: Props) {
         : review ? <Preflight review={review} /> : <p>{status}</p>}
     </div>
     <div className="rl-lock-footer">
-      <div role="status" aria-live="polite">{job.error ? <span role="alert" title={job.error}>{job.error}</span> : status}</div>
+      <div role="status" aria-live="polite">{job.error
+        ? <LockNotice error={job.error} submitted={!!job.id || uncertain} /> : status}</div>
       {result ? <>
         <button type="button" onClick={reset}>{tr("返回编辑", "Edit")}</button>
         <button type="button" className="rl-lock-primary"
@@ -141,5 +160,5 @@ function PairedLock({ view, policy, initial, ready, toLegacy }: Props) {
           onClick={() => job.inspect(() => makePairedPlan(sheet, settings))}>{tr("预检成本", "Check cost")}</button>
       </>}
     </div>
-  </div>;
+  </div></LockHelp>;
 }

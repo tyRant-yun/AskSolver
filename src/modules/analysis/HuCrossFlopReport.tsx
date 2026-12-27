@@ -1,4 +1,4 @@
-import { formatStrategyProbability } from "./probability-display";
+import { formatEquityRealization, formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import {
   loadFlopMother,
@@ -1186,7 +1186,7 @@ export function HuCrossFlopReport({
                   ))}
                   <td>{bb(weighted((row) => row.ev))}</td>
                   <td>{formatStrategyProbability(weighted((row) => row.eq),{digits:1})}</td>
-                  <td>{formatStrategyProbability(flopEqrOverall(rows),{digits:1,allowAboveOne:true})}</td>
+                  <td>{formatEquityRealization(flopEqrOverall(rows),{digits:1})}</td>
                 </tr>
                 {rows.map((row) => (
                   <tr key={row.solution.id}>
@@ -1238,7 +1238,7 @@ export function HuCrossFlopReport({
                     ))}
                     <td>{bb(row.ev)}</td>
                     <td>{formatStrategyProbability(row.eq,{digits:1})}</td>
-                    <td>{formatStrategyProbability(rowEqr(row),{digits:1,allowAboveOne:true})}</td>
+                    <td>{formatEquityRealization(rowEqr(row),{digits:1})}</td>
                   </tr>
                 ))}
               </tbody>

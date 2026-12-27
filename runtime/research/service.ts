@@ -2,7 +2,7 @@ import {dirname} from "node:path";
 import { theoryRepository } from "./theory.ts";
 import type { z } from "zod";
 import {
-  operations,
+  researchOperations as operations,
   readOperations,
   researchVersion,
   type ResearchOperation,
@@ -12,6 +12,7 @@ import type { OfflineStudies } from "../analysis/offline-study.ts";
 import { observations, problem, type Cpu } from "./observe.ts";
 import { sharedView, viewEvidence } from "./context.ts";
 import { tutor } from "./tutor.ts";
+import { publicLockDetail } from "./lock-budget.ts";
 import { embeddedAgent, type LocalView } from "./embedded.ts";
 import { presentation } from "./presentation.ts";
 import {presentationTarget} from "../../contracts/research-harness.ts";
@@ -82,6 +83,7 @@ export function researchService(
     raw: unknown,
     compute: boolean,
     local?: LocalView,
+    signal?: AbortSignal,
   ) {
     if (!Object.hasOwn(operations, tool))
       throw problem("UNKNOWN_TOOL", "未知研究操作");
@@ -509,7 +511,7 @@ export function researchService(
     if (!locks) throw problem("SOLVE_UNAVAILABLE", "未安装或未就绪的 CPU 求解器");
     switch (tool) {
       case "constraint.preview":
-        return locks.preview(parse(tool));
+        return locks.preview(parse(tool), signal ?? local?.signal);
       case "experiment.submit":
         return locks.submit(parse(tool));
       case "solve.preview":
@@ -534,9 +536,10 @@ export function researchService(
     raw: unknown,
     compute: boolean,
     local?: LocalView,
+    signal?: AbortSignal,
   ): Promise<ResearchReply> {
     try {
-      const data = await invoke(tool as ResearchOperation, raw, compute, local);
+      const data = await invoke(tool as ResearchOperation, raw, compute, local, signal);
       if (!allowed())
         throw problem("INFORMATION_RESTRICTED", "当前不可使用研究服务");
       bindEvidence(tool as ResearchOperation, raw, data);
@@ -551,7 +554,7 @@ export function researchService(
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)
       )
-        return { ok: false, code: e.code, message: e.message };
+        return { ok: false, code: e.code, message: e.message, ...publicLockDetail(e) };
       return {
         ok: false,
         code: "RESEARCH_FAILED",

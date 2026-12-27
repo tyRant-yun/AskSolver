@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { createInterface } from "node:readline";
 import { join, basename } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
@@ -35,6 +36,8 @@ import {
   regular,
   receiveStudyUpload,
   archivePublicationIdentity,
+  importConflict,
+  importTrashed,
   json,
   write,
 } from "../analysis/managed-studies.ts";
@@ -189,6 +192,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   const catalog = managedStudies(data);
   const { home, library } = catalog;
   const quotes = new CpuQuotes();
+  // Local producer evidence is not part of an import receipt. Re-bind it to
+  // the fully decoded incoming object before preserving the original receipt.
+  async function verifyPriorPolicy(host:PolicyHost,archive:string,key:string,identity:ReturnType<typeof archivePublicationIdentity>){
+    const prior=catalog.registeredReceipt(key);
+    if(!prior||prior.publicationOrigin==="policy-import/1")return;
+    try{
+      const bound=prior.sourceKind==="locked-river-window/1"
+        ? await authenticateManagedPolicyPublication(host,archive,prior)
+        : await authenticateFrozenPolicyPublication(host,archive,prior,false);
+      if(!isDeepStrictEqual(bound,identity))fail(importConflict);
+    }catch{fail(importConflict);}
+  }
   const jobs = folder(join(home, "jobs"));
   // Private durable source references stay outside the ephemeral work folder.
   const frozenRecords=folder(join(home,"frozen-sources"));
@@ -206,20 +221,29 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     const file=recordPath(id),st=lstatSync(file);
     if(!st.isFile()||st.size>512*1024)fail("CPU_FROZEN_RECOVERY_INVALID");
     const value=frozenRecord.parse(json(file));
-    if(value.id!==id||value.source.receiptSha256!==frozenSourceDigest(value.source.receipt)||
-       value.source.receipt.sourceCommit!==source||value.source.receipt.buildSha256!==pin)
+    const receipt=value.source.receipt;
+    if(value.id!==id||receipt.backend!=="cpu"||value.source.receiptSha256!==frozenSourceDigest(receipt))
       fail("CPU_FROZEN_RECOVERY_INVALID");
+    if(receipt.sourceCommit!==source||receipt.buildSha256!==pin)fail("CPU_FROZEN_SOURCE_VERSION");
+    if(receipt.inputSha256!==normalizedInput(value.request.frame))fail("CPU_FROZEN_RECOVERY_INVALID");
     return value;
   }
   function frozenList(){
-    return readdirSync(frozenRecords).flatMap(file=>{
+    const rows=[];
+    for(const file of readdirSync(frozenRecords)){
+      if(!file.endsWith(".json"))continue;
+      const id=basename(file,".json");
+      if(!z.string().uuid().safeParse(id).success)continue;
       try{
-        if(!file.endsWith(".json"))return [];
-        const r=readFrozen(basename(file,".json"));
-        return [{id:r.id,name:r.request.name,mode:r.request.mode,targetIntent:r.request.targetIntent,
-          frozenSourceSha256:r.source.receiptSha256,cleanupPending:!!r.publishedStudy}];
-      }catch{return [];}
-    });
+        const r=readFrozen(id);
+        rows.push({id,name:r.request.name,mode:r.request.mode,targetIntent:r.request.targetIntent,
+          frozenSourceSha256:r.source.receiptSha256,cleanupPending:!!r.publishedStudy});
+      }catch(error){
+        rows.push({id,kind:"unavailable",reason:error instanceof Error&&error.message==="CPU_FROZEN_SOURCE_VERSION"
+          ?"source-version":"invalid-record"});
+      }
+    }
+    return rows;
   }
   function startStreet(frame:string){
     const board=frame.split("\n")[1].split(","); return board.length===3?"flop":board.length===4?"turn":"river";
@@ -243,7 +267,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     let space:ReturnType<typeof workspaceSpace>|undefined;
     try { space=workspaceSpace(library); } catch { /* expose unknown capacity */ }
     return {...current,cap:space?.libraryBytes,space,threads:threadLimit,entries:current.entries.map(row=>
-      row.receipt.analysisProfile==="fixed-policy-lazy/1"&&!policyHost
+      row.receipt.analysisProfile==="fixed-policy-lazy/1"&&(!policyHost||
+        (row.receipt.sourceKind==="locked-river-window/1"&&!policyHost.policyWindow))
         ? {...row,available:false,unsupportedProfile:true}
         : row)};
   };
@@ -455,6 +480,9 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           throw Object.assign(Error("POLICY_IMPORT_INVALID",{cause:error}),{code:"OFFLINE_ARCHIVE_INVALID"});
         });
         if(!uploadIdentity||JSON.stringify(uploadIdentity)!==JSON.stringify(imported.identity))fail("POLICY_PUBLICATION_BINDING");
+        signal?.throwIfAborted();
+        try { await verifyPriorPolicy(verifier,temp,req.digest,imported.identity); }
+        catch(error){ signal?.throwIfAborted(); throw error; }
         importedTransfer=imported;
         result = {stage:"saved",receipt:imported.receipt};
       } else {
@@ -689,6 +717,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         if (result.message==="STORAGE_SAMPLE_FAILED"||result.message?.startsWith("RESOURCE_LIMIT ")) fail(result.message);
         if (result.failedPhase === "importing")
           fail("导入文件未完整写入，请检查可用空间后重试");
+        if (result.message === "导入文件大小或研究库配额超限") fail(result.message);
+        if (result.message === importTrashed || result.message === importConflict) fail(result.message);
         if (result.message === "POLICY_IMPORT_REQUIRED") fail("请选择策略档及其配套回执");
         fail("导入失败，请检查配套回执及档案完整性");
       }
@@ -719,9 +749,12 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if(!canAuthenticateManagedPolicyPublication(authenticatedHost,selected.receipt))throw Error("POLICY_PUBLICATION_BINDING");
       active=true;
       try{
-        const recovered=await catalog.recoverAuthenticatedPublication(p=>{
+        const recovered=await catalog.recoverAuthenticatedPublication(async p=>{
           if(p.id!==id||p.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
-          return authenticateManagedPolicyPublication(authenticatedHost,p.archive,p.receipt);
+          const identity=await authenticateManagedPolicyPublication(authenticatedHost,p.archive,p.receipt);
+          if(p.receipt.publicationOrigin==="policy-import/1")
+            await verifyPriorPolicy(authenticatedHost,p.archive,manifest,identity);
+          return identity;
         });
         if(!recovered||recovered.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
         return {study:recovered.manifestSha256};
@@ -734,14 +767,31 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       const retained=readFrozen(z.string().uuid().parse(r.id));
       const params=settings.parse(retained.request);
       assertCpuJobOptions(features,params);assertTarget(params,true);
-      const already=catalog.list().entries.find(e=>e.available&&e.receipt.frozenSourceSha256===retained.source.receiptSha256);
+      const already=catalog.list().entries.find(e=>e.receipt.frozenSourceSha256===retained.source.receiptSha256);
+      const unverifiable="已登记的策略档无法通过校验，请重新导入同一档案。原冻结策略已保留";
+      if(retained.publishedStudy&&retained.publishedStudy!==already?.receipt.manifestSha256)fail(unverifiable);
       // A catalog commit can precede the cleanup marker; only the identical
       // authenticated policy target is evidence of a completed publication.
       if(already){
+        if(already.trash)fail(importTrashed);
         assertRecoveredCpuPolicyTarget(already.receipt,retained.source.receipt.gameId,retained.source.receiptSha256,params.targetIntent);
-        storeFrozen({...retained,publishedStudy:already.receipt.manifestSha256});fail("CPU_FROZEN_ALREADY_PUBLISHED");
+        const key=already.receipt.manifestSha256,registered=catalog.find(key);
+        if(!policyHost||!registered||!already.available||
+           already.receipt.recoverySha256!==retained.source.recoverySha256||
+           !isDeepStrictEqual(already.receipt.frozenSource,retained.source.receipt))
+          throw Error(unverifiable);
+        active=true;
+        try{
+          const verified=await authenticateFrozenPolicyPublication(policyHost,registered.archive,already.receipt,true)
+            .catch(()=>fail(unverifiable));
+          catalog.ensureWritable();
+          if(!isDeepStrictEqual(catalog.registeredReceipt(key),already.receipt)||
+             !isDeepStrictEqual(archivePublicationIdentity(registered.archive),verified)||
+             !isDeepStrictEqual(readFrozen(retained.id),retained))fail(unverifiable);
+          storeFrozen({...retained,publishedStudy:key});
+        }finally{active=false;}
+        fail("CPU_FROZEN_ALREADY_PUBLISHED");
       }
-      if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
       return state;
     }

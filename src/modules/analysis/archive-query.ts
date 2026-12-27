@@ -11,8 +11,8 @@ import {
 } from "./offline-range-details";
 import { comboHand } from "./workbench-data";
 import { postflopActionLineReachDetail } from "./postflop-line-reach";
-import type { CurrentPolicyMetrics, PolicyMetricStatus } from "./policy-evaluation-client";
-import { policyMetricIssue } from "./policy-metric-issue";
+import { mayReadSelectedPolicyValues, useRootPolicyEvaluation, type CurrentPolicyMetrics, type PolicyMetricStatus } from "./policy-evaluation-client";
+import { policyMetricIssue, PolicyMetricFailure } from "./policy-metric-issue";
 import { comboKey } from "./workbench-data";
 
 type Seat = 0 | 1;
@@ -102,15 +102,19 @@ export async function readArchiveMetrics(view:ArchivedStudyView,profile:string|n
   if(profile!==null)q.set("profile",profile);
   const response=await fetch("/api/analysis/offline-turn?"+q,{signal,cache:"no-store"});
   if (!response.ok) {
-    throw Error(policyMetricIssue(await response.json().catch(() => null)));
+    throw new PolicyMetricFailure(await response.json().catch(() => null));
   }
   const next:ArchivedStudyView=await response.json();
   const stored=view.study.profile==="stored-values/1";
   const status=String(next.study?.valueStatus), method=String(next.study?.evaluation?.method);
   const expected=mode==="equity"?"equity-ready":"ready";
-  const expectedMethod=mode==="equity"?"fixed-reached-equity-native/1":"fixed-subtree-native/1";
+  const windowed=view.study.policyLayout==="policy-explicit-river-window/1";
+  const expectedMethod=mode==="equity"?"fixed-reached-equity-native/1":
+    windowed?"explicit-river-window-fixed-policy/1":"fixed-subtree-native/1";
   if(next.nonterminalEv!=="ARCHIVED"||next.study?.profile!==view.study.profile||
+     next.study.policyLayout!==view.study.policyLayout||next.study.scope!==view.study.scope||
      next.study.policyEvaluationProtocol!==view.study.policyEvaluationProtocol||
+     (windowed&&(stored||mode==="equity"||view.study.policyEvaluationProtocol!==undefined))||
      (stored?(next.study.valueStatus!=="stored-ready"||next.study.evaluation!==undefined):
       (status!==expected||method!==expectedMethod||next.study.evaluation?.archiveSha256!==view.identity||
        !/^[a-f0-9]{64}$/.test(next.study.evaluation.evaluatorSha256)))||
@@ -124,10 +128,25 @@ export async function readArchiveMetrics(view:ArchivedStudyView,profile:string|n
      JSON.stringify(next.study.actions)!==JSON.stringify(view.study.actions)||
      JSON.stringify(next.study.path)!==JSON.stringify(view.study.path))
     throw Error("Archived value identity mismatch");
+  if (!stored && mode==="values" && hasPolicyMass(view) && !completePolicyValues(next))
+    throw Error("POLICY_EV_INCOMPLETE");
   return next;
 }
+
+const positiveMass=(row:OfflineTurnRow)=>row.compatibleMass>0||(row.conditionalProbability??0)>0;
+export function hasPolicyMass(view:ArchivedStudyView) {
+  return view.kind!=="chance" && !!view.rows?.some(positiveMass);
+}
+
+export function completePolicyValues(view:ArchivedStudyView) {
+  if (!hasPolicyMass(view)||!view.study.evBb.every(Number.isFinite)) return false;
+  const actor=view.actor!=null && view.player===view.actor;
+  return !!view.rows?.every(row=>!positiveMass(row)||Number.isFinite(row.evBb)&&(!actor||
+    row.actionEvBb?.length===view.study.actions.length&&row.actionEvBb.every(Number.isFinite)));
+}
+
 export function automaticallyReadValues(view:ArchivedStudyView|undefined,autoStoredValues=true,autoPolicyValues=true){
-  return view?.kind!=="chance"&&(autoPolicyValues&&view?.study.profile==="fixed-policy-lazy/1"||autoStoredValues&&view?.study.profile==="stored-values/1");
+  return view?.kind!=="chance"&&(autoPolicyValues&&view?.study.profile==="fixed-policy-lazy/1"&&hasPolicyMass(view)||autoStoredValues&&view?.study.profile==="stored-values/1");
 }
 /** Zero joint mass includes blocked combinations even when own reach is positive. */
 export function completePolicyEquity(view: Pick<ArchivedStudyView, "rows">) {
@@ -150,7 +169,7 @@ function useSeatEquity(
     source.study.policyEvaluationProtocol === "fixed-policy-hybrid/1" ? source : undefined;
   const key = view && lazyMetricCacheKey(view);
   const full = key === undefined ? undefined : valueCache.get(key);
-  const positive = view?.rows?.some(row => row.compatibleMass > 0 || (row.conditionalProbability ?? 0) > 0);
+  const positive = view && hasPolicyMass(view);
   const cached = key === undefined ? undefined : equityCache.get(key);
   const combined = useMemo(() => full && completePolicyEquity(full) ? full : undefined, [full]);
   const load = useMemo(() => view && key !== undefined ? async (signal: AbortSignal) => {
@@ -175,13 +194,13 @@ function useSeatEquity(
   const error = value ? undefined : reply?.error;
   const status: PolicyMetricStatus = source && !positive ? "not-applicable" :
     value ? "ready" : error ? "error" : requested ? "loading" : "deferred";
-  return { value, status, error };
+  return { value, status, error, limit: error ? reply?.limit : undefined };
 }
 
 const metricCacheLimit=12;
 export function lazyMetricCacheKey(view:ArchivedStudyView) {
   return JSON.stringify([offlineDetailsPositionKey(view), view.player, view.actor, view.kind, view.potBb,
-    view.study?.profile, view.study?.policyEvaluationProtocol, view.study?.gameId,
+    view.study?.profile, view.study?.scope, view.study?.policyLayout, view.study?.policyEvaluationProtocol, view.study?.gameId,
     view.study?.contextId, view.study?.path, view.study?.absoluteReach]);
 }
 export function rememberLazyMetrics(cache:Map<string,ArchivedStudyView>, key:string, view:ArchivedStudyView) {
@@ -271,6 +290,7 @@ function useRequest<T>(
     request: typeof request;
     value?: T;
     error?: string;
+    limit?: PolicyMetricFailure["limitDetail"];
   }>();
   const result = request && state?.request === request ? state : undefined;
   useEffect(() => {
@@ -285,6 +305,7 @@ function useRequest<T>(
           setState({
             request,
             error: error instanceof Error ? error.message : "读取失败。",
+            limit: error instanceof PolicyMetricFailure ? error.limitDetail : undefined,
           });
       });
     return () => abort.abort();
@@ -338,7 +359,7 @@ export function useArchiveQuery(
   path: string | null,
   player: Seat | null,
   refresh: number,
-  equityRequested: boolean, valueRequested=false, autoStoredValues=true, autoPolicyValues=true,
+  equityRequested: boolean, valueRequested=false, autoStoredValues=true, autoPolicyValues=true, autoRoot=true,
 ) {
   const position = useMemo(
     () => ({ study, profile, path }),
@@ -399,7 +420,17 @@ export function useArchiveQuery(
   // Only the selected seat gates the automatic EV request. Opening, closing
   // or retrying the other seat must not restart a selected-node evaluation.
   const equitySettled = !independentEquity || selectedEq.status !== "loading";
-  const wantsMetrics=!!metricSource&&equitySettled&&(automaticallyReadValues(metricSource,autoStoredValues,autoPolicyValues)||valueRequested||manual===position||!independentEquity&&manualEquity===position||(wantsRanges||equityRequested)&&(metricSource.study.profile==="stored-values/1"||!!policySource&&!independentEquity));
+  const applicable=!!metricSource&&metricSource.kind!=="chance"&&(!policySource||hasPolicyMass(policySource));
+  const rootEvaluation=useRootPolicyEvaluation(study,base,autoRoot);
+  const selectedRoot=policySource?.study.path.length===0;
+  const managed=autoRoot&&independentEquity&&policySource?.study.scope==="complete-tree";
+  const rootStatus=rootEvaluation.value?.status;
+  const waiting=!mayReadSelectedPolicyValues(selectedRoot,managed,rootStatus);
+  const readingRoot=waiting && (!!rootEvaluation.pending || rootEvaluation.running);
+  const rootError=waiting && (rootStatus==="error" || rootStatus==="resource-limit") ?
+    policyMetricIssue({code:rootStatus==="error"?"POLICY_VALUE_UNAVAILABLE":"POLICY_VALUE_RESOURCE_LIMIT",
+      reason:rootEvaluation.value?.error}):undefined;
+  const wantsMetrics=applicable&&equitySettled&&!waiting&&(automaticallyReadValues(metricSource,autoStoredValues,autoPolicyValues)||valueRequested||manual===position||!independentEquity&&manualEquity===position||(wantsRanges||equityRequested)&&(metricSource.study.profile==="stored-values/1"||!!policySource&&!independentEquity));
   const loadMetrics=useMemo(()=>metricSource&&metricKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(metricSource,profile,signal).then(next=>{
     if(!signal.aborted)rememberLazyMetrics(metricCache,metricKey,next);
     return next;
@@ -407,14 +438,20 @@ export function useArchiveQuery(
   const metrics=useRequest(loadMetrics,wantsMetrics&&!cachedMetrics);
   const full = wantsMetrics || policySource ? metrics?.value ?? cachedMetrics : undefined;
   const view = selectedEq.value ?? full ?? base;
-  const requestValues=useCallback(()=>{requestMetric(position);setMetricEpoch(n=>n+1);},[position]);
+  const requestValues=useCallback(()=>{
+    if(waiting){
+      if(!readingRoot)void rootEvaluation.command(rootStatus==="paused"?"resume":"start-root");
+      return;
+    }
+    requestMetric(position);setMetricEpoch(n=>n+1);
+  },[position,waiting,readingRoot,rootEvaluation.command,rootStatus]);
   const requestPolicyEquity=useCallback(()=>{
     setManualEquity(position);
     setEquityEpoch(n=>n+1);
     if (other?.error) retryOther(n=>n+1);
   },[position,other?.error]);
-  const ready=!!full;
-  const selectedStatus: PolicyMetricStatus = policySource?.kind !== "decision" ? "not-applicable" :
+  const ready=!!full&&(!policySource||completePolicyValues(full));
+  const selectedStatus: PolicyMetricStatus = policySource?.kind !== "decision" || !applicable ? "not-applicable" :
     independentEquity ? selectedEq.status : ready ? "ready" : metrics?.error ? "error" :
     wantsMetrics ? "loading" : "deferred";
   const secondStatus = other?.error ? "error" : secondEq.status;
@@ -426,16 +463,20 @@ export function useArchiveQuery(
     equity: !equityBySeat ? selectedStatus : equityBySeat.includes("loading") ? "loading" :
       equityBySeat.includes("error") ? "error" : equityBySeat.every(s=>s==="ready") ? "ready" : "not-applicable",
     equityBySeat, selectedPlayer: policySource.player,
-    ev:ready?"ready":policySource.kind==="chance"?"not-applicable":metrics?.error?"error":wantsMetrics?"loading":"deferred",
+    ev:!applicable?"not-applicable":ready?"ready":metrics?.error||rootError?"error":wantsMetrics||readingRoot?"loading":"deferred",
     equityError: equityBySeat ? firstEq.error ?? secondEq.error ?? other?.error :
       independentEquity ? selectedEq.error : metrics?.error,
-    evError:metrics?.error,
+    evError:metrics?.error??rootError, evLimit:metrics?.limit??(rootError?rootEvaluation.value?.limitDetail:undefined),
+    equityLimit:equityBySeat?firstEq.limit??secondEq.limit:independentEquity?selectedEq.limit:metrics?.limit,
   }:undefined;
 
-  // Explicit bilateral range detail needs the second seat's stored values.
-  // It never launches from normal strategy navigation.
+  // Only project the other seat after a successful selected-node evaluation.
+  // A denied EV, an equity-only request or a blocker panel must not start it.
   const alternate=otherSeat?first:second;
-  const alternateStored=alternate?.nonterminalEv==="ARCHIVED"&&alternate.study.profile==="stored-values/1"?alternate:undefined;
+  const alternateStored=alternate?.nonterminalEv==="ARCHIVED"&&
+    (alternate.study.profile==="stored-values/1" ||
+     (wantsDetails&&ready&&alternate.study.profile==="fixed-policy-lazy/1"&&hasPolicyMass(alternate)))
+    ?alternate:undefined;
   const alternateKey=alternateStored?lazyMetricCacheKey(alternateStored):undefined;
   const alternateCached=alternateKey===undefined?undefined:metricCache.get(alternateKey);
   const loadAlternate=useMemo(()=>alternateStored&&alternateKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(alternateStored,profile,signal).then(next=>{
@@ -443,8 +484,10 @@ export function useArchiveQuery(
     return next;
   }):undefined,[alternateStored,alternateKey,profile,metricCache,metricEpoch]);
   const alternateMetric=useRequest(loadAlternate,wantsRanges&&!alternateCached);
-  const firstDetails=otherSeat?(alternateMetric?.value??alternateCached??firstEq.value??first):view??first;
-  const secondDetails=otherSeat?view??second:(alternateMetric?.value??alternateCached??secondEq.value??second);
+  const alternateEq=otherSeat?firstEq.value:secondEq.value;
+  const otherValues=alternateEq?.study.valueStatus==="ready"?alternateEq:alternateMetric?.value??alternateCached??alternateEq;
+  const firstDetails=otherSeat?(otherValues??first):view??first;
+  const secondDetails=otherSeat?view??second:(otherValues??second);
   // Legacy showdown requests share a single worker. Preserve ranges when that worker fails.
   const eqFirst = useLegacyEquity(
     first,
@@ -521,11 +564,13 @@ export function useArchiveQuery(
     equityLoading:
       !!view && needsSeparateEquity(view) && equityRequested && !eq,
     ranges: bilateral?.ranges,
-    rangeError: other?.error ?? alternateMetric?.error ?? bilateral?.error,
+    rangeError: other?.error ?? (!policySource ? alternateMetric?.error : undefined) ?? bilateral?.error,
+    rangeValueError: policySource ? alternateMetric?.error : undefined,
+    requestRangeValues: applicable && policySource && !metrics?.error && !rootError && !readingRoot && ((!ready && !wantsMetrics) || alternateMetric?.error) ? requestValues : undefined,
     requestRanges,
     metricLoading:wantsMetrics&&!metrics&&!cachedMetrics,
     metricError:metrics?.error,
-    currentPolicyMetrics,requestPolicyEquity,
+    rootEvaluation,currentPolicyMetrics,requestPolicyEquity,
     requestValues,
     loadLineReach,
   };

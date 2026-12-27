@@ -7,6 +7,9 @@ import { Icon } from "../../../shared/ui";
 import { actionLabel } from "../action-label";
 import { frequency, lockAction } from "../archive-display";
 import { size } from "../study-file-info";
+import { HelpButton, LockField } from "./LockHelp";
+import { lockRate, shiftedRate } from "./lock-rates";
+import { tr } from "./paired-model";
 import type { Preview } from "./research";
 
 type Draft = {
@@ -104,7 +107,7 @@ function ManualRows({ view, rows, change }: {
   ), [view]);
   const options = useMemo(() => Array.from(live.keys(), combo => <option key={combo} value={combo} />), [live]);
   return <div className="rl-lock-manual">
-    <p>{studyText("enterFixedFrequenciesUnspecifiedActionsShareTheRemainder")}</p>
+    <p>{studyText("enterFixedFrequenciesUnspecifiedActionsShareTheRemainder")}<HelpButton topic="manual" /></p>
     <datalist id="rl-lock-combos">{options}</datalist>
     {rows.map(({ combo, values }, i) => {
       const update = (value: Draft["manual"][number]) => change(rows.map((r, j) => j === i ? value : r));
@@ -115,8 +118,8 @@ function ManualRows({ view, rows, change }: {
             placeholder="AcAd" onChange={e => update({ combo: e.target.value, values })} />
         </label>
         {view.study.actions.map((label, j) => <label key={label}>
-          {lockAction(label, getProductLocale())}
-          <input type="number" min="0" max="100" step="any" placeholder={current ? studyText("original2") + frequency(current[j]) : studyText("free")}
+          {lockAction(label, getProductLocale())} %
+          <input type="number" min="0" max="100" step="any" placeholder={current ? studyText("original2") + lockRate(current[j]) : studyText("free")}
             value={values[label] ?? ""} onChange={e => update({ combo, values: { ...values, [label]: e.target.value } })} />
         </label>)}
         <button type="button" disabled={rows.length === 1} aria-label={studyText("removeCombo") + (i + 1)}
@@ -140,8 +143,12 @@ export function LockEditor({ view, draft, change, preview, busy }: {
   const start = streetStart(path);
   const index = actions.indexOf(draft.action);
   const reference = preview?.frequencies[index] ?? view.menu?.find(m => m.index === index)?.frequency;
-  const estimate = reference != null && draft.delta !== "" ? reference + Number(draft.delta) / 100 : null;
+  const estimate = shiftedRate(reference, draft.delta);
   const target = preview ? preview.target : estimate;
+  const invalid = target != null && (target < 0 || target > 1);
+  const points = Number(draft.delta);
+  const precise = Number.isFinite(points) && points !== 0 &&
+    (Number(points.toFixed(2)) !== points || lockRate(reference) === lockRate(target));
   const manual = draft.kind === "manual";
   const aggregate = draft.kind === "aggregate";
   return <div className="rl-lock-editor">
@@ -156,7 +163,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
       {referenceIssue(view, false)}（{lockReference.encoding}）
     </div>}
     <fieldset disabled={busy || lockReference?.policy === "unsupported"}>
-      <legend>{studyText("lockRules")}</legend>
+      <legend>{studyText("lockRules")}<HelpButton topic="rules" /></legend>
       <div className="rl-lock-tabs">
         {(["aggregate", "ev", "manual"] as const).map(kind =>
           <button type="button" key={kind} aria-pressed={draft.kind === kind}
@@ -165,31 +172,37 @@ export function LockEditor({ view, draft, change, preview, busy }: {
           </button>)}
       </div>
       <div className="rl-lock-fields">
-        <label>{studyText("observationRoot")}<select value={draft.depth} onChange={e => change({ depth: Number(e.target.value) })}>
+        <LockField title={studyText("observationRoot")} topic="root">
+          <select value={draft.depth} onChange={e => change({ depth: Number(e.target.value) })}>
             {Array.from({ length: path.length - start + 1 }, (_, i) => start + i).map(depth =>
               <option key={depth} value={depth}>{position(view, depth)}{depth === path.length && studyText("lockedNode")}</option>)}
           </select>
-        </label>
-        <label>{studyText("solveMode")}<select value={draft.mode} onChange={e => change({ mode: e.target.value === "response" ? "response" : "equilibrium" })}>
+        </LockField>
+        <LockField title={studyText("solveMode")} topic="mode">
+          <select value={draft.mode} onChange={e => change({ mode: e.target.value === "response" ? "response" : "equilibrium" })}>
             <option value="equilibrium">{studyText("constrainedEquilibrium")}</option>
             <option value="response" disabled={aggregate}>{studyText("fixedOpponentBestResponse")}</option>
           </select>
-        </label>
+        </LockField>
         {!manual && <>
-          <label>{studyText("targetAction")}<select value={draft.action} onChange={e => change({ action: e.target.value })}>
+          <LockField title={studyText("targetAction")} topic="action">
+            <select value={draft.action} onChange={e => change({ action: e.target.value })}>
               {actions.map(label => <option key={label} value={label}>{lockAction(label, getProductLocale())}</option>)}
             </select>
-          </label>
-          <label>{studyText("changePp")}<input type="number" min="-100" max="100" step="any" value={draft.delta}
+          </LockField>
+          <LockField title={studyText("changePp")} topic="delta">
+            <input type="number" min="-100" max="100" step="any" value={draft.delta} aria-invalid={invalid}
               onChange={e => change({ delta: e.target.value })} />
-          </label>
+          </LockField>
         </>}
-        <label>{studyText("iterations2")}<input type="number" min="1" max="1000" step="1" disabled={draft.mode === "response"}
+        <LockField title={studyText("iterations2")} topic="rounds">
+          <input type="number" min="1" max="1000" step="1" disabled={draft.mode === "response"}
             value={draft.mode === "response" ? 1 : draft.rounds} onChange={e => change({ rounds: e.target.value })} />
-        </label>
-        {draft.kind === "ev" && <label>{studyText("temperaturePotMultiples")}<input type="number" min="0" max="100" step="any" value={draft.temperature}
+        </LockField>
+        {draft.kind === "ev" && <LockField title={studyText("temperaturePotMultiples")} topic="temperature">
+          <input type="number" min="0" max="100" step="any" value={draft.temperature} aria-invalid={!(Number(draft.temperature) > 0 && Number(draft.temperature) <= 100)}
             onChange={e => change({ temperature: e.target.value })} />
-        </label>}
+        </LockField>}
       </div>
       {manual && <ManualRows view={view} rows={draft.manual} change={rows => change({ manual: rows })} />}
       <p>{aggregate
@@ -201,13 +214,15 @@ export function LockEditor({ view, draft, change, preview, busy }: {
     </fieldset>
     <aside aria-label={studyText("constraintPreview")}>
       <h3>{preview ? studyText("constraintPreview") : studyText("expectedEffect")}
+        <HelpButton topic="preview" />
         {preview?.referencePolicy === "decoded" && <span className="rl-lock-precision">{studyText("decodedArchiveStrategy")}</span>}
       </h3>
       {!manual && <div className="rl-lock-pair">
-        <div>{studyText("current2")}{lockAction(draft.action, getProductLocale())}<strong>{frequency(reference)}</strong></div>
+        <div>{studyText("current2")} {lockAction(draft.action, getProductLocale())}<strong>{lockRate(reference, precise)}</strong></div>
         <Icon name="arrow" />
-        <div>{studyText("targetFrequency")}<strong>{frequency(target)}</strong></div>
+        <div>{studyText("targetFrequency")}<strong>{lockRate(target, precise)}</strong></div>
       </div>}
+      {!manual && invalid && <p role="alert">{tr("请调整百分点，使目标落在 0% 到 100% 之间。", "Change the points so the target is between 0% and 100%.")}</p>}
       {manual && <p>{studyText("fixActionsForEachExplicitComboWithoutAn")}</p>}
       <dl>
         <dt>{studyText("reSolveScope")}</dt><dd>{draft.depth === path.length ? studyText("startsAtLockedNode") : studyText("includesUpstreamSteps") + (path.length - draft.depth) + studyText("steps")}</dd>

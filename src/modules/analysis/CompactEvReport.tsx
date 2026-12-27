@@ -19,9 +19,11 @@ import {
 import { comboKey } from "./workbench-data";
 import { usePresentationResult, type Presentation } from "./presentation";
 import { usePublishFocus, type Focus } from "./research-focus";
+import { useProductLocale } from "../../i18n/product-locale";
+import { fixedPolicyLimit, policyIssueText, policyLimitText, PolicyMetricFailure } from "./policy-metric-issue";
 import "./compact-ev-report.css";
 
-type Report = { value: OfflineEvBreakdown } | { error: string };
+type Report = { value: OfflineEvBreakdown } | { error: string; fixed?: boolean };
 type Sort = "totalEv" | "ownReachWeight";
 
 export function CompactEvReport({
@@ -45,8 +47,12 @@ export function CompactEvReport({
   presentation?: Presentation;
   position?: Omit<Focus, "panel">;
 }) {
+  const {locale}=useProductLocale();
+  const en=locale==="en";
+  const identity=JSON.stringify([id,path,seat]);
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
+    identity: string;
     attempt: number;
     report: Report;
   }>();
@@ -59,7 +65,7 @@ export function CompactEvReport({
     descending: true,
   });
   const scroll = useRef<HTMLDivElement>(null);
-  const report = response?.attempt === attempt ? response.report : undefined;
+  const report = response?.identity === identity && response.attempt === attempt ? response.report : undefined;
   const value = report && "value" in report ? report.value : undefined;
 
   useEffect(() => {
@@ -77,6 +83,8 @@ export function CompactEvReport({
     })
       .then(async (response) => {
         const value = await response.json();
+        if (!response.ok && (value?.code?.startsWith("POLICY_VALUE_") || value?.code==="BUSY"))
+          throw new PolicyMetricFailure(value);
         if (!response.ok)
           throw Error(
             value.code === "EV_BREAKDOWN_LIMIT"
@@ -91,19 +99,23 @@ export function CompactEvReport({
           !Array.isArray(value.rows)
         )
           throw Error(studyText("evBreakdownDoesNotMatchTheCurrentNode"));
-        if (!abort.signal.aborted) setResponse({ attempt, report: { value } });
+        if (!abort.signal.aborted) setResponse({ identity, attempt, report: { value } });
       })
       .catch((error) => {
         if (!abort.signal.aborted)
           setResponse({
+            identity,
             attempt,
-            report: {
+            report: error instanceof PolicyMetricFailure ? {
+              fixed:fixedPolicyLimit(error.message),
+              error:[policyIssueText(error.message,en),policyLimitText(error.limitDetail,en)].filter(Boolean).join(" "),
+            } : {
               error: error instanceof Error ? error.message : studyText("couldNotLoadReport"),
             },
           });
       });
     return () => abort.abort();
-  }, [id, path, seat, attempt]);
+  }, [id, path, seat, attempt, identity, en]);
 
   const model = useMemo(() => {
     if (!value) return;
@@ -118,7 +130,7 @@ export function CompactEvReport({
     const combos = value.rows.map((row) => {
       const key = comboKey(row.combo);
       const source = reached.get(key);
-      if (!source) return;
+      if (!source || source.conditionalProbability==null || Math.abs(source.conditionalProbability-row.reach)>1e-7) return;
       reached.delete(key);
       const group = groups.get(source.hand) ?? {
         mass: 0,
@@ -286,7 +298,8 @@ export function CompactEvReport({
         ) : error ? (
           <span role="alert">
             {error}{" "}
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>{studyText("retry")}</button>
+            {!(report && "error" in report && report.fixed) &&
+              <button type="button" onClick={() => setAttempt((n) => n + 1)}>{studyText("retry")}</button>}
           </span>
         ) : (
           <span role="status">{studyText("readingOutcomesForAllReachableCombos")}</span>
