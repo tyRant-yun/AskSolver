@@ -1417,3 +1417,17 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Setup owns a fixed primary-action footer. Keep its proven compact launcher
+   instead of allowing the reading-workbench capsule to cover the next step. */
+body:has(main.hu-editor-mode) .rl-study-reader #rl-research-assistant[data-open="false"] {
+  --width: 58px;
+  --height: 58px;
+  border-radius: 50%;
+  & button.rl-tutor-launch {
+    padding: 0 !important;
+  }
+  & .rl-coach-launch-label {
+    display: none;
+  }
+}

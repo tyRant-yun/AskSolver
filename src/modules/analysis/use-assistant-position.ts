@@ -80,7 +80,12 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
       flush();
     };
     window.addEventListener("resize", reflow);
+    // The closed launcher changes size between setup and a result without
+    // changing the viewport or the persisted normalized anchor.
+    const launcherResize = !open && root.current ? new ResizeObserver(flush) : null;
+    if (launcherResize && root.current) launcherResize.observe(root.current);
     return () => {
+      launcherResize?.disconnect();
       window.removeEventListener("resize", reflow);
       cancelAnimationFrame(frame.current);
       frame.current = 0;

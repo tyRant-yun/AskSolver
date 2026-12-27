@@ -408,3 +408,33 @@ test("P0 detail matrix tracks and assistant discovery",async({page},info)=>{
   if(locale==="zh-CN")await page.unrouteAll({behavior:"wait"});
  }
 });
+
+test("assistant keeps its normalized position from result to setup and back", async ({page})=>{
+  await openBilateral(page,"en");
+  await page.setViewportSize({width:1366,height:768});
+  const launcher=page.locator(".rl-tutor-launch");
+  await expect(launcher.locator(".rl-coach-launch-label")).toBeVisible();
+  const url=page.url(), initial=(await launcher.boundingBox())!;
+  expect(initial.width).toBe(154);
+  const x=initial.x+initial.width/2,y=initial.y+initial.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-190,y-140,{steps:10});await page.mouse.up();
+  const storage="riverline.assistant.dock.v1";
+  const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage);
+  expect(saved.x).toBeLessThan(1);expect(saved.y).toBeLessThan(1);
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-default-corner","false");
+  await page.goto("/solver/real?new=1");
+  await expect(launcher).toBeVisible();
+  await expect(launcher.locator(".rl-coach-launch-label")).toBeHidden();
+  const position=async(w:number,h:number)=>{
+    await expect.poll(async()=>{const b=(await launcher.boundingBox())!;return Math.abs(b.x-(8+(1366-16-w)*saved.x))<2&&Math.abs(b.y-(8+(768-16-h)*saved.y))<2&&Math.abs(b.width-w)<1&&Math.abs(b.height-h)<1;}).toBe(true);
+  };
+  await position(58,58);
+  // Navigating does not rewrite a user-chosen anchor.
+  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual(saved);
+  await page.goto(url);
+  await expect(launcher.locator(".rl-coach-launch-label")).toBeVisible();
+  await position(154,54);
+  await launcher.click();
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-open","true");
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-docked","false");
+});
