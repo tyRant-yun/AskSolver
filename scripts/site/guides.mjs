@@ -1,10 +1,11 @@
+import { sandbox } from "./sandbox.mjs";
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
 import { studySlugs, studyGuide } from "./study-guides.mjs";
 import { agentSetup, desktopCopy, base, repo, release as r, showcase } from "./content.mjs";
 import { withdrawn, withdrawal, windowsStatus } from "./withdrawal.mjs";
 
-export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs];
+export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs, "sandbox/"];
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
@@ -24,6 +25,7 @@ function desktopSetup(t) {
 }
 
 export function guide(slug, en) {
+  if (slug === "sandbox/") return sandbox(en);
   const t = (zh, us) => (en ? us : zh);
   const known = slug === "known-issues/";
   const setup = slug === "windows/";

@@ -2,19 +2,20 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { desktopDocuments } from "../../scripts/site/desktop-documents.mjs";
+import { packagedInstallGuide } from "../../desktop/install-guide-version.mjs";
+import { desktopDocuments, advanceDocuments } from "../../scripts/site/desktop-documents.mjs";
 import { repo, release, withdrawn } from "../../scripts/site/content.mjs";
 import { desktopRelease } from "../../scripts/site/prepare-desktop.mjs";
 
 // In-memory contract examples only. No packaged binaries or published files.
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const now = Date.parse("2030-01-02T00:00:00Z");
-function example() {
-  const tag = "v0.4.0", commit = "a".repeat(40);
+function example(version="0.4.0",serial="1") {
+  const tag = "v"+version, commit = "a".repeat(40);
   const root = repo + "/releases/download/" + tag + "/";
-  const files = ["AskSolver-0.4.0-win-x64.exe", "AskSolver-desktop-win-x64.zip",
+  const files = ["AskSolver-"+version+"-win-x64.exe", "AskSolver-desktop-win-x64.zip",
     "AskSolver-desktop-win-x64.ticket", "AskSolver-desktop-win-x64.installers.ticket",
-    "asksolver-research-0.4.0.zip"];
+    "asksolver-research-"+version+".zip"];
   const rows = files.map((name) => ({ name, size: name.length, digest: "sha256:" + hash(name) }));
   const sums = Buffer.from(rows.map((row) => row.digest.slice(7) + "  " + row.name + "\n").join(""));
   rows.push({ name: "SHA256.txt", size: sums.length, digest: "sha256:" + hash(sums) });
@@ -27,10 +28,10 @@ function example() {
     assembled: { offline: true, assets: structuredClone(rows).reverse() },
     downloaded: { offline: true, assets: rows },
     sums,
-    verified: { channel: "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1", serial: "1",
+    verified: { channel: "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1", serial,
       tag, commit, name: files[0], sha256: hash(files[0]), bytes: rows[0].size, zipBytes: rows[1].size, tree: hash("payload") },
     publisher: { status: "NotSigned", sha256: hash(files[0]) },
-    tagGuide: readFileSync("INSTALL-AGENT.md", "utf8"),
+    tagGuide: packagedInstallGuide(readFileSync("INSTALL-AGENT.md", "utf8"), tag.slice(1)),
     localNotice: { action: "local-signature", generation: 2, digest, deployVerified: false },
     notice: { action: "preserve", generation: 2, digest, expired: false,
       branchHead: "b".repeat(40), validUntil: "2030-01-20T00:00:00Z" },
@@ -96,13 +97,14 @@ test("DesktopV1 keeps the withdrawal history while synchronizing both installati
   if (plans) assert.equal(plans.size, 6);
   for (const path of ["README.md", "README.en.md", "site/windows-installation.md"]) {
     const doc = output(path);
-    for (const feature of ["CEF", "WebView2", "DesktopV1", "PolicyV1", "SHA256.txt", "v0.3.9",
+    for (const feature of [...(path.startsWith("README")?[]:["CEF", "WebView2", "v0.3.9"]), "DesktopV1", "PolicyV1", "SHA256.txt",
       r.tag + "/INSTALL-AGENT.md", r.tag + "/" + r.file, r.tag + "/" + r.skill]) {
       assert(doc.includes(feature), path + " missing " + feature);
     }
     assert.doesNotMatch(doc, /Windows downloads are paused|Windows 版暂停分发|releases\/latest|-offline\.exe|\/download\/v0\.3\.9/);
-    assert.match(doc, /不.*自动升级|do not upgrade to DesktopV1 automatically/);
-    assert.match(doc, /未附 Windows 发布者签名|no Windows publisher signature/);
+    if(path.startsWith("README")) assert(doc.includes((path==="README.en.md" ? "https://tyrant-yun.github.io/AskSolver/en/" : "https://tyrant-yun.github.io/AskSolver/")+"windows/"));
+    else assert.match(doc, /不.*自动升级|do not upgrade to DesktopV1 automatically/);
+    assert.match(doc, /(?:未附|没有|无) Windows 发布者签名|未签名的 Windows 发布者提示|no Windows publisher signature/);
   }
   const record = output("docs/site-release.md");
   for (const id of [r.sha256, r.skillSha256, r.source, "498331638", "v0.3.9 已撤回"]) {
@@ -110,4 +112,20 @@ test("DesktopV1 keeps the withdrawal history while synchronizing both installati
   }
   assert(output("llms.txt").includes(r.tag + "/INSTALL-AGENT.md"));
   assert(!output("site/quick-start.md").includes("撤回说明"));
+});
+
+test("Rewriting the site preserves historical film provenance and a new README narrative",()=>{
+  const next={...release,tag:"v9.0.0",file:"AskSolver-9.0.0-win-x64.exe",skill:"asksolver-research-9.0.0.zip",sha256:"a".repeat(64),skillSha256:"b".repeat(64),source:"c".repeat(40),bytes:310123456,date:"2027-01-01"};
+  const custom="Historical film was recorded on v0.4.0. Do not rewrite.";
+  const plan=advanceDocuments(release,next,path=>readFileSync(path,"utf8").replaceAll("\r\n","\n")+(path.startsWith("README")?"\n"+custom:""));
+  for(const path of ["README.md","README.en.md"]){
+    assert(plan.get(path).includes(custom)); assert(plan.get(path).includes(next.tag+"/"+next.file)); assert(!plan.get(path).includes(release.tag+"/"+release.file));
+  }
+});
+
+test("A new public version must use its independent production serial, guide and source commit",()=>{
+ const input=example("0.5.0","2");const r=desktopRelease(input,now,{version:"0.5.0",serial:"2"});
+ assert.equal(r.file,"AskSolver-0.5.0-win-x64.exe");assert.equal(r.source,input.tagCommit.sha);
+ assert.throws(()=>desktopRelease(input,now,{version:"0.5.0",serial:"1"}));
+ assert.throws(()=>desktopRelease(input,now,{version:"0.4.0",serial:"2"}));
 });
