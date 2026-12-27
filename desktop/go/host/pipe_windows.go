@@ -178,7 +178,7 @@ func (b *backend) drain() error {
 	select {
 	case <-b.stopped:
 	case <-time.After(3 * time.Second):
-		hide := progress("正在等待研究操作安全结束，请勿强制关闭。", nil)
+		hide := saving()
 		<-b.stopped
 		hide()
 	}

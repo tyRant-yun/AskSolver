@@ -175,7 +175,7 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 			return replay
 		}
 	}
-	ui.stage(1)
+	ui.Stage(1)
 	got, err := digest(interruptible{ctx, p.zip()})
 	if err != nil || got != p.ZIPHash {
 		return fmt.Errorf("check ZIP: %w", errors.Join(err, invalid))
@@ -201,7 +201,7 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 		return replay
 	}
 	if missing || repair {
-		ui.stage(2)
+		ui.Stage(2)
 		tmp, err := os.MkdirTemp(filepath.Dir(target), ".stage-")
 		if err != nil {
 			return err
@@ -214,7 +214,7 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 		if err = extract(ctx, app, p.zip(), p.ZIPSize); err != nil {
 			return fmt.Errorf("unpack desktop: %w", err)
 		}
-		ui.stage(3)
+		ui.Stage(3)
 		got, err := inventory(ctx, app, nil, nil)
 		if err != nil || got != p.Tree {
 			return fmt.Errorf("verify staged Tree: %w", errors.Join(err, invalid))
@@ -260,7 +260,7 @@ type startHost func(exe string, confirmed func() error) error
 func (s *installation) activate(ctx context.Context, ui *progress, wire string, run startHost, notify func()) error {
 	confirmed := false
 	attempt := func(target string, rollback bool) error {
-		ui.stage(3)
+		ui.Stage(3)
 		exe, err := s.checked(ctx, target)
 		if err != nil {
 			return err
@@ -268,7 +268,7 @@ func (s *installation) activate(ctx context.Context, ui *progress, wire string, 
 		if ctx.Err() != nil {
 			return canceled
 		}
-		ui.stage(4)
+		ui.Stage(4)
 		return run(exe, func() error {
 			confirmed = true
 			next := s.state

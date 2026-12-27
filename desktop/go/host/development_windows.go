@@ -25,7 +25,12 @@ func options() {
 	flag.Parse()
 }
 
-func progress(text string, _ context.CancelFunc) func() {
+func starting(_ context.CancelFunc) (func(), func()) {
+	return func() {}, progress("正在检查本机组件并启动工作台，首次打开可能需要几秒。")
+}
+func saving() func() { return progress("正在等待研究操作安全结束，请勿强制关闭。") }
+
+func progress(text string) func() {
 	if !probe {
 		fmt.Println(text)
 	}

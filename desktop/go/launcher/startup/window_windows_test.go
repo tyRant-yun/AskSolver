@@ -1,6 +1,6 @@
 //go:build windows && amd64 && !pack && progresscheck
 
-package main
+package startup
 
 import (
 	"context"
@@ -16,8 +16,8 @@ func TestInstallerWindow(t *testing.T) {
 	for _, install := range []bool{true, false} {
 		ctx, cancel := context.WithCancel(context.Background())
 		started := time.Now()
-		p := showProgress(cancel, install)
-		defer p.finish()
+		p := Show(cancel, install, Checking)
+		defer p.Finish()
 		defer cancel()
 		if p.hwnd == 0 || uiCall("IsWindowVisible", p.hwnd) != 1 || p.button == 0 || p.label == 0 {
 			t.Fatal("missing feedback")
@@ -44,7 +44,7 @@ func TestInstallerWindow(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("did not cancel")
 		}
-		p.finish()
+		p.Finish()
 		if p.shortcut.Load() != install || uiCall("IsWindow", p.hwnd) != 0 {
 			t.Fatal("wrong consent or leaked window")
 		}

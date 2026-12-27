@@ -6,9 +6,9 @@ import { chromium } from "playwright";
 const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 const defaultSvg = fileURLToPath(new URL("../public/asksolver.svg", import.meta.url));
 const [output, chromiumExe, svgPath = defaultSvg] = process.argv.slice(2);
-if (!output || !chromiumExe) throw Error("usage: build-brand-icon.mjs OUTPUT CHROMIUM [SVG]");
+if (!output || !chromiumExe) throw Error("usage: build-brand-icon.mjs OUTPUT CHROMIUM|--playwright [SVG]");
 const svg = "data:image/svg+xml;base64," + readFileSync(svgPath).toString("base64");
-const browser = await chromium.launch({ executablePath: resolve(chromiumExe), headless: true, args: ["--disable-gpu"] });
+const browser = await chromium.launch({ executablePath: chromiumExe === "--playwright" ? undefined : resolve(chromiumExe), headless: true, args: ["--disable-gpu"] });
 let frames;
 try {
   const page = await browser.newPage();

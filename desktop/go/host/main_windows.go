@@ -97,7 +97,7 @@ func run() (result error) {
 	defer unlock()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	hide := progress("正在检查本机组件并启动工作台，首次打开可能需要几秒。", cancel)
+	opening, hide := starting(cancel)
 	defer hide()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -117,6 +117,7 @@ func run() (result error) {
 		return hint("本机服务启动失败。请检查研究目录的写入权限与应用完整性，修复应用时请保留研究数据。", err)
 	}
 	nodeReady := time.Since(started)
+	opening()
 	stopReaders := backend.startReaders(ctx, host, root, p.data)
 	defer stopReaders()
 	defer func() {
