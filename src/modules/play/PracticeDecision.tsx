@@ -1,3 +1,5 @@
+import { methodLabel, opponentLabel, tuningSummary } from "./PracticeOpponent";
+import { PreflopFacts } from "./PracticeLineFields";
 import { Board } from "../../shared/ui";
 import { practiceStreet } from "../../i18n/practice-messages";
 import {
@@ -6,7 +8,8 @@ import {
   type PracticeReview,
 } from "./practice-evidence";
 import type { PracticeGrade } from "./practice-progress";
-import type { PracticeSnapshot } from "./practice-snapshot";
+import { scenarioLabel, deviationText } from "./practice-experiment-text";
+import { practiceResult, type PracticeSnapshot } from "./practice-snapshot";
 import s from "./PracticeReview.module.css";
 
 export const money = (cbb: number) => (cbb / 100).toFixed(2) + " bb";
@@ -18,7 +21,7 @@ const percent = (p: number) =>
   p < 1 && p > 0.9999999 ? ">99.99999%" : value(p * 100) + "%";
 export const seatLabel = (i: number) => (i === 0 ? "OOP" : "IP");
 
-function actionText(label: string, en: boolean) {
+export function actionText(label: string, en: boolean) {
   if (label === "check") return en ? "Check" : "过牌";
   if (label === "call") return en ? "Call" : "跟注";
   if (label === "fold") return en ? "Fold" : "弃牌";
@@ -55,6 +58,37 @@ export function verdictText(r: PracticeReview, en: boolean) {
   }
 }
 function comment(r: PracticeReview, en: boolean) {
+  if (r.deviation) return deviationText(r.deviation.kind, en);
+  if (r.valueIssue) {
+    const issue: Record<
+      NonNullable<PracticeReview["valueIssue"]>,
+      [string, string]
+    > = {
+      deferred: [
+        "频率已核对，行动 EV 待计算。",
+        "Frequencies verified. EV pending.",
+      ],
+      "resource-limit": [
+        "本步估值超出可用资源，已保留原档策略。",
+        "EV exceeds the available budget. The saved strategy is shown.",
+      ],
+      timeout: [
+        "本步估值超时，已保留原档策略。",
+        "EV timed out. The saved strategy is shown.",
+      ],
+      busy: ["估值器正忙，可稍后重试。", "The evaluator is busy. Retry later."],
+      cancelled: ["本步估值已取消。", "EV calculation cancelled."],
+      unavailable: [
+        "此环境暂时不能计算行动 EV。",
+        "The evaluator is unavailable on this host.",
+      ],
+      verification: [
+        "无法核实本步 EV，仅展示已核对的频率。",
+        "EV could not be verified. Only verified frequencies are shown.",
+      ],
+    };
+    return issue[r.valueIssue][en ? 1 : 0];
+  }
   const proof = r.terminalProof;
   if (r.verdict === "loss" && proof) {
     const loss = proof.outcome === "lose";
@@ -135,8 +169,12 @@ function comment(r: PracticeReview, en: boolean) {
       "Study error exceeds the grading limit.",
     ],
     "low-reach": [
-      "组合到达占比过低，证据不足。",
-      "This combo has too little reach for grading.",
+      "节点到达、组合权重或组合占比过低，证据不足。",
+      "The line or hand is too rare to grade.",
+    ],
+    experiment: [
+      "固定偏差对手。以下对照只解释所选实验，不计成绩。",
+      "Fixed opponent experiment. Comparisons apply to this scenario only. No grade.",
     ],
     guided: [
       "同手重练有提示，不计成绩。",
@@ -162,11 +200,77 @@ export function PracticeDecision({
   en: boolean;
 }) {
   const a = snapshot.actions[decision],
-    r = row?.review;
+    r = row?.review,
+    deviation = r?.deviation;
   const board = snapshot.board.slice(0, a.street + 2);
+  const result = practiceResult(snapshot);
 
   const seat = seatLabel(a.actor);
   const selected = a.actor === snapshot.hero;
+  const record = snapshot.bot.find((d) => d.sequence === decision);
+  const method = record?.method,
+    search = record?.search;
+  const path =
+    search?.status === "used"
+      ? en
+        ? search.rounds + " rounds · Effective all-in " + money(search.priceCbb)
+        : search.rounds + " 轮 · 有效全下 " + money(search.priceCbb)
+      : search?.status === "menu"
+        ? [
+            "v5 · " + search.rounds + (en ? " rounds" : " 轮"),
+            (en ? "Effective " : "有效上限 ") + money(search.effectiveCbb),
+            search.targetsCbb.length
+              ? (en ? "Targets " : "本步可加到 ") +
+                search.targetsCbb.map(money).join(" / ")
+              : en
+                ? "Fold or call"
+                : "仅弃牌或跟注",
+            ...(search.added.length
+              ? [
+                  (en
+                    ? "Recalculated with actual river prices "
+                    : "按河牌实价重算 ") +
+                    search.added
+                      .map(
+                        ({ step, toCbb, effectiveCbb }) =>
+                          "#" +
+                          (step + 1) +
+                          " " +
+                          money(toCbb) +
+                          (effectiveCbb < toCbb
+                            ? (en ? " (effective " : "（有效 ") +
+                              money(effectiveCbb) +
+                              (en ? ")" : "）")
+                            : ""),
+                      )
+                      .join(" · "),
+                ]
+              : []),
+          ].join(" · ")
+        : search?.status === "raises"
+          ? (en
+              ? search.rounds + " rounds · Bet and raise to "
+              : search.rounds + " 轮 · 下注及加到 ") +
+            search.targetsCbb.map((c) => money(c)).join(" → ")
+          : search?.status === "v2"
+            ? "v2 · " +
+              {
+                price: en ? "Different bet size" : "实际下注金额不同",
+                deeper: en ? "Raise possible" : "仍可加注",
+                menu: en ? "Other action tree" : "行动树不同",
+                stacks: en ? "Unequal starting stacks" : "本街起始筹码不同",
+                depth:
+                  record?.executed === "hu-practice/balanced/5"
+                    ? en
+                      ? "River line exceeds the search limit"
+                      : "河牌行动超出搜索上限"
+                    : en
+                      ? "More than four raises"
+                      : "超过四次加注",
+              }[search.reason]
+            : record?.executed.startsWith("hu-practice/balanced/") && method
+              ? "v2"
+              : undefined;
   const data = [
     [en ? "Pot in play" : "可争夺底池", money(a.contestablePotCbb)],
     [en ? "To call" : "有效待跟", money(a.callCbb)],
@@ -187,6 +291,12 @@ export function PracticeDecision({
         </div>
         <Board cards={board} small />
       </div>
+      {method && method !== "archive" && (
+        <p className={s.note}>
+          {methodLabel(method, en)} · {path && path + " · "}
+          {en ? "Training opponent, no EV grade" : "练习对手，不作 EV 评分"}
+        </p>
+      )}
       <dl className={s.prices}>
         {data.map(([k, v]) => (
           <div key={k}>
@@ -217,51 +327,110 @@ export function PracticeDecision({
                 </span>
               )}
               {r.coverage === "exact" && (
-                <small>{en ? "Exact node" : "同树精确匹配"}</small>
+                <small>
+                  {r.experiment
+                    ? scenarioLabel(r.experiment, en)
+                    : en
+                      ? "Exact node"
+                      : "同树精确匹配"}
+                </small>
               )}
             </div>
             <p>{comment(r, en)}</p>
           </div>
           {r.actions.length > 0 && (
             <>
-              <table className={s.ev}>
-                <caption>
-                  {en ? "Study actions for this combo" : "原档单组合行动"}
-                </caption>
-                <thead>
-                  <tr>
-                    <th>{en ? "Action" : "动作"}</th>
-                    <th>{en ? "Frequency" : "频率"}</th>
-                    <th>EV (bb)</th>
-                    <th>{en ? "Gap (bb)" : "差值 (bb)"}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.actions.map((a, i) => {
-                    const best = r.actions.every((v) => v.evBb !== null)
-                      ? Math.max(...r.actions.map((v) => v.evBb!))
-                      : null;
-                    return (
-                      <tr key={a.label} data-chosen={r.selectedIndex === i}>
-                        <td>
-                          {actionText(a.label, en)}
-                          {r.selectedIndex === i && (
-                            <b>{en ? " · Played" : " · 实际"}</b>
+              <div className={s.tableScroll}>
+                <table className={s.ev}>
+                  <caption>
+                    {deviation?.kind === "response"
+                      ? en
+                        ? "Best response · net EV (bb)"
+                        : "最佳回应对照 · 净 EV (bb)"
+                      : deviation?.kind === "frequency"
+                        ? en
+                          ? "Opponent probabilities"
+                          : "对手频率对照"
+                        : en
+                          ? "Study actions for this combo"
+                          : "原档单组合行动"}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>{en ? "Action" : "动作"}</th>
+                      <th>
+                        {r.experiment
+                          ? en
+                            ? "Study mix"
+                            : "原档频率"
+                          : en
+                            ? "Frequency"
+                            : "频率"}
+                      </th>
+                      {deviation?.kind === "response" ? (
+                        <>
+                          <th>{en ? "Original" : "原对手"}</th>
+                          <th>{en ? "Changed" : "偏差对手"}</th>
+                        </>
+                      ) : deviation?.kind === "frequency" ? (
+                        <th>{en ? "Experiment" : "实验频率"}</th>
+                      ) : (
+                        !r.experiment && (
+                          <>
+                            <th>EV (bb)</th>
+                            <th>{en ? "Gap (bb)" : "差值 (bb)"}</th>
+                          </>
+                        )
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.actions.map((a, i) => {
+                      const best = r.actions.every((v) => v.evBb !== null)
+                        ? Math.max(...r.actions.map((v) => v.evBb!))
+                        : null;
+                      return (
+                        <tr key={a.label} data-chosen={r.selectedIndex === i}>
+                          <td>
+                            {actionText(a.label, en)}
+                            {r.selectedIndex === i && (
+                              <b>{en ? " · Played" : " · 实际"}</b>
+                            )}
+                          </td>
+                          <td>{percent(a.frequency)}</td>
+                          {deviation?.kind === "response" ? (
+                            <>
+                              <td>{value(deviation.beforeBb[i])}</td>
+                              <td>{value(deviation.afterBb[i])}</td>
+                            </>
+                          ) : deviation?.kind === "frequency" ? (
+                            <td>{percent(deviation.frequencies[i])}</td>
+                          ) : (
+                            !r.experiment && (
+                              <>
+                                <td>{a.evBb === null ? "—" : value(a.evBb)}</td>
+                                <td>
+                                  {best === null || a.evBb === null
+                                    ? "—"
+                                    : value(best - a.evBb)}
+                                </td>
+                              </>
+                            )
                           )}
-                        </td>
-                        <td>{percent(a.frequency)}</td>
-                        <td>{a.evBb === null ? "—" : value(a.evBb)}</td>
-                        <td>
-                          {best === null || a.evBb === null
-                            ? "—"
-                            : value(best - a.evBb)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
               <p className={s.note}>
+                {r.experiment && (en ? "Original study · " : "原档 · ")}
+                {r.nodeReach !== undefined && (
+                  <>
+                    {en ? "Node reach " : "节点到达 "}
+                    {percent(r.nodeReach)} ·{" "}
+                  </>
+                )}
                 {en ? "Reach weight " : "到达权重 "}
                 {r.reach === null ? "—" : value(r.reach)} ·{" "}
                 {en ? "Combo share " : "组合占比 "}
@@ -311,18 +480,39 @@ export function PracticeDecision({
         <p>
           {en ? "Final board" : "终局公共牌"}　{snapshot.board.join(" ")}
         </p>
+        {snapshot.root.randomFlop && <p>{en ? "Random flop" : "随机翻牌"}</p>}
+        {snapshot.root.rangeSnapshot && (
+          <PreflopFacts snapshot={snapshot.root.rangeSnapshot} en={en} />
+        )}
+        <p>
+          {en ? "Pot awarded " : "已分配底池 "}
+          {money(result.awardedCbb)} ·{" "}
+          {result.deadCbb === null
+            ? en
+              ? "Opening pot split between seats for accounting"
+              : "起始底池按两席均摊，奇数多计给 IP"
+            : (en ? "From folded seats " : "弃牌席投入 ") +
+              money(result.deadCbb)}
+        </p>
         {snapshot.combos.map((c, i) => (
           <p key={i}>
             {seatLabel(i)} · {c}　{en ? "Start " : "开局 "}
             {money(snapshot.root.stacksCbb[i])} · {en ? "Returned " : "退款 "}
             {money(snapshot.returnedCbb[i])} · {en ? "Final " : "结算后 "}
-            {money(snapshot.finalStacksCbb[i])}
+            {money(snapshot.finalStacksCbb[i])} · {en ? "Net " : "净额 "}
+            {money(result.netCbb[i])}
           </p>
         ))}
         <p>
           {en ? "Root pot " : "起始底池 "}
           {money(snapshot.root.potCbb)} · {en ? "Minimum bet " : "最小下注 "}
-          {money(snapshot.root.minBetCbb)} · {snapshot.opponent}
+          {money(snapshot.root.minBetCbb)} ·{" "}
+          {snapshot.experiment
+            ? en
+              ? "Fixed opponent experiment"
+              : "固定偏差对手"
+            : opponentLabel(snapshot.opponent, en)}
+          {snapshot.tuning && " · " + tuningSummary(snapshot.tuning, en)}
           {snapshot.switchedAt !== undefined &&
             " → " +
               (en ? "approximate from step " : "近似对手，从第 ") +
@@ -333,6 +523,30 @@ export function PracticeDecision({
           {en ? "Input " : "局面 "}
           <code>{snapshot.rootHash}</code>
         </p>
+        {snapshot.experiment && (
+          <>
+            <p>
+              {scenarioLabel(snapshot.experiment, en)} ·{" "}
+              {seatLabel(snapshot.experiment.actor)} ·{" "}
+              {snapshot.experiment.sites}
+              {en ? " nodes" : " 个节点"} · {snapshot.experiment.rows}
+              {en ? " hand rows" : " 行组合"}
+              <br />
+              <code>{snapshot.experiment.jobId}</code>
+            </p>
+            <p>
+              {en ? "Receipt " : "实验回执 "}
+              <code>{snapshot.experiment.evidenceSha256}</code>
+              {"modelSha256" in snapshot.experiment && (
+                <>
+                  <br />
+                  {en ? "Model " : "对手模型 "}
+                  <code>{snapshot.experiment.modelSha256}</code>
+                </>
+              )}
+            </p>
+          </>
+        )}
         {snapshot.root.study && (
           <>
             <p>

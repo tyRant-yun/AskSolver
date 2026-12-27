@@ -20,12 +20,12 @@
 
 ## 接线与复验
 
-[独立模块合同](../../contracts/solver/paired-lock-engine.json) 将六份模块和 Compact 清单的 SHA-256 绑定到与 Resident 相同的正式 Core 提交。[DesktopV1 构建入口](../../desktop/go/candidate/README.md) 在复制已核验的 Compact 物料后、生成清单和签名前执行下列命令。候选目录须包含 `compact/manifest.json`。脚本仅从固定 Git 对象读取模块，遇到依赖不一致或已有扩展时终止。存储合同保持不变。
+[独立模块合同](../../contracts/solver/paired-lock-engine.json) 将对应版本的全部模块和 Compact 清单的 SHA-256 绑定到与 Resident 相同的正式 Core 提交。[DesktopV1 构建入口](../../desktop/go/candidate/README.md) 在复制已核验的 Compact 物料后、生成清单和签名前执行下列命令。候选目录须包含 `compact/manifest.json`。脚本仅从固定 Git 对象读取模块，遇到依赖不一致或已有扩展时终止。存储合同保持不变。
 
     node scripts/stage-node-lock.mjs CORE_REPO FRESH_CANDIDATE_PAYLOAD
 
 1. 有计算权限时读取 capabilities.get.lock.paired 和 node.inspect.lockReference.paired。保留 v1 的 policy 字段原意。缺研究模块时不声明 v2。所有入口共用 [请求合同](../../contracts/research-paired.ts)、[回执合同](../../contracts/research-paired-report.ts)、[研究执行器](../../runtime/research/paired-worker.ts) 和 [语义核对](../../runtime/research/paired-evidence.ts)。
-2. 对照 [公开档双节点示例](../../tests/solver/paired-lock-native.ts) 先 constraint.preview，检查原组合、动作、菜单、目标、预估读器和工作内存。response 固定 1 轮，equilibrium 每侧最多 4096 轮。CPU FP64，工作区最多 1 GiB，读器与工作区合计最多 2 GiB，主机保留 768 MiB。窗口最多 2 万节点、2000 万节点私牌对、2.5 亿项配对工作量，请求 128 KiB、工作进程输出 1 MiB，预检 30 秒、计算 120 秒。超限明确返回 RESOURCE_LIMIT，用户自行决定是否重新选根或改预算。
+2. 对照 [公开档双节点示例](../../tests/solver/paired-lock-native.ts) 先 constraint.preview，检查原组合、动作、菜单、目标、预估读器和工作内存。response 固定 1 轮，equilibrium 每侧最多 4096 轮。CPU FP64。老引擎有 1 GiB 工作区、2 GiB 总内存与 2 万节点的上限。已核验的 physical-lock-budget/1 按宿主授权划分读档与计算内存。具有 physical-window-work/1 时，先按节点数乘以（1024 加双席范围宽度之和）计展开工作量，再加（终局格与行动格之和）乘以（2 倍每侧轮数加 10 次分析）。窗口仍限 2000 万节点私牌对、2.5 亿项合计工作量，请求 128 KiB、工作进程输出 1 MiB。无有效进展预检 30 秒、计算 120 秒超时。超限明确返回 RESOURCE_LIMIT，用户自行决定是否重新选根或改预算。
 3. 使用原 plan、previewId、intentId 和稳定的 requestId 调用 experiment.submit。预检有效 15 分钟，重复提交同一意图只生成一个作业。job.cancel 后等待终态。job.list 按原档找回，job.get.result 中的 jobId、referenceStudyId、plan、engineCommit 和 evidenceSha256 可复查。实验没有独立 studyId。丢失提交应答时复用原键。运行中异常退出保留 interrupted，不自动重求。
 4. 配置 PAIRED_CANDIDATE 指向独立验收副本，PAIRED_TURN 指向 C13 对应的公开 1506 节点转牌档，执行下列检查。原河牌兼容门另按 [历史样本说明](../policy-window-product.md) 运行，须使用 2943 字节的冻结参考而非本机重新生成物。
 

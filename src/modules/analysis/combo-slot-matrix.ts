@@ -107,6 +107,8 @@ export function comboMatrixSlots(
     if (!ready) return slot("unknown");
     if (!row || row.availability === "outside-input-range")
       return slot("outside", 0);
+    // A hidden zero or unreachable row must not keep a class reading visible.
+    if (!visible.has(key)) return slot("filtered");
     const raw = row.ownReachWeight;
     if (raw === undefined || !Number.isFinite(raw) || raw < 0 || raw > 1 + 1e-6)
       return slot("unknown");
@@ -119,7 +121,6 @@ export function comboMatrixSlots(
       row.availability !== "not_actor"
     )
       return slot("unknown", reach);
-    if (!visible.has(key)) return slot("filtered", reach);
     const allocation = row.allocation;
     const total = allocation?.reduce((a, b) => a + b, 0);
     if (

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync, copyFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { once } from "node:events";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { startRuntime } from "../../runtime/server.ts";
 import { tmpdir } from "node:os";
 import { productCpuStorage,productGpuStorage } from "../../src/modules/analysis/storage-selection.ts";
@@ -28,7 +28,8 @@ test("new Product storage cannot select valued/RLP profiles or unsupported stree
  assert.throws(()=>requireFreshPolicy(undefined));assert.throws(()=>requireFreshPolicy({profile:"s3-valued-compact/1",audit:"writer-and-index",qualityAudit:false}));
 });
 test("automatic metrics require a selected policy/stored position; chance menu stays lightweight",()=>{
- const view=(profile:string,kind:string)=>({kind,study:{profile}} as ArchivedStudyView);
+ const view=(profile:string,kind:string,mass=1)=>({kind,study:{profile},rows:[{compatibleMass:mass}]} as ArchivedStudyView);
+ assert.equal(automaticallyReadValues(view("fixed-policy-lazy/1","decision",0)),false);
  assert.equal(automaticallyReadValues(view("fixed-policy-lazy/1","decision"),false),true);assert.equal(automaticallyReadValues(view("fixed-policy-lazy/1","terminal")),true);
  assert.equal(automaticallyReadValues(view("fixed-policy-lazy/1","chance")),false);assert.equal(automaticallyReadValues(view("stored-values/1","decision"),false),false);assert.ok(!automaticallyReadValues(undefined));
 });
@@ -77,6 +78,59 @@ test("actual Core host fake-device worker -> Product policy reader -> catalog ->
  assert.equal(s.archiveByteVerified,!!evidence.recovered);const result=await publishNative(config,lib,{inputSha256:s.frozenSource.inputSha256,pot:200},file,s,intent,s.nodes,!!evidence.recovered);assert.equal(result.study,s.manifestSha256);assert.notEqual(result.status,"registered-open-failed");assert.equal(catalog.list().entries[0].receipt.analysisProfile,"fixed-policy-lazy/1");assert.equal(catalog.list().entries[0].receipt.retainedNativeSourcePath,undefined);
  const entry=catalog.find(s.manifestSha256)!;const reader=await PolicyArchiveReader.open(host,{archive:entry.archive,manifestSha256:entry.digest,label:entry.label});try{const root=await reader.node([]);assert.equal(root.valueStatus,"deferred");assert.deepEqual(root.ev,[null,null]);const values=await reader.metricRange([],0,new AbortController().signal);assert.equal(values.node.valueStatus,"ready");assert.notEqual(values.node.ev[0],null);await reader.verify();}finally{await reader.close();}
  assert.equal(await retirePolicyLease(s,config,lib,evidence.job,intent,proof),true);assert(!existsSync(source)&&!existsSync(lease)&&existsSync(entry.archive));
+});
+const multiblock=process.env.GPU_POLICY_MULTIBLOCK_FIXTURE;
+test("a registered GPU study needs intact non-root banks and a matching durable catalog before source retirement",
+ {skip:!(multiblock&&core&&python)},async t=>{
+ const dir=mkdtempSync(join(tmpdir(),"policy-gpu-retirement-"));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const catalog=managedStudies(dir),host={python:python!,evaluationRoot:core!,compact:true as const};
+ const lib={catalog,host:{...host,policyHost:host},acquire:()=>()=>{},open:async(d:string)=>{
+  const e=catalog.find(d)!;
+  const reader=await PolicyArchiveReader.open(host,{archive:e.archive,manifestSha256:d,label:e.label});
+  try{assert.equal((await reader.node([])).kind,"decision");}finally{await reader.close();}
+ }};
+ const raw=JSON.parse(readFileSync(join(multiblock!,"gpu.json"),"utf8")),sourceCommit=raw.study.frozenSource.sourceCommit;
+ const config={...install({...capBase,sourceCommit,buildSha256:raw.buildSha256,profiles:["policy-lossless-1"],
+  gpuPolicy:{producer:"gpu-native-frozen-policy/1",encoderSha256:raw.encoderSha256,recovery:"asksolver-gpu-native-policy-recovery/1"}}),sourceCommit};
+ const id=randomUUID(),nativeFile="."+id+"."+randomUUID().replaceAll("-","")+".candidate.native";
+ const file=join(catalog.library,id+".rls"),source=join(catalog.library,nativeFile),lease=source+".receipt.json";
+ const original=join(multiblock!,basename(raw.study.retainedNativeSourcePath));
+ copyFileSync(join(multiblock!,"output.rls"),file);
+ copyFileSync(original,source);
+ const relocated=JSON.stringify({...JSON.parse(readFileSync(original+".receipt.json","utf8")),nativeFile});
+ writeFileSync(lease,relocated);
+ const s=assertNativeProducer(nativeReceipt.parse({...raw.study,retainedNativeSourcePath:source,
+  retainedLeasePath:lease,leaseSha256:createHash("sha256").update(relocated).digest("hex")}),intent);
+ assert(s.pipeline==="gpu-native-frozen-policy/1");
+ const proof=await bindPolicyLease(s,config,lib,id,intent);
+ const result=await publishNative(config,lib,{inputSha256:s.frozenSource.inputSha256,pot:2000},file,s,intent,s.nodes);
+ assert.equal(result.status,undefined);
+ const archive=catalog.find(s.manifestSha256)!.archive;
+ const bytes=readFileSync(archive),corrupt=Buffer.from(bytes);
+ corrupt[Math.floor(bytes.length/2)]^=1;
+ writeFileSync(archive,corrupt);
+ await lib.open(s.manifestSha256);
+ await assert.rejects(authenticateFrozenPolicyPublication(host,archive,catalog.registeredReceipt(s.manifestSha256),true));
+ const retire=()=>retirePolicyLease(s,config,lib,id,intent,proof);
+ await assert.rejects(retire(),/CUDA_NATIVE_RECOVERY_TARGET_UNVERIFIED/,"a readable root cannot authorize source removal");
+ assert(existsSync(source)&&existsSync(lease));
+ writeFileSync(archive,bytes);
+ const registry=join(catalog.home,"catalog.json"),saved=readFileSync(registry);
+ writeFileSync(registry,"[]");
+ await assert.rejects(retire(),/CUDA_NATIVE_RECOVERY_TARGET_UNVERIFIED/);
+ assert(existsSync(source)&&existsSync(lease));
+ writeFileSync(registry,saved);
+ await assert.rejects(retirePolicyLease({...s,physicalPolicySha256:digest},config,lib,id,intent,proof),/CUDA_NATIVE_RECOVERY_TARGET_UNVERIFIED/);
+ assert.equal(await retirePolicyLease(s,config,lib,id,intent),false);
+ assert.equal(await retirePolicyLease(s,config,lib,id,intent,{...proof,leaseSha256:digest}),false);
+ const replaced={...lib,open:async(d:string)=>{await lib.open(d);writeFileSync(archive,corrupt);}};
+ await assert.rejects(retirePolicyLease(s,config,replaced,id,intent,proof),/CUDA_NATIVE_RECOVERY_TARGET_UNVERIFIED/);
+ writeFileSync(archive,bytes);
+ assert(existsSync(source)&&existsSync(lease));
+ assert.equal(await retire(),true);
+ assert(!existsSync(source)&&!existsSync(lease));
+ assert.deepEqual(readFileSync(archive),bytes);
 });
 const current=process.env.CPU_POLICY_PRODUCT_FIXTURES,oldCore=process.env.POLICY_PRODUCT_OLD_CORE;
 test("actual CPU current turn/river policy reader; unsupported older reader fails safely",{skip:!(current&&core&&python)},async()=>{

@@ -4,7 +4,7 @@ import { encodeCpuMenu } from "../../../contracts/solver/cpu-menu";
 import { openingPercentList } from "./opening-percent";
 import { compileGameSpec } from "./game-spec";
 import { centibb } from "./river-tree-draft";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { call } from "./compact-api";
 import { qualityTargetCbb } from "../../../contracts/study-quality";
 import type { CpuJobOptions } from "../../../contracts/solver/cpu-optional";

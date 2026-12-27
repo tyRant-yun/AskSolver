@@ -7,10 +7,13 @@ export async function verifyProductShell(page: Page) {
   const study = nav.getByRole("link", { name: "研究", exact: true });
   const practice = nav.getByRole("link", { name: "练习", exact: true });
   const controls = {
-    brand: header.getByRole("link", { name: "打开 AskSolver 官网", exact: true }),
+    brand: header.getByRole("link", {
+      name: "打开 AskSolver 官网",
+      exact: true,
+    }),
     study,
     practice,
-    theme: header.getByRole("button", { name: "暖白珊瑚主题", exact: true }),
+    theme: header.getByRole("button", { name: /^外观 · / }),
   };
   const name = page.getByRole("textbox", { name: "作品名称", exact: true });
   const assertOrder = () =>
@@ -45,19 +48,36 @@ export async function verifyProductShell(page: Page) {
     await header.evaluate((node, original) => node === original, mountedHeader),
   ).toBe(true);
 
-  await header.getByRole("button", { name: "切换到夜间", exact: true }).click();
-  await expect(workspace).toHaveAttribute("data-tone", "night");
+  await controls.theme.click();
+  await header.getByRole("menuitemradio", { name: "黑曜" }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-product-appearance",
+    "obsidian",
+  );
   await study.click();
   await expect(study).toHaveAttribute("aria-current", "page");
-  await expect(workspace).toHaveAttribute("data-hu-visual", "matte");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-product-appearance",
+    "obsidian",
+  );
   await expect(name).toHaveValue("切换时保留的草稿");
   await assertOrder();
   expect(
     await header.evaluate((node, original) => node === original, mountedHeader),
   ).toBe(true);
 
-  await header.getByRole("button", { name: "切换到日间", exact: true }).click();
-  await expect(workspace).toHaveAttribute("data-hu-visual", "day");
+  await controls.theme.click();
+  await header.getByRole("menuitemradio", { name: "瓷白" }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-product-appearance",
+    "porcelain",
+  );
+  await controls.theme.click();
+  await header.getByRole("menuitemradio", { name: "暖珊瑚" }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-product-appearance",
+    "coral",
+  );
   const restored = await expectStableControls(controls, before, "返回研究");
   await mountedHeader.dispose();
   return { before, practice: practiceLayout, restored };

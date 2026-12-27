@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { experimentRef, deviationReadout } from "./practice-experiment.ts";
 import { practiceBoard, practiceStudy, type PracticeSeat } from "./practice.ts";
 import type { GameAction } from "./domain.ts";
 import { contestablePot } from "./practice-price.ts";
@@ -119,9 +120,33 @@ const evidence = z.strictObject({
   stacksCbb: z.tuple([cbb, cbb]),
   betsCbb: z.tuple([cbb, cbb]),
   prefix: z.array(price).max(299),
+  offline: z
+    .strictObject({
+      kind: z.literal("finished-hand/1"),
+      players: cbb.min(2).max(9),
+      oop: cbb.max(8),
+      ip: cbb.max(8),
+      sbCbb: cbb.positive().max(100),
+      earlier: z
+        .array(price.extend({ actor: cbb.max(8), street: cbb.max(3) }))
+        .min(1)
+        .max(159),
+    })
+    .optional(),
   actual: price,
   study: practiceStudy.nullable(),
   evaluatorSha256: digest.optional(),
+  valueIssue: z
+    .enum([
+      "deferred",
+      "resource-limit",
+      "timeout",
+      "busy",
+      "cancelled",
+      "unavailable",
+      "verification",
+    ])
+    .optional(),
   path: z
     .array(z.union([cbb, z.string().regex(/^[2-9TJQKA][cdhs]$/)]))
     .max(24)
@@ -134,11 +159,14 @@ const evidence = z.strictObject({
   coverage,
   quality,
   reach: mass,
+  nodeReach: prob.optional(),
   jointMass: mass,
   share: prob.nullable(),
   actions: z.array(actionValue).max(128),
   selectedIndex: cbb.nullable(),
   guided: z.boolean(),
+  experiment: experimentRef.optional(),
+  deviation: deviationReadout.optional(),
   terminalProof: z
     .strictObject({
       rule: z.literal("all-in-river/1"),
@@ -165,6 +193,7 @@ const results = z.strictObject({
     "target-too-loose",
     "low-reach",
     "guided",
+    "experiment",
     "residual",
     "resolved",
   ]),
@@ -179,6 +208,7 @@ function assessment(e: PracticeEvidence): Assessment {
     gapBb: number | null = null,
   ): Assessment => ({ verdict: "unrated", reason, gapBb, lossBb: null });
   if (e.coverage !== "exact") return ungraded(e.coverage);
+  if (e.experiment) return ungraded("experiment");
   if (
     e.selectedIndex === null ||
     !e.actions[e.selectedIndex] ||
@@ -192,7 +222,13 @@ function assessment(e: PracticeEvidence): Assessment {
   if (e.quality.state === "unknown") return ungraded("quality-unknown", gapBb);
   if (e.quality.state !== "met") return ungraded("unconverged", gapBb);
   if (e.quality.actualPct > 0.1) return ungraded("target-too-loose", gapBb);
-  if ((e.share ?? 0) < 1e-5) return ungraded("low-reach", gapBb);
+  // A rare line may have a single remaining combo with 100% share.
+  if (
+    (e.share ?? 0) < 1e-5 ||
+    (e.reach ?? 0) < 1e-5 ||
+    (e.nodeReach !== undefined && e.nodeReach < 1e-5)
+  )
+    return ungraded("low-reach", gapBb);
   const resolved = { gapBb, reason: "resolved" as const };
   if (gapBb === 0) return { ...resolved, verdict: "best", lossBb: 0 };
   if (gapBb <= Math.max(0.001, (e.actual.contestablePotCbb / 100) * 0.00001))
@@ -222,7 +258,7 @@ const equalPrice = (a: PracticeAction, b: PracticeAction) =>
   a.uncallableCbb === b.uncallableCbb;
 function validPrefix(e: PracticeEvidence) {
   if (
-    e.decision !== e.prefix.length ||
+    e.decision !== e.prefix.length + (e.offline?.earlier.length ?? 0) ||
     e.seat !== e.actual.actor ||
     e.board.length !== e.actual.street + 2 ||
     new Set([...e.board, e.combo.slice(0, 2), e.combo.slice(2)]).size !==
@@ -296,6 +332,57 @@ export function terminalValueMatches(
   return Math.abs(call - fold - delta) <= 0.0001;
 }
 function validSource(e: PracticeEvidence) {
+  if (e.experiment) {
+    const d = e.deviation;
+    if (
+      !e.study ||
+      e.experiment.actor === e.hero ||
+      e.offline ||
+      e.terminalProof ||
+      e.evaluatorSha256 ||
+      e.actions.some((a) => a.evBb !== null) ||
+      !!d !== (e.coverage === "exact")
+    )
+      return false;
+    if (
+      d?.kind === "response" &&
+      (e.seat !== e.hero ||
+        d.beforeBb.length !== e.actions.length ||
+        d.afterBb.length !== e.actions.length)
+    )
+      return false;
+    if (
+      d?.kind === "frequency" &&
+      (e.seat === e.hero || d.frequencies.length !== e.actions.length)
+    )
+      return false;
+    if (d?.kind === "unchanged" && e.seat === e.hero) return false;
+  } else if (e.deviation) return false;
+  if (e.offline) {
+    const { players, oop, ip, earlier } = e.offline;
+    if (
+      e.study ||
+      e.actions.length ||
+      e.coverage !== "approximate" ||
+      e.path !== null ||
+      e.terminalProof ||
+      e.seat !== e.hero ||
+      e.guided ||
+      e.reach !== null ||
+      e.share !== null ||
+      e.jointMass !== null ||
+      e.nodeReach !== undefined ||
+      oop >= ip ||
+      ip >= players ||
+      earlier.some(
+        (a, i) =>
+          a.actor >= players ||
+          a.street >= (e.prefix[0]?.street ?? e.actual.street) ||
+          (i > 0 && a.street < earlier[i - 1].street),
+      )
+    )
+      return false;
+  }
   if (
     e.terminalProof &&
     (e.coverage !== "exact" ||
@@ -303,6 +390,13 @@ function validSource(e: PracticeEvidence) {
       (e.stacksCbb[1 - e.seat] !== 0 &&
         e.stacksCbb[e.seat] !== e.actual.callCbb) ||
       !terminalValueMatches(e.terminalProof, e.actual, e.actions))
+  )
+    return false;
+  if (
+    e.valueIssue &&
+    (e.coverage !== "exact" ||
+      e.evaluatorSha256 ||
+      e.actions.some((a) => a.evBb !== null))
   )
     return false;
   if (e.evaluatorSha256 && (!e.study || e.path === null)) return false;
@@ -373,6 +467,7 @@ function validSource(e: PracticeEvidence) {
       e.selectedIndex !== null &&
       e.actions[e.selectedIndex]?.label === actionLabel(e.actual) &&
       (e.reach ?? 0) > 0 &&
+      (e.nodeReach === undefined || e.nodeReach > 0) &&
       (e.jointMass ?? 0) > 0 &&
       (e.share ?? 0) > 0
     );

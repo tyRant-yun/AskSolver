@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { generatorSchema } from "./studio-generator.ts";
+import { decisionLocksSchema } from "./studio-decision-locks.ts";
 import { handClasses } from "../study/domain.ts";
 import type { ProfileContext, ProfileShape, ReactionShape } from "./range-studio-profile.ts";
 import { heuristicCurves, splitScoredMass, validateModelContext, type HandCurve, type RangeModelContext } from "./range-studio-calibration.ts";
@@ -9,10 +11,30 @@ const score = z.number().min(-200).max(200);
 const curveSchema = z.strictObject({score, width:z.number().min(.05).max(20)});
 const activationSchema = z.strictObject({onset:z.number().min(0).max(200),width:z.number().min(.05).max(200)});
 const prefsSchema = z.strictObject({
+  generator:generatorSchema.optional(),
   overrides:z.record(handKey,activationSchema).optional(),
   reactionOverrides:z.record(handKey,curveSchema).optional(),
   premiumSlowplay:z.number().min(0).max(100).optional(),
   individualSlowplay:z.record(handKey,z.number().min(0).max(100)).optional(),
+});
+const targetSchema=z.strictObject({
+  shape:z.enum(["linear","polar","condensed"]),
+  basis:z.enum(["parent","deck"]),
+  percent:z.number().min(0).max(100),
+  overrides:z.record(handKey,activationSchema).optional(),
+});
+const savedTargetsSchema=z.strictObject({
+  legacyCurves:z.literal(true).optional(),
+  scenario:z.string().min(1).max(180),
+  call:targetSchema.optional(),
+  raise:targetSchema.optional(),
+  preferences:prefsSchema.optional(),
+  locks:decisionLocksSchema.optional(),
+});
+export type SavedTargets=z.infer<typeof savedTargetsSchema>;
+export const automaticSchema=z.strictObject({
+  call:savedTargetsSchema.optional(),
+  defend:savedTargetsSchema.optional(),
 });
 export const studioProfilesSchema = z.record(z.string().min(1).max(160),prefsSchema).refine(x=>Object.keys(x).length<=64);
 export type StudioProfiles = z.infer<typeof studioProfilesSchema>;
@@ -56,12 +78,12 @@ export function updateProfilePreferences(profiles:StudioProfiles|undefined,conte
   return studioProfilesSchema.parse(Object.fromEntries(Object.entries(out).slice(-64)));
 }
 export function studioReactionCurves(context:ProfileContext,shape:ReactionShape,overrides?:ReactionOverrides):Record<string,HandCurve> {
-  const curves=heuristicCurves(studioModelContext(context,true),shape,"reaction");
+  const curves=heuristicCurves(studioModelContext(context,true),shape,"reaction",context.legacyCurves);
   return {...curves,...overrides};
 }
 export function allocateStudioReaction(input:{
   source:import("../study/domain.ts").RangeWeights; context:ProfileContext;shape:ReactionShape;basis:"source"|"deck";percent:number;
   premiumSlowplayPct:number;reactionOverrides?:ReactionOverrides;individualSlowplay?:Record<string,number>
 }) {
-  return splitScoredMass({source:input.source,curves:studioReactionCurves(input.context,input.shape),percent:input.percent,basis:input.basis,slowplayPct:input.premiumSlowplayPct,individualSlowplay:input.individualSlowplay,overrides:input.reactionOverrides});
+  return splitScoredMass({legacyCurves:input.context.legacyCurves,source:input.source,curves:studioReactionCurves(input.context,input.shape),percent:input.percent,basis:input.basis,slowplayPct:input.premiumSlowplayPct,individualSlowplay:input.individualSlowplay,overrides:input.reactionOverrides});
 }

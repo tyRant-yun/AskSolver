@@ -20,6 +20,8 @@ const contextSchema = z
       "open-call",
       "open-3bet-call",
       "open-3bet-4bet-call",
+      "open-3bet-4bet-5bet-call",
+      "limp-raise-reraise-call",
       "limp-check",
       "limp-raise-call",
       "squeeze-call",
@@ -71,13 +73,20 @@ export function preflopSeatRoles(context: PreflopTableContext) {
   const [first, second] =
     preflop.indexOf(a) < preflop.indexOf(b) ? [a, b] : [b, a];
   const isLimp =
-    context.line === "limp-check" || context.line === "limp-raise-call";
+    context.line === "limp-check" ||
+    context.line === "limp-raise-call" ||
+    context.line === "limp-raise-reraise-call";
   const opener = context.line === "manual" || isLimp ? null : first;
   const secondRaises =
     context.line === "open-3bet-call" ||
+    context.line === "open-3bet-4bet-5bet-call" ||
     context.line === "squeeze-call" ||
     context.line === "limp-raise-call";
-  const aggressor = secondRaises ? second : opener;
+  const aggressor = secondRaises
+    ? second
+    : context.line === "limp-raise-reraise-call"
+      ? first
+      : opener;
   return {
     oop,
     ip,
@@ -92,11 +101,19 @@ export function scenarioLabel(
   locale: "en" | "zh-CN" = "zh-CN",
 ) {
   const { opener, aggressor, caller } = preflopSeatRoles(context);
-  if (context.line === "limp-check" || context.line === "limp-raise-call") {
+  if (
+    context.line === "limp-check" ||
+    context.line === "limp-raise-call" ||
+    context.line === "limp-raise-reraise-call"
+  ) {
     const order: readonly TableSeat[] = tableSeats[context.table];
     const [a, b] = [...context.seats].sort(
       (x, y) => order.indexOf(x) - order.indexOf(y),
     );
+    if (context.line === "limp-raise-reraise-call")
+      return locale === "en"
+        ? `${a} limps → ${b} isolates → ${a} raises → ${b} calls`
+        : `${a} 平跟 → ${b} 隔离加注 → ${a} 再加注 → ${b} 跟注`;
     if (context.line === "limp-check")
       return locale === "en" ? a + " limps → BB checks" : a + " 平跟 → BB 过牌";
     return locale === "en"
@@ -117,6 +134,10 @@ export function scenarioLabel(
           " 挤压加注 → " +
           opener +
           " 跟注";
+  if (context.line === "open-3bet-4bet-5bet-call")
+    return locale === "en"
+      ? `${opener} opens → ${aggressor} 3-bets → ${opener} 4-bets → ${aggressor} 5-bets → ${opener} calls`
+      : `${opener} 开池 → ${aggressor} 3-bet → ${opener} 4-bet → ${aggressor} 5-bet → ${opener} 跟注`;
   if (!opener) return locale === "en" ? "Custom" : "自定义";
   if (locale === "en") {
     if (context.line === "open-call")

@@ -31,7 +31,7 @@ func (d *LockLimit) valid() bool {
 		unit = "ms"
 	case "cpu":
 		unit = "threads"
-	case "host-sample", "allocation":
+	case "host-sample", "disk-sample", "allocation":
 		return d.Unit == "unknown" && d.Required == nil && d.Limit == nil && !d.Partial
 	default:
 		return false

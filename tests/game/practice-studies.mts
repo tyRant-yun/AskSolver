@@ -11,6 +11,9 @@ import { compactPin } from "../../runtime/go-solver-assets.ts";
 import { compactTrial } from "../../runtime/engines/compact-trial.ts";
 import { verifyPolicyImport } from "../../runtime/engines/policy-archive-reader.ts";
 import { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
+import { practiceObservation } from "../../runtime/game/practice-opponent.ts";
+import { practiceSeed } from "../../src/modules/analysis/practice-origin.ts";
+import { parseRange } from "../../src/modules/analysis/range-text.ts";
 import { GameService } from "../../runtime/game/service.ts";
 import { DiskStore } from "../../runtime/store.ts";
 import { practiceGateway } from "../../runtime/game/practice-gateway.ts";
@@ -215,7 +218,53 @@ try {
     studyId: later.id,
   });
   assert.equal(rebuild.practiceOrigin?.rootHash, snapshot.rootHash);
-  assert.equal(rebuild.practiceOrigin?.ranges, undefined);
+  const origin = rebuild.practiceOrigin;
+  assert.equal(origin?.rangeSource, "conditioned");
+  assert.deepEqual(origin.path, [0, 0, "3d"]);
+  assert(origin.ranges);
+  const [oop, ip] = origin.ranges;
+  assert(Math.abs(oop["7d7h"] - 0.7 * reviews[0].actions[0].frequency) < 1e-9);
+  assert(Math.abs(ip.AdKc - 0.3 * reviews[1].actions[0].frequency) < 1e-9);
+  assert.notEqual(oop["7d7h"], reviews[2].share);
+  const ipSource = await call<ResearchSource>("game_research", {
+    handId: h.id,
+    decision: 3,
+  });
+  const ipRebuild = await call<ResearchSource>("game_study_get", {
+    studyId: ipSource.id,
+  });
+  assert.deepEqual(ipRebuild.practiceOrigin, origin);
+  const { draft } = practiceSeed(ipRebuild, next);
+  for (const [side, weights] of [
+    [draft.oop, oop],
+    [draft.ip, ip],
+  ] as const) {
+    const parsed = parseRange(side);
+    assert.equal(Object.keys(parsed).length, Object.keys(weights).length);
+    for (const [key, w] of Object.entries(weights)) {
+      const other = key.slice(2) + key.slice(0, 2);
+      assert(Math.abs((parsed[key] ?? parsed[other]) / 10000 - w) < 1e-12);
+    }
+  }
+  const wrong = structuredClone(preview.root);
+  wrong.ranges[0]["7d7h"] = 0.2;
+  const publicRoot = practiceObservation(preview.root, {
+    ...h,
+    holes: [],
+    shown: [],
+  });
+  await assert.rejects(gateway.options.studies!.play(wrong, publicRoot));
+  cpu.catalog.manage({ action: "trash", key: studyId });
+  const absent = await call<ResearchSource>("game_study_get", {
+    studyId: later.id,
+  });
+  assert.equal(absent.practiceOrigin?.ranges, undefined);
+  assert.equal(absent.practiceOrigin?.rangeIssue, "unavailable");
+  cpu.catalog.manage({ action: "restore", key: studyId });
+  const recovered = await call<ResearchSource>("game_study_get", {
+    studyId: later.id,
+  });
+  assert.deepEqual(recovered.practiceOrigin, origin);
   const repeat = await call("game_practice_repeat", {
     handId: h.id,
     mode: "decision",
@@ -289,6 +338,9 @@ try {
       snapshot,
       reviews,
       teaching,
+      conditioned: origin,
+      missing: absent.practiceOrigin,
+      restored: true,
       guided,
       outside,
       switched,

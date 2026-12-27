@@ -97,7 +97,10 @@ export function historyContext(
 
 // Deterministic, free of model calls. Retain the original research goal and
 // high-value evidence pointers. An old answer never establishes new evidence.
-export function summarize(older: Exchange[]): string {
+type OlderExchange = Exchange & {
+  recheck?: import("../../../contracts/research-recall").RecheckHint;
+};
+export function summarize(older: OlderExchange[]): string {
   if (!older.length) return "";
   // Notebook v1 already records the focus in application-owned context lines.
   // Keep initial and final locations separate: a tool may have moved the
@@ -114,7 +117,7 @@ export function summarize(older: Exchange[]): string {
       /* Legacy or truncated pointer: never infer a replacement. */
     }
   }
-  function entry(t: Exchange, i: number, compact = false) {
+  function entry(t: OlderExchange, i: number, compact = false) {
     const asked = pointer(t, "提问时");
     const last = pointer(t, "最后定位");
     const ended = last === undefined ? pointer(t, "结束位置") : last;
@@ -128,6 +131,7 @@ export function summarize(older: Exchange[]): string {
       question: t.question.slice(0, compact ? 60 : 150),
       selection: legacySelection(t.context),
       asked,
+      ...(!compact && t.recheck ? { recheck: t.recheck } : {}),
       ...(ended !== undefined && JSON.stringify(asked) !== JSON.stringify(ended)
         ? { ended }
         : {}),
@@ -152,6 +156,18 @@ export function summarize(older: Exchange[]): string {
     [...anchored].sort((a, b) => a - b).map((i) => entry(older[i], i, compact));
   let first = [goal, ...anchorRows(false)].join("\n");
   if (first.length > 5100) first = [goal, ...anchorRows(true)].join("\n");
+  // Preserve the newest unresolved query when it fits, even after a long
+  // stretch of unrelated elaboration. The indicator is historical only.
+  const pending = older
+    .map((t) => !!t.recheck?.pending.length)
+    .lastIndexOf(true);
+  if (pending >= 0 && !anchored.has(pending)) {
+    const row = entry(older[pending], pending);
+    if (first.length + 1 + row.length <= 5100) {
+      first += "\n" + row;
+      anchored.add(pending);
+    }
+  }
   const tail: string[] = [];
   let size = first.length;
   for (let i = older.length - 1; i > 0; i--) {

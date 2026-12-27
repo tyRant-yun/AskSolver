@@ -1,3 +1,5 @@
+import {contributionSheet,matchesSheet} from "./research-contributions.ts";
+import {researchGrant} from "./research-grant.ts";
 import { productLocales } from "./product-locale.ts";
 import { researchLatency } from "./research-latency.ts";
 import { z } from "zod";
@@ -7,10 +9,14 @@ import {
   researchPresentation,
   type ResearchPresentation,
 } from "./research-presentation.ts";
+import {tokenPrices} from "./research-pricing.ts";
 import { reasoningEffort, reasoningValid, outputTokensValid } from "./provider-reasoning.ts";
 export const agentConfig = z
   .strictObject({
     profileId: z.uuid().optional(),
+    grant: researchGrant.optional(),
+    prices: tokenPrices.optional(),
+    compatibleStream: z.enum(["events","events-usage"]).optional(),
     provider: z.enum(["openai", "deepseek", "compatible"]),
     model: z.string().trim().min(1).max(128),
     key: z
@@ -27,7 +33,7 @@ export const agentConfig = z
   .refine((c) => {
     if ((c.profileId && c.key) || !reasoningValid(c) || !outputTokensValid(c)) return false;
     const credentials = !!(c.key || c.profileId);
-    if (c.provider !== "compatible") return credentials && !c.endpoint;
+    if (c.provider !== "compatible") return credentials && !c.endpoint && !c.compatibleStream;
     try {
       const u = new URL(c.endpoint ?? "");
       const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
@@ -94,6 +100,7 @@ export const proposal = z.object({
   id: z.uuid(),
   kind: z.enum(["solve", "lock", "cancel"]),
   description: z.string(),
+  descriptionEn: z.string().optional(),
   plan: z.unknown(),
   cost: z.unknown(),
   decoded: z.boolean(),
@@ -104,6 +111,17 @@ const targetNode = researchFocus.pick({ studyId: true, path: true });
 const seat = researchFocus.shape.seat;
 const base = { ...targetNode.shape, board: physical.array().min(3).max(5) };
 const values = z.number().nullable().array().max(32);
+// Controlled projection of the local reader's physical children. A menu-only
+// receipt has no conditional strategy. Never align two menus by column index.
+const probability = z.number().min(0).max(1.00001);
+const dealReading = z.object({
+  card: physical, probability: probability.nullable(),
+  actions: z.array(z.string().regex(/^(?:fold|call|check|(?:bet|raise)-to:[1-9][0-9]{0,9})$/)).max(256).optional(),
+  frequencies: probability.array().max(256).nullable().optional(),
+  eq: z.tuple([probability.nullable(),probability.nullable()]).optional(),
+  ev: z.tuple([z.number().nullable(),z.number().nullable()]).optional(),
+}).refine(d => !d.frequencies || (!!d.actions && d.actions.length===d.frequencies.length &&
+  new Set(d.actions).size===d.actions.length && Math.abs(d.frequencies.reduce((a,b)=>a+b,0)-1)<1e-6));
 export const visual = z.discriminatedUnion("kind", [
   z.object({
     ...base,
@@ -116,6 +134,8 @@ export const visual = z.discriminatedUnion("kind", [
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
     seatEv: z.number().nullable().optional(),
+    contributionsAvailable: z.boolean().optional(),
+    contributions:contributionSheet.optional(),
     lockTarget: z
       .strictObject({
         action: z.string(),
@@ -144,16 +164,15 @@ export const visual = z.discriminatedUnion("kind", [
   z.object({
     ...base,
     kind: z.literal("chance"),
-    cards: z
-      .object({ card: physical, probability: z.number().nullable() })
-      .array()
-      .max(49),
+    coverage: z.literal("physical-deals").optional(),
+    cards: dealReading.array().min(1).max(49),
   }),
   z.object({
     ...base,
     kind: z.literal("range"),
     seat,
     matrixAvailable: z.boolean().optional(),
+    contributions:contributionSheet.optional(),
     classes: z.record(
       z.string().regex(/^[AKQJT2-9]{2}[so]?$/),
       z.object({
@@ -174,7 +193,13 @@ export const visual = z.discriminatedUnion("kind", [
       .array()
       .length(2),
   }),
-]);
+]).refine(v=>{
+  if(v.kind!=="range"&&v.kind!=="strategy"||!v.contributions)return true;
+  const c=v.contributions;
+  return matchesSheet(c,{studyId:v.studyId,path:v.path,seat:v.seat,combo:v.kind==="strategy"?v.combo:null},v.board)&&
+    (v.kind==="range"||!!v.combo&&JSON.stringify(c.actions)===JSON.stringify(v.actions)&&
+      JSON.stringify(c.weights)===JSON.stringify(v.strategy)&&!v.parts);
+});
 export type Visual = z.infer<typeof visual>;
 export const visuals = visual.array().max(6);
 // Local receipt references; no model text or private range payload is persisted.

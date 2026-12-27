@@ -12,6 +12,7 @@ const q = askAgent.parse({
     provider: "deepseek",
     model: "example",
     key: "private-test-credential",
+    grant: { read:"library", plans:true }, // exercises discovery and explicit previews
   },
   history: [{ question: "之前问过的牌", answer: "旧答案", context: "旧证据" }],
   focus: null,

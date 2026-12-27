@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { readRangeFile } from "./studio-analysis-source";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { CardText } from "./AgentCards";
 import { previewSource, sourceCapabilities } from "./agent-client";
@@ -7,7 +8,8 @@ import {
   type SourceInput,
   type SourcePreview,
 } from "./coach-source";
-import { sourceSummary } from "./coach-source-summary";
+import { sourceSummary, priorDecisions } from "./coach-source-summary";
+import { ReviewLink } from "./CoachDrill";
 import { studyBoard } from "./range-text";
 import type { SourceIntent } from "./coach-source-context";
 
@@ -30,10 +32,12 @@ export function CoachSourcePane({
   const en = locale === "en",
     t = (zh: string, eng: string) => (en ? eng : zh);
   const practice = intent.kind === "practice";
+  const earlier=ready?.preview.packet.kind==="practice"?priorDecisions(ready.preview.packet.review,en):[];
   const [board, setBoard] = useState(
     !practice ? (intent.board?.join(" ") ?? "") : "",
   );
   const [file, setFile] = useState<File>();
+  const boardFile=useRef<File | undefined>(undefined);
   const [attempt, retry] = useState(0);
   const [status, setStatus] = useState<
     "pending" | "missing" | "offline" | "invalid" | "changed" | "ready"
@@ -73,9 +77,23 @@ export function CoachSourcePane({
             return;
           }
           if (file.size > 512 * 1024) throw Error("size");
+          const attached=await readRangeFile(await file.text());
+          signal.throwIfAborted();
+          if(attached.board && boardFile.current!==file){
+            const original=attached.board.join(" ");
+            if(intent.receipt&&original!==board) {
+              setStatus("changed");
+              return;
+            }
+            boardFile.current=file;
+            if(original!==board){
+              setBoard(original);
+              return;
+            }
+          }
           source = sourceInput.parse({
             kind: "range",
-            json: await file.text(),
+            json: attached.json,
             board: studyBoard(board),
           });
         }
@@ -144,8 +162,8 @@ export function CoachSourcePane({
               "Review only your decision and its public prefix.",
             )
           : t(
-              "从 Range Studio 导出 JSON 快照，输入待研究的公共牌。",
-              "Choose a Range Studio JSON snapshot and the board to check.",
+              "打开 Range Studio 快照。带牌面快照会填入公共牌，请核对后提问。",
+              "Choose a Range Studio snapshot. Check the supplied board or enter one.",
             )}
       </p>
       {!practice && (
@@ -160,6 +178,7 @@ export function CoachSourcePane({
               readOnly={!!intent.receipt}
               onChange={(e) => {
                 invalidate();
+                boardFile.current=file;
                 setBoard(e.target.value);
               }}
             />
@@ -197,6 +216,12 @@ export function CoachSourcePane({
             <div>
               <CardText text={sourceSummary(ready.preview.packet, en)} />
             </div>
+            {earlier.length>0&&<details data-public-prefix>
+              <summary>{t("此前公开行动","Prior public actions")} · {earlier.length}</summary>
+              {earlier.map(row=><div key={row}>{row}</div>)}
+            </details>}
+            {ready.preview.packet.kind==="practice"&&!("offline" in ready.preview.packet.review)&&
+              <ReviewLink target={ready.preview.packet.review}/>}
             <details>
               <summary>{t("查看回执", "View receipt")}</summary>
               {ready.preview.packet.kind === "range" && (

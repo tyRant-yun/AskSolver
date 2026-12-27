@@ -11,6 +11,8 @@ const serviceMessages = {
     "The profile changed or no longer exists. Reload model settings.",
   "保存的密钥仅可用于原服务商和完整接口地址。":
     "A saved key can only be used with the original provider and full endpoint URL.",
+  "模型服务已限流，请稍后再试。未自动重试。":
+    "The provider rate limit was reached. Try again later. No automatic retry.",
   "连接测试失败，请检查模型、密钥、服务地址和网络。":
     "Connection test failed. Check the model ID, key, endpoint, and network.",
   "本机配置无法解锁或已损坏。原文件已保留，可临时使用。":

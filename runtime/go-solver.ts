@@ -26,8 +26,6 @@ export function goSolverOptions(root: string) {
     ...study,
     compact: { root: pythonRoot, ...compactPin },
     parallelProduct: true as const,
-    packagedStarter: join(root, "starter"),
-    // Only the packaged reference journal is bound to this seed workspace.
-    packagedStarterWorkspaceId: "independent-original-hu-cpu-desktop",
+    disableFixedReference: true,
   };
 }

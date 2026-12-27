@@ -17,9 +17,16 @@ export function scheduledPractice(
     list: (...args) => studies.list(...args),
     load: (...args) => platform.run(plan, () => studies.load(...args)),
     play: (...args) => platform.run(plan, () => studies.play(...args)),
-    review: (root, node, own, action, signal) =>
+    atStreetStart: (...args) => platform.run(plan, () => studies.atStreetStart(...args)),
+    canRestore: (study) => studies.canRestore(study),
+    restore: (study) => studies.restore(study),
+    riverTopics: (review, signal) =>
       platform.run({ ...plan, signal, interruptible: true }, (s) =>
-        studies.review(root, node, own, action, s),
+        studies.riverTopics(review, s),
+      ),
+    review: (root, node, own, action, signal, includeValues) =>
+      platform.run({ ...plan, signal, interruptible: true }, (s) =>
+        studies.review(root, node, own, action, s, includeValues),
       ),
   };
 }

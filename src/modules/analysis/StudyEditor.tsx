@@ -1,4 +1,6 @@
-import { setupCatalogLabel, setupDiagnostic, setupLabel, isSetupEnglish } from "../../i18n/study-setup";
+import { retiredTemplateNotice } from "./study-draft";
+import { ToolIcon } from "../../shared/ToolIcon";
+import { setupDiagnostic, setupLabel, isSetupEnglish } from "../../i18n/study-setup";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studySpotIssues } from "./study-input-validation";
 import { handClasses } from "../study/domain";
@@ -10,8 +12,8 @@ import type { ResidentKey } from "./gpu-adapter";
 
 import { CompactControls } from "./CompactTrial";
 import { useState, useEffect, useMemo, useRef, useId, type ReactNode } from "react";
-import type { StudyDraft, StudyTemplate } from "./study-templates";
-import { studyTemplates } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
+import { raiseSummary } from "./study-tree-presets";
 import { ResidentFlopPanel } from "./ResidentFlopPanel";
 import {
   StudyTreeEditor,
@@ -27,7 +29,7 @@ import {
 import { RangeInput } from "./RangeInput";
 import { RangeStudio, studioSetup, type StudioRangeSetup } from "./RangeStudio";
 import { RangeScenarios } from "./RangeScenarios";
-import { sourceSummary } from "./studio-favorites";
+import { RangeSourceDetails } from "./RangeSourceDetails";
 import {
   parseRange,
   rangeText,
@@ -49,7 +51,6 @@ export function StudyEditor({
   rangeContext,
   onClose,
   studio,
-  onTemplate,
   onSave,
   onPreflight,
   onAnalyze,
@@ -72,7 +73,6 @@ export function StudyEditor({
     onApply: (ranges: StudioRangeSetup) => void;
     onLeave: () => void;
   };
-  onTemplate: (t: StudyTemplate) => void;
   onSave: () => void;
   onPreflight: () => void;
   onAnalyze: () => void;
@@ -96,8 +96,7 @@ export function StudyEditor({
   const issues = useMemo(() => studySpotIssues(draft), [draft.board, draft.pot, draft.stack, draft.model, draft.oop, draft.ip]);
   const invalidSpot = issues.length > 0;
   const issueNames = { pot: t("spotPot"), stack: t("spotStack"), board: t("spotBoard"), ranges: t("spotRanges") };
-  const [pickerOpen, setPickerOpen] = useState(false),
-    [rangeFocus, setRangeFocus] = useState(false);
+  const [rangeFocus, setRangeFocus] = useState(false);
   const [rangeView, setRangeView] = useState<"initial" | "ranges" | "line">(
     "initial",
   );
@@ -244,31 +243,7 @@ export function StudyEditor({
           ))}
         </nav>
         <div className="study-editor-header-actions">
-          <details
-            className="study-template-picker"
-            open={pickerOpen}
-            onToggle={(e) => setPickerOpen(e.currentTarget.open)}
-          >
-            <summary>{setupLabel("研究模板")}</summary>
-            <div className="study-template-cards">
-              {studyTemplates.map((t) => (
-                <button
-                  disabled={runBusy}
-                  key={t.id}
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setRangeFocus(false);
-                    setRangeView("initial");
-                    onTemplate(t);
-                  }}
-                >
-                  <strong>{setupCatalogLabel(t.name)}</strong>
-                  <span>{setupCatalogLabel(t.description)}</span>
-                </button>
-              ))}
-            </div>
-          </details>
-          <button disabled={runBusy} onClick={onClose}>{setupLabel("返回工作台")}</button>
+          <button disabled={runBusy} onClick={onClose}><ToolIcon name="back" />{setupLabel("返回工作台")}</button>
         </div>
       </header>
       <fieldset
@@ -382,16 +357,7 @@ export function StudyEditor({
                 }
               />
             )}
-            {draft.preflopSource ? (
-              <details>
-                <summary>
-                  {draft.preflopSource.startsWith("Range Studio")
-                    ? setupLabel("Range Studio · 翻前来源")
-                    : setupLabel("公开来源与范围交接")}
-                </summary>
-                <p>{sourceSummary(draft.preflopSource)}</p>
-              </details>
-            ) : null}
+            {draft.preflopSource && <RangeSourceDetails draft={draft} />}
             {!boardError && !rangeFocus && (
               <RangePair
                 draft={draft}
@@ -410,6 +376,7 @@ export function StudyEditor({
               {(["oop", "ip"] as const).map((key) => (
                 <button
                   key={key}
+                  data-range-seat={key}
                   aria-pressed={player === key}
                   onClick={() => setPlayer(key)}
                 >
@@ -425,11 +392,12 @@ export function StudyEditor({
                 </button>
               ))}
               <button
+                title={setupLabel("交换双方范围")}
                 onClick={() => {
                   update("oop", draft.ip);
                   update("ip", draft.oop);
                 }}
-              >{setupLabel("交换双方范围")}</button>
+              ><ToolIcon name="swap" /><span>{setupLabel("交换双方范围")}</span></button>
             </div>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
@@ -464,6 +432,7 @@ export function StudyEditor({
                 configuration={{
                   draft,
                   tableContext: draft.preflopTableContext,
+                  active: editingLine && tab === "situation" && open,
                   onLeave: studio.onLeave,
                   onApply: (ranges) => {
                     studio.onApply(ranges);
@@ -544,22 +513,31 @@ export function StudyEditor({
               <div className="run-streets">
                 <div>
                   <b>{setupLabel("行动树")}</b>
-                  <small>{setupLabel("OOP / IP 下注")}</small>
+                  <small>OOP / IP</small>
                 </div>
                 {(["flop", "turn", "river"] as const)
                   .slice(board.length - 3)
-                  .map((k, i) => (
-                    <div key={k}>
-                      <span>
-                        {[setupLabel("翻牌"), setupLabel("转牌"), setupLabel("河牌")][board.length - 3 + i]}
-                      </span>
-                      <strong>
-                        {draft.streetMenus[k]
-                          .map((a) => a.bet || "—")
-                          .join(" / ")}
-                      </strong>
-                    </div>
-                  ))}
+                  .map((k, i) => {
+                    const raises = raiseSummary(draft.streetMenus[k]);
+                    return (
+                      <div key={k}>
+                        <span>
+                          {[setupLabel("翻牌"), setupLabel("转牌"), setupLabel("河牌")][board.length - 3 + i]}
+                        </span>
+                        <strong>
+                          {isSetupEnglish() ? "Bet " : "下注 "}
+                          {draft.streetMenus[k]
+                            .map((a) => a.bet || "—")
+                            .join(" / ")}
+                          <br />
+                          {setupLabel("加注")} {raises.sizes}
+                          {raises.cap !== undefined && (
+                            <small> · {setupLabel("加注上限")} {raises.cap}</small>
+                          )}
+                        </strong>
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </aside>
@@ -701,7 +679,7 @@ export function StudyEditor({
             <div>{recent}</div>
           </details>
         )}
-        <button disabled={runBusy || showingLine} onClick={onSave}>{setupLabel("保存研究草稿")}</button>
+        <button disabled={runBusy || showingLine} onClick={onSave}><ToolIcon name="save" />{setupLabel("保存研究草稿")}</button>
         {tab !== "situation" && (
           <button
             disabled={runBusy}
@@ -715,6 +693,8 @@ export function StudyEditor({
               ? "Apply both ranges or return to the range editor before saving."
               : "先应用双方范围，或返回「编辑双方范围」保存原研究。"}
           </span>
+        ) : message === retiredTemplateNotice ? (
+          <span role="status" className="input-message">{setupLabel(message)}</span>
         ) : invalidSpot && !(reuse && gpuSelected) ? (
           <span role="status" className="input-message">
             {t("spotMissing")}{issues.map(issue => issueNames[issue]).join(locale === "en" ? ", " : "、")}

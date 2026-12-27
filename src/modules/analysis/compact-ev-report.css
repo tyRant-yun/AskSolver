@@ -190,7 +190,6 @@
 }
 
 .rl-ev-range dl > div {
-  border-inline-start: 4px solid;
   background: color-mix(in srgb, var(--study-line) 28%, transparent);
   padding: 5px 8px;
 }

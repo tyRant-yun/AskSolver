@@ -177,6 +177,7 @@ function verifiedRelativePath(root,name,digest){
 }
 export function residentStorageCapability(probe,commit,nativeHash,workerRoot,studyRoot,payloadRoot){
   if(probe?.ok!==true||probe.protocol!=="riverline-cuda-worker/1"||
+      (probe.libraryBudget!==undefined&&probe.libraryBudget!=="workspace-bytes/1")||
       probe.storageCapability!=="gpu-native-frozen-s3/1"||probe.sourceCommit!==commit||
       probe.nativeBuildSha256!==nativeHash||!isSha(probe.encoderSha256)||
       !isSha(probe.mappingImplementationSha256)||probe.cudaInitialized!==false||
@@ -252,6 +253,7 @@ export function residentStorageCapability(probe,commit,nativeHash,workerRoot,stu
   const ordered=[...files].sort(([a],[b])=>a.localeCompare(b)).map(([path,sha256])=>({path,sha256}));
   if(ordered.length>128)throw Error("Storage capability inventory too large");
   return {protocol:"asksolver-storage-target/1",sourceCommit:commit,buildSha256:nativeHash,
+    ...(probe.libraryBudget?{libraryBudget:probe.libraryBudget}:{}),
     profiles:[...Object.values(targetProfiles).map(x=>x.name),...(advertisesPolicy?["policy-lossless-1"]:[])],
     ...(advertisesPolicy?{policyStartStreets:["flop"],gpuPolicy:{producer:probe.policyProducer,encoderSha256:probe.policyEncoderSha256,recovery:probe.policyRecovery}}:{}),files:ordered};
 }

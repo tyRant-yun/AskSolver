@@ -12,7 +12,7 @@
   min-height: 20px;
   border-radius: 5px;
   overflow: hidden;
-  background: #e0e5eb;
+  background: var(--interaction-down);
 }
 .legend {
   display: flex;
@@ -41,7 +41,7 @@
   font-size: 11px !important;
   min-width: 0;
   padding: 7px 0 !important;
-  border-color: #bdcbd7 !important;
+  border-color: var(--edge-control) !important;
   border-radius: 3px !important;
   min-height: 36px;
 }
@@ -53,36 +53,36 @@
   display: inline-block;
   padding: 1px 3px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.94);
-  color: #173f57;
+  background: var(--hu-ink-bg);
+  color: var(--workspace-text);
   font-weight: 650;
 }
 .matrix small {
   width: fit-content;
   margin: 1px auto 0;
   padding: 0 2px;
-  background: rgba(255, 255, 255, 0.94);
-  color: #173f57;
+  background: var(--hu-ink-bg);
+  color: var(--workspace-text);
 }
 .matrix button[aria-pressed="true"] {
-  outline: 3px solid #173f57;
+  outline: 3px solid var(--workspace-text);
   outline-offset: -3px;
 }
 .scale {
   font-size: 12px;
-  color: #526478;
+  color: var(--workspace-muted);
   margin: 10px 0;
 }
 .ev {
   margin: 16px 0;
   padding: 14px;
-  background: #f6f8fa;
-  border: 1px solid #d2dbe3;
+  background: var(--workspace-wash);
+  border: 1px solid var(--edge-control);
   border-radius: 8px;
 }
 .ev figcaption small {
   font-weight: 400;
-  color: #526478;
+  color: var(--workspace-muted);
   margin-left: 12px;
 }
 .evRow {
@@ -95,7 +95,7 @@
 }
 .evRow > span small {
   display: block;
-  color: #526478;
+  color: var(--workspace-muted);
 }
 .evRow b {
   text-align: right;
@@ -104,7 +104,7 @@
 .plot {
   position: relative;
   height: 18px;
-  background: #e6ebf0;
+  background: var(--interaction-down);
 }
 .plot i {
   position: absolute;
@@ -115,7 +115,7 @@
 .plot .axis {
   left: 50%;
   width: 1px;
-  background: #7c8c9a;
+  background: var(--edge-active);
   z-index: 1;
 }
 .path {
@@ -130,8 +130,8 @@
   padding: 6px 8px !important;
 }
 .path button[aria-current="step"] {
-  border-color: #19715a;
-  background: #e4f0eb;
+  border-color: var(--workspace-accent);
+  background: var(--workspace-selected);
 }
 @media (max-width: 500px) {
   .matrix button {
@@ -272,19 +272,10 @@
 }
 
 [data-reach-band] {
-  --reach-fill: var(--reach-day);
-  --reach-ink: var(--reach-day-ink, #4e6175);
-  --reach-hatch: #dce5ef;
-  --reach-ground: #f0f4f8;
-}
-:global(
-    [data-hu-visual]:not([data-hu-visual="day"]):not([data-hu-visual="classic"])
-  )
-  [data-reach-band] {
-  --reach-fill: var(--reach-night);
-  --reach-ink: var(--reach-night-ink, #a4b6ca);
-  --reach-hatch: #31445d;
-  --reach-ground: #1a2634;
+  --reach-fill: light-dark(var(--reach-day), var(--reach-night));
+  --reach-ink: light-dark(var(--reach-day-ink, #4e6175), var(--reach-night-ink, #a4b6ca));
+  --reach-hatch: light-dark(#dce5ef, #31445d);
+  --reach-ground: light-dark(#f0f4f8, #1a2634);
 }
 .matrix button[data-reach-band="-1"],
 .reachLegend i[data-reach-band="-1"] {

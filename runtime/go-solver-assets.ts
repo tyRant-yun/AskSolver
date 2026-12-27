@@ -7,26 +7,24 @@ import { isAbsolute, join, resolve, toNamespacedPath } from "node:path";
 // Each directory binds the sorted UTF-8 relative name, NUL and binary SHA-256
 // of every file, including licenses, native libraries and Python search paths.
 export const solverOrigin = "d43a599fafce21b2bee6821f98fe009754a65ee0";
-// The starter study uses the frozen postflop reader, not Compact or Resident.
 export const postflopPin = {
   sourceCommit: "2b5ab132af8bd1a4ec2d4a75ed477c1033f862eb",
   manifestSha256: "16234fbb27a39854b0a864b4ae8c067557b115d7e3fc92857e72457319855ef2",
 };
 export const compactPin = {
-  pin: "939dad1a4c903390ec05b7afc9c129947ee754135c4678c522f057399b88dfea",
+  pin: "d812f113f273511c2b040b42678221b74a64753431593e330f431ba756b0e272",
   adapter: "6a4b0e8e1cfed032bc02e834b69447484d03988fe28c9dc3164dd404d16b1672",
 };
 export const residentPin = {
-  sourceCommit: "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
-  manifestSha256: "df5ae6724ec88c51a84569f1ee00276bce2af1690a6b0dbabbb624d08dd5d005",
-  buildSha256: "dbdb347401f46871b6cacc0004a0a6509b513f2160495a3e1cebf59e46766b3e",
+  sourceCommit: "0da8eb11242232ed79079d72a76e907e81355245",
+  manifestSha256: "28f1cb774595d8747aebb6bef65bb39dff61c659ad27ba2f657adca7b9bf086b",
+  buildSha256: "15044e3860513027a4a15b4eb26619b4ec1f3212d85d7c6cac8ebac13f87424c",
 };
 const trees = {
   native: "c54376059e8957ad705d823de79011dd30132d89cae07d9e7ccef20773a27865",
-  compact: "e36cd221b38313968f39e114ecec33ea79d8c9e65b0ca5724aff9dd989800061",
-  gpu: "f41d8ebdea6c1754915bc78c14679466a5cbcfca1c216c3616635895299f70b5",
-  "study-runtime": "5556a2039e1a6d9ad3f2f90e61fe492e57b94100bebec009319df90e639378d5",
-  starter: "c586a98505f322f85e81f0c3fb9243caeae54331456972bee399d1c3b63ff238",
+  compact: "6093c8d1e83bc5e46b79dd8f8705e4f8e14f6b3c60e0c24e8c1b0699df90115d",
+  gpu: "abfd6e55af1c8d040b89c3122f651ffc3be7e12b36d4f494607c092b3391d721",
+  "study-runtime": "8eca515460690fdce871152ea3d8fa19b0eca3e238d8d6e22d40750fa83897eb",
   engines: "663c172aa5502a18f4ea1fc199dc13084d379bd76705a44ec91290aa1afd3d35",
   config: "96e9dc543875fe030ff71ee5b47f1c2cd985e799f6cdc420a1322a45018f5409",
 };

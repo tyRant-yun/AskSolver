@@ -7,7 +7,7 @@ import type { ReasoningEffort } from "../../../contracts/provider-reasoning";
 import "../../../src/modules/analysis/research-bubble.css";
 import "../../../src/styles/global.css";
 import "../../../src/styles/product-workspace.css";
-import "../../../src/styles/coral-theme.css";
+import "../../../src/styles/appearance.css";
 
 function App(){
  const [width,setWidth]=useState(440),[draft,setDraft]=useState(""),[composing,setComposing]=useState(false);
@@ -18,7 +18,7 @@ function App(){
  const input=useRef<HTMLTextAreaElement>(null);
  const cfg:AgentConfig={provider:"deepseek",model:"deepseek-v4-pro",key:"fixture-only",reasoning:"low"};
  function send(){setSent(n=>n+1);setWaiting(true);setDraft("");}
- return <main className="rl-study-reader riverline-study riverline-hu-product" data-hu-visual="day"
+ return <main className="rl-study-reader riverline-study riverline-hu-product"
     style={{"--study-text":"#242826","--study-panel":"#fffdf9","--study-raised":"#f4f3ee","--study-muted":"#656a66","--hu-focus":"#bd4628","--hu-primary-bg":"#bd4628","--hu-primary-fg":"white"} as React.CSSProperties}>
    <button data-fixture-locale="en" onClick={()=>void setProductLocale("en")}>EN</button>
    <button data-fixture-locale="zh-CN" onClick={()=>void setProductLocale("zh-CN")}>中文</button>

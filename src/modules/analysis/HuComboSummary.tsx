@@ -39,14 +39,16 @@ function HuInspectorMix({
   return (
     <>
       <div className="study-mix-labels" aria-hidden="true">
-        {entries.map(({ action, name, color, label, displayLabel }) => (
+        {entries.map(({ action, name, color, label, displayLabel, raiseSize }) => (
           <div key={action}>
             <i style={{ background: strategyReachPaint(color,emphasis) }} />
             <span className="mix-action" title={label}>
               {name}
+              {raiseSize && <small> {raiseSize}</small>}
             </span>
             <span className="mix-brief" title={label}>
               {name.replace(/\s*bb$/i, "").replace(studyText("to"), " ")}
+              {raiseSize && <small> {raiseSize}</small>}
             </span>
             <b>{displayLabel}</b>
           </div>

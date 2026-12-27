@@ -10,7 +10,7 @@ import {
   type AgentConfig,
 } from "../../../contracts/research-agent";
 import {
-  profileList,
+  profileList, observedCapabilities,
   type ProfileList,
 } from "../../../contracts/agent-profiles";
 import {
@@ -26,13 +26,14 @@ import {
 } from "../../../contracts/research-budget";
 import { connectAnalysis } from "./client";
 import "./agent-profiles.css";
+import {PriceFields} from "./AgentUsage";
 import { AgentBudgetSettings } from "./AgentBudgetSettings";
 import { agentConfigFromSavedProfile } from "./agent-profile-selection";
 import { budgetSettingsReadout } from "./agent-budget-settings";
 
 const initial: AgentConfig = { provider: "openai", model: "", key: "" };
 const providers = agentConfig.shape.provider;
-const connection = z.strictObject({ connected: z.literal(true) });
+const connection = z.strictObject({ connected: z.literal(true), observed: observedCapabilities.optional() });
 const response = z.discriminatedUnion("ok", [
   z.strictObject({
     ok: z.literal(true),
@@ -73,9 +74,11 @@ export function useAgentProfiles() {
   const [notice, notify] = useState("");
   const [deleting, confirmDelete] = useState(false);
   const [problem, warn] = useState("");
+  const [observed,observe]=useState<z.infer<typeof observedCapabilities>>();
 
   function choose(id: string, data = list) {
     const item = data?.items.find((p) => p.id === id);
+    observe(undefined);
     select(item?.id ?? "");
     rename(item?.name ?? "");
     edit(item?agentConfigFromSavedProfile(item):initial);
@@ -104,6 +107,8 @@ export function useAgentProfiles() {
   function setConfig(next: AgentConfig) {
     const changed =
       next.provider !== config.provider || next.endpoint !== config.endpoint;
+    observe(undefined);
+    if(changed||next.model!==config.model)next={...next,prices:undefined,compatibleStream:undefined};
     if (changed) edit({ ...next, profileId: undefined, key: "" });
     else if (next.key !== config.key) edit({ ...next, profileId: undefined });
     else edit(next);
@@ -111,7 +116,7 @@ export function useAgentProfiles() {
     notify(changed ? aiUi("已清除本次密钥。更改只在本页生效，除非保存。") : "");
   }
 
-  async function run(action: "save" | "delete" | "test") {
+  async function run(action: "save" | "delete" | "test" | "test-tools") {
     if (pending) return;
     if (action === "delete" && !deleting) {
       confirmDelete(true);
@@ -119,9 +124,11 @@ export function useAgentProfiles() {
       return;
     }
     confirmDelete(false);
-    wait(action === "test" ? aiUi("正在测试连接…") : aiUi("正在更新本机配置…"));
+    const probe=action==="test"||action==="test-tools";
+    observe(undefined);
+    wait(probe ? aiUi("正在测试连接…") : aiUi("正在更新本机配置…"));
     const result = await request(
-      action === "test"
+      probe
         ? { action, config }
         : action === "delete"
           ? { action, id: selected }
@@ -129,6 +136,9 @@ export function useAgentProfiles() {
     );
     wait("");
     if (!result.ok) return notify(result.message);
+    if("connected" in result.data&&result.data.observed){
+      observe(result.data.observed);notify("");return;
+    }
     if ("connected" in result.data)
       return notify(
         aiUi("连接成功，已收到模型回复。工具调用能力需在问答中验证。"),
@@ -155,6 +165,7 @@ export function useAgentProfiles() {
       confirmDelete(false);
       notify("");
     },
+    observed,
     busy: !!pending,
     deleting,
     problem,
@@ -186,6 +197,7 @@ export function AgentProfiles({
   const { config, setConfig, selected, list } = p;
   const parsed = agentConfig.safeParse(config);
   const custom = config.provider === "compatible";
+  const t=(zh:string,en:string)=>locale==="en"?en:zh;
   const endpoint =
     reasoningTransport(config) === "responses"
       ? "https://api.openai.com/v1/responses"
@@ -317,6 +329,14 @@ export function AgentProfiles({
             onChange={(e) => setConfig({ ...config, endpoint: e.target.value })}
           />
         </label>
+        {custom&&<label>{t("流式传输","Streaming")}
+          <select data-compatible-stream value={config.compatibleStream??""} onChange={e=>setConfig({...config,
+            compatibleStream:agentConfig.shape.compatibleStream.parse(e.target.value||undefined)})}>
+            <option value="">{t("关闭（兼容优先）","Off (default)")}</option>
+            <option value="events">SSE</option>
+            <option value="events-usage">{t("SSE 并请求用量","SSE with usage")}</option>
+          </select>
+        </label>}
         <div className="rl-profile-actions">
           <button
             type="button"
@@ -352,6 +372,17 @@ export function AgentProfiles({
           )}
         </div>
         <small>{aiUi("测试连接可能计费；提问发送至所选接口。")}</small>
+        <details className="rl-profile-details" data-tool-check>
+          <summary>{t("检测工具与流式响应","Check tools and streaming")}</summary>
+          <p>{t("向所选接口发送一次小请求，可能计费。仅包含固定指令和空参数工具，不发送研究、历史或偏好。不会执行返回的工具。","One possibly billable request. Only a fixed instruction and an empty test tool are sent, without study data, history or preferences. Returned tools are never run.")}</p>
+          <button type="button" disabled={!parsed.success||needsTransport} data-probe-tools onClick={()=>void p.run("test-tools")}>{t("发送一次检测","Send one test")}</button>
+          {p.observed&&<div role="status" data-observation>
+            {(["stream","tool","usage","cache"] as const).map((k,i)=>
+             <span key={k}>{["SSE",t("工具参数","Tool arguments"),t("用量","Usage"),t("缓存","Cache")][i]} · {p.observed![k]?t("已收到","received"):t("未观察到","not observed")}</span>)}
+            <small>{t("只反映这一次的响应。","Reflects this response only.")}</small>
+          </div>}
+        </details>
+        <PriceFields key={JSON.stringify([selected,config.profileId,config.provider,config.model,config.endpoint])} config={config} change={setConfig}/>
       </section>
 
       <section className="rl-profile-section rl-profile-reasoning">

@@ -4,10 +4,15 @@ import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { verifyMetadata } from "../../../scripts/check-published-site.mjs";
-import { repo } from "../../../scripts/site/content.mjs";
+import { deltaManifest,loadDelta } from "../../../scripts/site/delta-proof.mjs";
+import { repo,release } from "../../../scripts/site/content.mjs";
+
+import product from "../../../package.json" with { type: "json" };
+import { productVersion } from "../launcher/identity.mjs";
 
 const dir = process.argv[2];
-const tag = "v0.4.0", file = "AskSolver-0.4.0-win-x64.exe", skill = "asksolver-research-0.4.0.zip";
+const version = productVersion(product.version);
+const tag = "v" + version, file = "AskSolver-" + version + "-win-x64.exe", skill = "asksolver-research-" + version + ".zip";
 const assets = [];
 for (const name of await readdir(dir)) {
   const path = join(dir, name);
@@ -18,6 +23,7 @@ for (const name of await readdir(dir)) {
 }
 const exe = assets.find(a => a.name === file);
 const expected = {tag, file, skill, bytes: exe.size, sha256: exe.digest.slice(7)};
+if(process.argv[3])expected.delta=loadDelta(process.argv[3],dir,tag===release.tag?release.delta?.baseTag:release.tag,repo);
 verifyMetadata({assets, tag_name: tag, draft: false, prerelease: false, html_url: repo + "/releases/tag/" + tag},
-  expected, await readFile(join(dir, "SHA256.txt")));
+  expected, await readFile(join(dir, "SHA256.txt")),expected.delta?await readFile(join(dir,deltaManifest)):undefined);
 console.log(JSON.stringify({offline: true, assets: assets.map(({name, size, digest}) => ({name, size, digest}))}, null, 2));

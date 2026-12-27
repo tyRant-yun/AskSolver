@@ -8,7 +8,7 @@ import { connectAnalysis } from "./client";
 import { parseRange } from "./range-text";
 import { solverStreetMenus } from "./study-draft";
 import { compileGameSpec } from "./game-spec";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 export type ResidentKey = Pick<ResidentView, "id" | "manifest">;
 export class ResidentRequestError extends Error {
   constructor(readonly code: string, fallback: string) { super(failures[code] ?? fallback); }

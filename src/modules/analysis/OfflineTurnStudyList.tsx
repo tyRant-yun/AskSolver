@@ -7,6 +7,7 @@ import type {
   OfflineTurnCatalogEntry,
 } from "../../../contracts/solver/offline-turn-source";
 import { Board, Icon } from "../../shared/ui";
+import { LoadingPlaceholder } from "../../shared/LoadingPlaceholder";
 import { scopeLabel, flopKey, versionSummary } from "./archive-display";
 import "./archive-source.css";
 
@@ -204,6 +205,7 @@ export function OfflineTurnStudyList({
         <span aria-live="polite">{loading ? studyTerm("读取目录…") : versionSummary(shown, locale)}</span>
       </div>
       <div className="rl-library-results">
+        {loading && <LoadingPlaceholder rows={4}/>}
         {shown.map((e) => {
           const source = e.scope
             ? studyTerm(scopeLabel(e.scope)) + (e.hasNodeLock ? studyTerm(" · 锁定实验") : "")

@@ -1,3 +1,5 @@
+import { archiveEdit } from "./studio-archive-origin.ts";
+import { writeSelection } from "./range-selection.ts";
 import {
   allCombos,
   handByCombo,
@@ -30,6 +32,7 @@ export type CustomForm = {
 export function customSnapshot(
   form: CustomForm,
   weights: Pick<RangeSnapshot, Side>,
+  pending = false,
 ): RangeSnapshot {
   const { table, first, second } = form,
     order: readonly TableSeat[] = tableSeats[table];
@@ -41,9 +44,21 @@ export function customSnapshot(
     seats: [first, second],
     line: "manual",
   });
-  const potCbb = centibb(form.pot),
-    stackCbb = centibb(form.stack);
-  if (!potCbb || !stackCbb || potCbb > 1_000_000 || stackCbb > 1_000_000)
+  const amount = (value: string) => {
+    if (!pending) return centibb(value);
+    try {
+      const n = centibb(value);
+      return n <= 1_000_000 ? n : 0;
+    } catch {
+      return 0;
+    }
+  };
+  const potCbb = amount(form.pot),
+    stackCbb = amount(form.stack);
+  if (
+    !pending &&
+    (!potCbb || !stackCbb || potCbb > 1_000_000 || stackCbb > 1_000_000)
+  )
     throw Error("range-scenario-amount");
   validateWeights(weights.oop);
   validateWeights(weights.ip);
@@ -83,21 +98,7 @@ export function adjustRange(
   mode: "set" | "shift",
   percent: number,
 ) {
-  if (
-    !Number.isFinite(percent) ||
-    percent < (mode === "set" ? 0 : -100) ||
-    percent > 100
-  )
-    throw Error("profile-target-invalid");
-  validateWeights(weights);
-  const next = { ...weights };
-  for (const c of new Set(combos)) {
-    if (!Object.hasOwn(handByCombo, c)) throw Error("range-model-hand");
-    const value = (mode === "set" ? 0 : (weights[c] ?? 0)) + percent * 100;
-    if (value > 0) next[c] = Math.min(10000, value);
-    else delete next[c];
-  }
-  return next;
+  return writeSelection(weights, combos, mode, percent);
 }
 
 /** A change here is a final, unblocked reach override. It neither mutates
@@ -131,7 +132,7 @@ export function swapSeats(s: RangeSnapshot): RangeSnapshot {
     ...next,
     source: {
       kind: "manual",
-      label: "OOP ↔ IP · " + s.source.label.slice(0, 105),
+      label: archiveEdit(s.source.label, "OOP ↔ IP") ?? "OOP ↔ IP · " + s.source.label.slice(0, 105),
     },
   };
 }
@@ -160,7 +161,7 @@ export function compareRanges(before: RangeWeights, after: RangeWeights) {
 }
 
 export function decisionForHand(plan: PresetResult, side: Side, label: string) {
-  const { branches: r, snapshot: s } = plan;
+  const { branches: r, spot: s } = plan;
   if (s.line === "custom") throw Error("range-scenario-history");
   const hand = handClasses.find((h) => h.label === label);
   if (!hand) throw Error("range-model-hand");
@@ -170,18 +171,39 @@ export function decisionForHand(plan: PresetResult, side: Side, label: string) {
     hand.combos.reduce((sum, c) => sum + (weights[c] ?? 0), 0);
   const root = hand.combos.length * 10000;
   const defend = slot === "defend" || slot === "four";
-  const parent = defend ? mass(r.open) : slot === "last" ? mass(r.three) : root;
+  const fourth = slot === "last" || slot === "five";
+  const parent = defend
+    ? mass(r.open)
+    : fourth
+      ? mass(r.three)
+      : slot === "finish"
+        ? mass(r.four)
+        : root;
   const ratio = (w: RangeWeights) =>
     parent > 0 ? (mass(w) * 100) / parent : undefined;
   const call =
     slot === "open"
       ? undefined
-      : ratio(defend ? r.defend : slot === "last" ? r.last : r.call);
+      : ratio(
+          defend
+            ? r.defend
+            : fourth
+              ? r.last
+              : slot === "finish"
+                ? plan.late.finish
+                : r.call,
+        );
   const raise =
-    slot === "open" || slot === "last"
+    slot === "open" || slot === "finish"
       ? undefined
-      : ratio(defend ? r.four : r.three);
-  const selected = ratio(r[slot]);
+      : fourth
+        ? s.line === "5bp"
+          ? ratio(plan.late.five)
+          : undefined
+        : ratio(defend ? r.four : r.three);
+  const selectedWeights =
+    slot === "five" || slot === "finish" ? plan.late[slot] : r[slot];
+  const selected = ratio(selectedWeights);
   const other =
     parent <= 0
       ? undefined
@@ -197,6 +219,6 @@ export function decisionForHand(plan: PresetResult, side: Side, label: string) {
     raise,
     selected,
     other,
-    reached: (mass(r[slot]) * 100) / root,
+    reached: (mass(selectedWeights) * 100) / root,
   };
 }

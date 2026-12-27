@@ -19,7 +19,7 @@
   min-width: 0;
   padding: 7px 8px;
   border-radius: 6px;
-  border: 1px solid #8196a962;
+  border: 1px solid var(--edge-control);
   background: transparent;
   color: inherit;
 }
@@ -49,16 +49,16 @@
 }
 :is(.riverline-study, .resident-tools) .compact-shelf .cs-row a,
 :is(.riverline-study, .resident-tools) .cs-row button.cc-primary:not(:disabled) {
-  background: #233047;
-  color: white !important;
-  -webkit-text-fill-color: white;
+  background: var(--workspace-accent);
+  color: var(--workspace-accent-text) !important;
+  -webkit-text-fill-color: currentColor;
   padding: 7px 11px;
   border: 0;
   border-radius: 6px;
   text-decoration: none;
 }
 :is(.riverline-study, .resident-tools) .compact-shelf article {
-  border: 1px solid #8196a951;
+  border: 1px solid var(--workspace-line);
   padding: 12px;
   border-radius: 8px;
   display: grid;
@@ -71,7 +71,7 @@
 .riverline-study .compact-run dl {
   display: grid;
   grid-template-columns: 1fr auto;
-  background: #8597af12;
+  background: var(--workspace-wash);
   padding: 12px 16px;
   gap: 10px;
   margin: 0;
@@ -88,10 +88,10 @@
   width: 100%;
   height: 10px;
   margin-top: 10px;
-  accent-color: #098678;
+  accent-color: var(--ok);
 }
 .compact-run [role="alert"] {
-  color: #d04b29;
+  color: var(--critical);
 }
 .riverline-study .compact-run .cs-row {
   margin-top: 8px;
@@ -100,8 +100,8 @@
   padding: 9px 14px;
 }
 .riverline-study .compact-run option {
-  color: #233047;
-  background: white;
+  color: var(--workspace-text);
+  background: var(--workspace-panel);
 }
 .study-editor-footer .cc-brief {
   margin-right: auto;
@@ -125,7 +125,7 @@
 .cs-analysis th {
   padding: 8px;
   text-align: right;
-  border-bottom: 1px solid #8296aa40;
+  border-bottom: 1px solid var(--workspace-line);
 }
 .cs-analysis td:first-child,
 .cs-analysis th:first-child,
@@ -133,7 +133,7 @@
   text-align: left;
 }
 .cs-analysis thead th {
-  background: #8999b11c;
+  background: var(--workspace-wash);
   position: sticky;
   top: 0;
 }
@@ -148,7 +148,7 @@
   margin-right: 7px;
 }
 .cs-analysis tr:hover {
-  background: #8795ac15;
+  background: var(--interaction);
 }
 .cs-analysis span {
   white-space: nowrap;

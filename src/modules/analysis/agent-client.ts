@@ -1,3 +1,8 @@
+import {coachLimit,coachLimitText} from "./coach-limit-text";
+import {responseRequest,checkResponse,type ResponseRequest} from "../../../contracts/research-response-sheet";
+import {lineStudy,readLine,previewLine,pairedLinePlan,twoStreetPlan,type LineRequest,type LinePreview,type LineStudy} from "./coach-underbluff";
+import {EVReportRequest,verifyRequestedSheet} from "../../../contracts/research-contributions";
+import {lockPlan} from "../../../contracts/research";
 import {sourceCaps,sourceInput,sourcePreview,sameSource, type SourceInput} from "./coach-source";
 import {verifySourceReply} from "./coach-source-context";
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
@@ -89,17 +94,39 @@ async function post(input: unknown, signal: AbortSignal) {
   if (!r.ok) throw Error(aiUi("当前桌面无法使用研究助手，请检查会话。"));
   return r;
 }
-async function control(input: unknown,signal?:AbortSignal) {
-  const timeout=AbortSignal.timeout(20000);
+export class LocalMetricError extends Error {}
+async function control(input: unknown,signal?:AbortSignal,ms=20000) {
+  const timeout=AbortSignal.timeout(ms);
   const r = await post(input, signal?AbortSignal.any([timeout,signal]):timeout);
   const data = z
     .discriminatedUnion("ok", [
       z.object({ ok: z.literal(true), data: z.unknown() }),
-      z.object({ ok: z.literal(false), message: z.string() }),
+      coachLimit,
     ])
     .parse(await r.json());
-  if (!data.ok) throw Error(data.message);
+  if (!data.ok) {
+    const message=coachLimitText(data,getProductLocale()==="en");
+    if(data.issue)throw new LocalMetricError(message);
+    throw Error(message);
+  }
   return data.data;
+}
+export async function readUnderbluff(input:LineRequest,signal:AbortSignal){
+  const q=readLine.parse(input);
+  const line=lineStudy.parse(await control(q,signal));
+  signal.throwIfAborted();
+  if(!sameFocus(q.scope.focus,line.focus)||JSON.stringify(q.options)!==JSON.stringify(line.options))throw Error("研究路径或选项已变化，请重新读取。");
+  return line;
+}
+export async function previewUnderbluff(line:LineStudy,input:LinePreview,signal:AbortSignal){
+  const q=previewLine.parse(input),expected=q.contrast?twoStreetPlan(line,q):pairedLinePlan(line,q);
+  const p=proposal.parse(await control(q,signal,37000));
+  const received=q.contrast?p.plan:lockPlan.safeParse(p.plan).data;
+  if(signal.aborted||p.kind!=="lock"||p.decoded||!received||JSON.stringify(received)!==JSON.stringify(expected)){
+    void rejectAgent(p.id).catch(()=>{});
+    throw Error("预检已停止或方案不一致，请核对后再试。");
+  }
+  return p;
 }
 export async function recoverableAgent(conversation:string,config:AgentConfig){
   return recoverableTurn.array().max(32).parse(await control({action:"recoverable-turns",conversation,config}));
@@ -124,6 +151,12 @@ export async function previewSource(input:SourceInput,signal:AbortSignal){
   signal.throwIfAborted();
   if(!sameSource(source,preview)) throw Error("AGENT_SOURCE_MISMATCH");
   return preview;
+}
+export async function readContribution(input:EVReportRequest,signal:AbortSignal){
+  const q=EVReportRequest.parse(input);
+  const raw=await control(q,signal);
+  signal.throwIfAborted();
+  return verifyRequestedSheet(q,raw);
 }
 export async function classRows(selection:ClassSelection,signal:AbortSignal){
   const q=inspectClass.parse(selection);
@@ -164,10 +197,17 @@ export async function confirmAgent(id: string, acceptDecoded: boolean, scope: Ap
     await control({ action: "confirm", id, acceptDecoded, scope }),
   );
 }
-export async function jobState(jobId: string) {
-  const task=coachTask.parse(await control({action:"status",jobId}));
+export async function readResponses(input:ResponseRequest, signal:AbortSignal){
+  const q=responseRequest.parse(input);
+  return checkResponse(q,await control(q,signal));
+}
+export async function jobState(jobId: string, signal?:AbortSignal) {
+  const task=coachTask.parse(await control({action:"status",jobId},signal));
   if(task.jobId!==jobId) throw Error("AGENT_JOB_MISMATCH");
   return task;
+}
+export async function revokeAgentAccess(conversation:string) {
+  z.strictObject({revoked:z.literal(true)}).parse(await control({action:"revoke-access", conversation}));
 }
 export async function rejectAgent(id: string) {
   await control({ action: "reject", id });
@@ -237,7 +277,8 @@ export async function askAgent(
   const attached = recovery?.attachment;
   if(attached && (recovery?.parentAttempt || input.selection || input.focus || input.resultJobId ||
     input.memory || input.digest || input.history.length)) throw Error("AGENT_SOURCE_MISMATCH");
-  let expected = attached ? display.current() : input.focus;
+  const chatOnly = input.config.grant?.read === "dialogue";
+  let expected = attached || chatOnly ? display.current() : input.focus;
   let lastActivity = 0;
   let currentAttempt: z.infer<typeof turnAttempt>|undefined;
   const presentations=new Map<string,PendingPresentation>();
@@ -349,6 +390,7 @@ export async function askAgent(
             progress(operationLabels()[e.text] ?? e.text);
           continue;
         }
+        if(chatOnly)throw Error("AGENT_EVIDENCE_MISMATCH");
         // A late model command must not take over a different user-selected node.
         const receivedMs = elapsed();
         let focus =

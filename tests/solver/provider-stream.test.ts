@@ -279,7 +279,7 @@ test("split provider credential is never sent in a draft, even before stream ter
 });
 test("duplicate cross-round stream tool identifiers do not get executed twice", async () => {
   const q = {
-    config: deepseek,
+    config: {...deepseek,grant:{read:"library" as const,plans:false}},
     turn: randomUUID(),
     focus: null,
     question: "你好",

@@ -297,6 +297,9 @@ export type ResearchSource = {
   practiceOrigin?: {
     rootHash: string;
     minBetCbb: number;
+    rangeSource?: "initial" | "conditioned";
+    path?: (number | string)[];
+    rangeIssue?: "off-tree" | "unavailable" | "unreachable" | "mismatch" | "approximate";
     ranges?: [Record<string, number>, Record<string, number>];
   };
   id: string;
@@ -322,6 +325,8 @@ export type BotDecisionRecord = {
   actor: number;
   requested: string;
   executed: string;
+  method?: import("./practice").PracticeMethod;
+  search?: import("./practice").PracticeSearch;
   elapsedMs: number;
   fallback?: string;
 };

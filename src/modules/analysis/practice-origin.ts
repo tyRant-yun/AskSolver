@@ -1,4 +1,5 @@
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
+import { practiceMenus } from "../play/practice-study-menu";
 import { initialStudyDraft } from "./study-draft";
 import { rangeText } from "./range-text";
 function draftRange(range: Record<string, number> | undefined) {
@@ -62,6 +63,29 @@ export function practiceSeed(source: ResearchSource, hand: HandView) {
       );
     }
   }
+  // The explicit river editor accepts only 200 effective combos per seat.
+  // Preserve smaller trees and never discard hands to fit that editor.
+  const wideRiver =
+    root.board.length === 5 &&
+    source.practiceOrigin?.ranges?.some(
+      (side) => Object.values(side).filter((w) => w > 0).length > 200,
+    );
+  const streetMenus = wideRiver
+    ? practiceMenus({
+        board: root.board,
+        potCbb: root.pot,
+        stacksCbb: [root.stack, root.stack],
+        line: observed.map((a) => {
+          if (a.actor !== 0 && a.actor !== 1)
+            throw Error("无法确认本手行动位置。");
+          return { actor: a.actor, kind: a.kind, toCbb: a.amount ?? 0 };
+        }),
+      })
+    : undefined;
+  if (wideRiver && !streetMenus)
+    throw Error(
+      "河牌范围超出显式树上限，当前菜单无法按原金额和加注次数重建。原手已保留。",
+    );
   return {
     draft: {
       ...initialStudyDraft,
@@ -70,7 +94,12 @@ export function practiceSeed(source: ResearchSource, hand: HandView) {
       board: root.board.join(" "),
       pot: String(root.pot / 100),
       stack: String(root.stack / 100),
-      model: root.board.length === 5 ? "explicit" : "postflop",
+      model: streetMenus
+        ? "compressed"
+        : root.board.length === 5
+          ? "explicit"
+          : "postflop",
+      ...(streetMenus && { streetMenus }),
       treeText: lines.join("\n"),
       turnOop: "0",
       turnIp: "0",

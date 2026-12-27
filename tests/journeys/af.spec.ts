@@ -1,3 +1,4 @@
+import { openStudyFixture } from "../helpers/study-fixture";
 import { referenceSkip } from "../helpers/reference-requirements";
 import { cancelAutoReports } from "../helpers/cancel-auto-reports";
 import { test, expect, type APIRequestContext } from "./test";
@@ -242,7 +243,7 @@ test("AF FJ02: native flop three-street preset → turn deal → same-solution r
   page,
 }) => {
   await page.goto("/solver/real");
-  await page.getByRole("button", { name: "翻牌三街研究", exact: true }).click();
+  await openStudyFixture(page, "flop");
   await expect(
     page.getByRole("heading", { name: "翻牌研究", exact: true }),
   ).toBeVisible();

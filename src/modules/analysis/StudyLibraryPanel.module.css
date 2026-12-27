@@ -1,9 +1,23 @@
 .panel {
-  background: #fff;
-  border: 1px solid #cfdae3;
+  background: var(--workspace-panel);
+  border: 1px solid var(--edge-control);
   border-radius: 12px;
   padding: 16px 18px;
   margin: 12px 0;
+}
+.panel .saved {
+  display: block;
+  padding: 6px;
+  border-radius: 5px;
+  text-decoration: none;
+  color: var(--study-text) !important;
+}
+.saved:is(:hover,:focus-visible) {
+  background: var(--workspace-wash);
+}
+.saved:is(:hover,:focus-visible) strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .controls {
   display: flex;
@@ -20,9 +34,9 @@
 }
 .source {
   padding: 10px 18px;
-  border: 1px solid #cfdae3;
+  border: 1px solid var(--edge-control);
   border-radius: 10px;
-  background: #fff;
+  background: var(--workspace-panel);
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useProductLocale } from "../../i18n/product-locale";
 import { practiceStreet } from "../../i18n/practice-messages";
+import { practiceOriginalUrl } from "./practice-links";
 import { gameCall } from "./client";
 import { connectAnalysis } from "../analysis/client";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import {
   practiceSnapshotSchema,
   type PracticeSnapshot,
 } from "./practice-snapshot";
-import { practiceReviewSchema, type PracticeReview } from "./practice-evidence";
+import { practiceReviewSchema } from "./practice-evidence";
 import { practiceGradeSchema } from "./practice-progress";
 import {
   PracticeDecision,
@@ -29,7 +30,7 @@ const coachSupport = z.object({
     practice: z.literal(true),
   }),
 });
-async function teachingAvailable() {
+export async function teachingAvailable() {
   // Only ask about the capability here. The coach will independently reload
   // the requested step after navigation and before an explicit send.
   const { token } = await connectAnalysis();
@@ -47,41 +48,31 @@ async function teachingAvailable() {
   return reply.ok && coachSupport.safeParse(await reply.json()).success;
 }
 
-function nodeUrl(r: PracticeReview) {
-  if (
-    !r.study ||
-    r.indexPath === null ||
-    !["exact", "off-tree"].includes(r.coverage)
-  )
-    return;
-  return (
-    "/solver/real?" +
-    new URLSearchParams({
-      offlineStudy: "study-" + r.study.studyId,
-      offlineProfile: "solutions",
-      offlinePath: r.indexPath,
-      offlineSeat: String(r.seat),
-    })
-  );
-}
-
 async function readStep(
   snapshot: PracticeSnapshot,
   decision: number,
   cancellationId: string,
   signal: AbortSignal,
+  strategyOnly = false,
 ): Promise<Row> {
   const input = { handId: snapshot.handId, decision, cancellationId };
   const a = snapshot.actions[decision];
   const grade =
-    a.actor === snapshot.hero && snapshot.root.study && !snapshot.repeat;
+    !strategyOnly &&
+    a.actor === snapshot.hero &&
+    !snapshot.repeat && !snapshot.experiment;
   const row = grade
     ? practiceGradeSchema.parse(
         await gameCall("game_practice_grade", input, 0, signal),
       )
     : {
         review: practiceReviewSchema.parse(
-          await gameCall("game_practice_review", input, 0, signal),
+          await gameCall(
+            "game_practice_review",
+            { ...input, includeValues: !strategyOnly },
+            0,
+            signal,
+          ),
         ),
       };
   const r = row.review;
@@ -90,6 +81,8 @@ async function readStep(
     r.handId !== snapshot.handId ||
     r.revision !== snapshot.revision ||
     r.rootHash !== snapshot.rootHash ||
+    JSON.stringify(r.experiment)!==JSON.stringify(snapshot.experiment) ||
+    JSON.stringify(r.study) !== JSON.stringify(snapshot.root.study ?? null) ||
     r.seat !== a.actor ||
     r.hero !== snapshot.hero ||
     r.combo !== snapshot.combos[a.actor] ||
@@ -118,6 +111,8 @@ function HandReview({
   const [snapshot, setSnapshot] = useState<PracticeSnapshot>(),
     [selected, select] = useState(target.decision);
   const [rows, setRows] = useState<Record<number, Row>>({});
+  const [priority, prioritize] = useState(target.decision);
+  const [preview, setPreview] = useState<Row>();
   const [failure, setFailure] = useState(""),
     [paused, pause] = useState(false),
     [attempt, retry] = useState(0);
@@ -165,13 +160,30 @@ function HandReview({
       // Always show the requested decision first. Walk the actual line in
       // order after it. One outstanding evaluation per hand keeps CPU bounded.
       const order = [
-        first,
-        ...snap.actions.map((_, i) => i).filter((i) => i !== first),
+        priority,
+        ...snap.actions.map((_, i) => i).filter((i) => i !== priority),
       ];
       for (const i of order) {
         if (cache.rows.has(i)) continue;
         signal.throwIfAborted();
         key = crypto.randomUUID();
+        // Let a selected decision open immediately, even on a cold EV reader.
+        if (
+          i === priority &&
+          snap.root.study && !snap.experiment &&
+          (snap.switchedAt === undefined || i < snap.switchedAt)
+        ) {
+          const early = await readStep(snap, i, key, signal, true);
+          signal.throwIfAborted();
+          key = undefined;
+          if (early.review.valueIssue !== "deferred") {
+            cache.rows.set(i, early);
+            setRows((previous) => ({ ...previous, [i]: early }));
+            continue;
+          }
+          setPreview(early);
+          key = crypto.randomUUID();
+        }
         const row = await readStep(snap, i, key, signal);
         key = undefined;
         signal.throwIfAborted();
@@ -193,13 +205,15 @@ function HandReview({
       job.abort();
       controller.current = null;
     };
-  }, [attempt, handId, first, en]);
+  }, [attempt, handId, first, priority, en]);
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest" });
   }, [selected, snapshot]);
-  const row = rows[selected],
+  const row =
+      rows[selected] ??
+      (preview?.review.decision === selected ? preview : undefined),
     r = row?.review,
-    origin = r && nodeUrl(r);
+    origin = r && practiceOriginalUrl(r);
   const hero = snapshot?.actions[selected].actor === snapshot?.hero;
   const done = Object.keys(rows).length;
   const pending =
@@ -208,6 +222,18 @@ function HandReview({
   function interrupt() {
     controller.current?.abort();
     pause(true);
+  }
+  function retryStep() {
+    controller.current?.abort();
+    saved.current.rows.delete(selected);
+    setPreview(undefined);
+    setRows((prev) => {
+      const next = { ...prev };
+      delete next[selected];
+      return next;
+    });
+    prioritize(selected);
+    retry((n) => n + 1);
   }
   function askCoach() {
     void command(async () => {
@@ -273,8 +299,17 @@ function HandReview({
             </button>
           )
         )}
+        {r &&
+          rows[selected] &&
+          (r.reason === "no-values" || r.deviation?.kind==="unavailable" ||
+            r.coverage === "unavailable" ||
+            r.coverage === "mismatch") && (
+            <button disabled={locked} onClick={retryStep}>
+              {en ? "Retry this step" : "重试本步"}
+            </button>
+          )}
         <small>
-          {en
+          {snapshot?.experiment ? en?"Opponent experiment · excluded from grades and player profile.":"偏差实验 · 不计入成绩和能力画像。" : en
             ? "Eligible decisions count locally. Gaps are never added across steps."
             : "可评分决定计入本机进度。各步 EV 差不相加。"}
         </small>
@@ -298,7 +333,10 @@ function HandReview({
                   " · " +
                   actualText(a, en)
                 }
-                onClick={() => select(i)}
+                onClick={() => {
+                  select(i);
+                  if (!paused && !rows[i]) prioritize(i);
+                }}
               >
                 <small>
                   {i + 1}　{practiceStreet(a.street)} · {seatLabel(a.actor)}{" "}
@@ -339,7 +377,10 @@ function HandReview({
         <button disabled={locked || !snapshot} onClick={rebuild}>
           {en ? "Rebuild & check" : "预检重建"}
         </button>
-        <button disabled={locked || !r || !hero} onClick={askCoach}>
+        <button
+          disabled={locked || !r || !hero || r.valueIssue === "deferred"}
+          onClick={askCoach}
+        >
           {en ? "Ask coach" : "请教练讲解"}
         </button>
         <button

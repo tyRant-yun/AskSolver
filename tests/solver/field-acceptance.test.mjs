@@ -48,7 +48,7 @@ test("field contracts reject stale, missing, altered and observationally false e
    {qaThreadUiCulture:"zh-TW",before:"zh-CN"},{qaThreadUiCulture:"en-US",before:"en"}].map((s,i)=>({...s,origin:"http://127.0.0.1:"+(3000+i)}));
   const trace=stages=>JSON.stringify({stages,disk:{schema:"asksolver.ui-locale/1",locale:"en"},webView2:true});
   persist.artifacts.push(artifact("locale.json",trace(stages)));
-  const draft=fixture("DRAFT-EMPTY","browser",{freshInputs:["","","",0,0],allowedAfterThreeFields:false,allowedAfterBothRanges:true,templateExpected:"full-template",templateActual:"full-template",restoreExpected:"old-study",restoreActual:"old-study"});
+  const draft=fixture("DRAFT-EMPTY","browser",{freshInputs:["","","",0,0],allowedAfterThreeFields:false,allowedAfterBothRanges:true,retiredLinkExpected:"retired-blank",retiredLinkActual:"retired-blank",restoreExpected:"old-study",restoreActual:"old-study"});
   const sections=Object.entries(surfaces).map(([section,names])=>fixture("LOC-"+section.toUpperCase(),"browser",{
     beforeFacts:"node+EV+actions",afterFacts:"node+EV+actions",screens:Object.fromEntries(names.map(name=>[name,{locale:"en",rendered:true,visibleTexts:5,accessibleLabels:1,untranslated:[],artifact:"run.log"}]))
   }));

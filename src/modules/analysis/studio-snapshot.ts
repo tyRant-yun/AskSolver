@@ -131,7 +131,11 @@ export async function rangeSnapshotId(input: unknown) {
     );
     snapshot.overrides[side].sort();
   }
-  const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
+  return inputFingerprint(snapshot);
+}
+
+export async function inputFingerprint(input: unknown) {
+  const bytes = new TextEncoder().encode(JSON.stringify(input));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -146,7 +150,12 @@ export function practiceRangeSource(input: unknown, board: readonly string[]) {
   const { oop, ip } = effectiveSnapshotRanges(s, board);
   function fractions(raw: RangeWeights) {
     return Object.fromEntries(
-      Object.entries(raw).map(([key, value]) => [key, value / 10000]),
+      Object.entries(raw).map(([key, value]) => {
+        const fraction = value / 10000;
+        if (value > 0 && fraction === 0)
+          throw Error("range-snapshot-underflow");
+        return [key, fraction];
+      }),
     );
   }
   const ranges: [RangeWeights, RangeWeights] = [fractions(oop), fractions(ip)];

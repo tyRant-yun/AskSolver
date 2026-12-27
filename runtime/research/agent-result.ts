@@ -1,4 +1,6 @@
 import { z } from "zod";
+import {sensitivityEvidence} from "../../contracts/research-sensitivity.ts";
+import {sensitivityExplanation} from "./agent-sensitivity.ts";
 import { pairedBrief } from "../../src/modules/analysis/coach-paired.ts";
 import { pairedExplanation } from "./agent-paired.ts";
 import { studyNode } from "../../contracts/solver/offline-study.ts";
@@ -11,6 +13,7 @@ import type {
 } from "../../contracts/research.ts";
 
 const resolved = z.object({
+  jobId: z.uuid(),
   status: z.literal("succeeded"),
   result: z.object({ studyId: z.string() }),
 });
@@ -43,10 +46,11 @@ const actual = z.object({
   source: reference,
 });
 const pct = (p: number | null) =>
-  p == null ? "未知" : (p * 100).toFixed(3) + "%";
-const value = (v: number | null) => (v === null ? "未知" : v.toFixed(3));
+  p==null?"未知":p>0&&p<1&&(p<0.000005||p>0.999995)
+    ?(Number((p*100).toPrecision(10))===100?">99.999999%":Number((p*100).toPrecision(10))+"%"):(p*100).toFixed(3)+"%";
+const value = (v: number | null) => v===null?"未知":v!==0&&Math.abs(v)<0.001?String(Number(v.toPrecision(6))):v.toFixed(3);
 const delta = (v: number) =>
-  Math.abs(v) < 0.0005 ? "0.000" : (v > 0 ? "+" : "") + v.toFixed(3);
+  (v > 0 ? "+" : "") + value(v);
 function action(name: string) {
   const [verb, amount] = name.split(":");
   if (verb === "check") return "过牌";
@@ -74,6 +78,7 @@ const decision = z.object({
 });
 const attribution = z.object({
   totalEv: z.number(),
+  nodeEv: z.number().optional(),
   parts: z.array(
     z.object({
       action: z.number(),
@@ -97,7 +102,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
       " · 底池 " +
       node.potBb +
       " bb · 单手 EV " +
-      value(ev) +
+      value(ev??attribution.safeParse(parts).data?.nodeEv??null) +
       " bb",
   ];
   for (const [i, name] of node.actions.entries())
@@ -129,7 +134,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
           " " +
           pct(r.probability) +
           " · 贡献 " +
-          delta(r.ev) +
+          (r.ev>0?"+":"")+value(r.ev) +
           " bb",
       );
   }
@@ -222,47 +227,81 @@ export function extraFigures(answer: string, sources: unknown[]) {
     return !known.some((n) => Number(n.toFixed(decimals)) === num);
   });
 }
-export function lockMetrics(data: z.infer<typeof quality>) {
+function actionLabel(name: string, en: boolean) {
+  if (!en) return action(name);
+  const [verb, amount] = name.split(":");
+  if (!amount) return verb;
+  return (
+    (verb === "bet-to" ? "bet to " : "raise to ") + Number(amount) / 100 + " bb"
+  );
+}
+
+export function lockMetrics(data: z.infer<typeof quality>, en = false) {
   const lines: string[] = [];
+  const frequency = (n: number | null) =>
+    en && n === null ? "unknown" : pct(n);
   for (const t of data.targets.slice(0, 4)) {
     const d = lockTargetDeltas(t);
     lines.push(
-      action(t.action) +
-        " · 原频率 " +
-        pct(t.reference) +
-        "，目标 " +
-        pct(t.target) +
-        "，原权重下实现 " +
-        pct(t.onReference) +
-        "，新到达下 " +
-        pct(t.achieved) +
+      actionLabel(t.action, en) +
+        (en ? " · Original " : " · 原频率 ") +
+        frequency(t.reference) +
+        (en ? ", target " : "，目标 ") +
+        frequency(t.target) +
+        (en ? ", with original weights " : "，原权重下实现 ") +
+        frequency(t.onReference) +
+        (en ? ", with new reach " : "，新到达下 ") +
+        frequency(t.achieved) +
         (t.achieved === null
           ? ""
-          : "（相对原频率 " +
+          : (en ? " (change " : "（相对原频率 ") +
             delta(d.actualDeltaPp!) +
-            " pp）"),
+            (en ? " pp)" : " pp）")),
     );
     if (d.targetErrorPp !== null)
-      lines.push("原权重下与目标差：" + delta(d.targetErrorPp) + " pp");
+      lines.push(
+        (en ? "Gap to target at original weights " : "原权重下与目标差 ") +
+          delta(d.targetErrorPp) +
+          " pp",
+      );
     if (t.onReference !== null && t.achieved !== null)
       lines.push(
-        "先换策略（固定原权重）" +
+        (en
+          ? "Strategy change at original weights "
+          : "先换策略（固定原权重）") +
           delta(d.strategyDeltaPp!) +
-          " pp，再换到达权重（固定新策略）" +
+          (en
+            ? " pp, then reweight at the new strategy "
+            : " pp，再换到达权重（固定新策略）") +
           delta(d.reweightingDeltaPp!) +
           " pp",
       );
   }
   lines.push(
-    "半 NashConv 占底池 · 受限 " +
+    (en
+      ? "Half NashConv as a share of pot · restricted "
+      : "半 NashConv 占底池 · 受限 ") +
       value(data.restricted.halfNashConvPctPot) +
-      "%，解除约束后重评同一策略 " +
+      (en
+        ? "%, same strategy re-evaluated without the constraint "
+        : "%，解除约束后重评同一策略 ") +
       value(data.unlocked.halfNashConvPctPot) +
       "%",
   );
   return lines;
 }
-export function compareMetrics(raw: unknown) {
+
+type Node = z.infer<typeof studyNode>;
+function missingEv(n: Node, en: boolean) {
+  if (n.valueStatus === "stored-deferred")
+    return en ? "Saved EV has not been read." : "EV 已保存，尚未读取。";
+  if (n.valueStatus === "deferred" || n.valueStatus === "equity-ready")
+    return en
+      ? "This read did not request EV for the fixed strategy."
+      : "本次读取未请求固定策略 EV。";
+  return en ? "EV unavailable." : "EV 不可用。";
+}
+export function compareMetrics(raw: unknown, en = false) {
   const { before, after } = z
     .object({ before: studyNode, after: studyNode })
     .parse(raw);
@@ -272,14 +311,14 @@ export function compareMetrics(raw: unknown) {
   if (a && b)
     for (const [i, name] of before.actions.entries())
       lines.push(
-        action(name) +
+        actionLabel(name, en) +
           " " +
           pct(a[i]) +
           " → " +
           pct(b[i]) +
-          "（" +
+          (en ? " (" : "（") +
           delta((b[i] - a[i]) * 100) +
-          " pp）",
+          (en ? " pp)" : " pp）"),
       );
   for (const i of [0, 1] as const) {
     const x = before.ev[i],
@@ -287,31 +326,53 @@ export function compareMetrics(raw: unknown) {
     if (x !== null && y !== null)
       lines.push(
         (i === 0 ? "OOP" : "IP") +
-          " 范围 EV " +
+          (en ? " range EV " : " 范围 EV ") +
           value(x) +
           " → " +
           value(y) +
-          " bb（" +
+          (en ? " bb (" : " bb（") +
           delta(y - x) +
-          " bb）",
+          (en ? " bb)" : " bb）"),
       );
   }
+  if (before.ev.includes(null))
+    lines.push((en ? "Original · " : "原档 · ") + missingEv(before, en));
+  if (after.ev.includes(null))
+    lines.push((en ? "Derived · " : "派生档 · ") + missingEv(after, en));
   return lines;
 }
 export async function resultReview(
   jobId: string,
   execute: (name: ResearchOperation, input: unknown) => Promise<ResearchReply>,
+  en = false,
 ) {
   async function query(name: ResearchOperation, input: unknown) {
     const r = await execute(name, input);
     if (!r.ok) throw Error(r.message);
     return r.data;
   }
-  const receipt=await query("job.get", { jobId });
-  const paired=z.object({jobId:z.literal(jobId),status:z.literal("succeeded"),result:pairedBrief}).safeParse(receipt);
-  if(paired.success&&paired.data.result.jobId===jobId)return pairedExplanation(paired.data.result);
+  const receipt = await query("job.get", { jobId });
+  const series = z
+    .object({
+      jobId: z.literal(jobId),
+      status: z.literal("succeeded"),
+      result: sensitivityEvidence,
+    })
+    .safeParse(receipt);
+  if (series.success && series.data.result.jobId === jobId)
+    return sensitivityExplanation(series.data.result, en);
+  const paired = z
+    .object({
+      jobId: z.literal(jobId),
+      status: z.literal("succeeded"),
+      result: pairedBrief,
+    })
+    .safeParse(receipt);
+  if (paired.success && paired.data.result.jobId === jobId)
+    return pairedExplanation(paired.data.result, en);
   const job = resolved.safeParse(receipt);
-  if (!job.success) throw Error("作业尚未发布，不能展示。");
+  if (!job.success || job.data.jobId !== jobId)
+    throw Error(en ? "No matching completed result." : "无匹配的已完成结果。");
   const { studyId } = job.data.result;
   const at = { studyId, path: [] };
   const raw = await query("node.inspect", at);
@@ -320,14 +381,22 @@ export async function resultReview(
   const assumptions = z
     .object({ assumptions: domainAssumptions.optional() })
     .parse(raw).assumptions;
-  const metrics = z.object({metricFacts:nodeMetricFacts.optional()}).parse(raw).metricFacts;
+  const metrics = z
+    .object({ metricFacts: nodeMetricFacts.optional() })
+    .parse(raw).metricFacts;
+  const seat = node.actor === 0 ? "OOP" : "IP";
+  const acting =
+    node.actor === null
+      ? en
+        ? "No player to act"
+        : "无当前行动方"
+      : seat + (en ? " to act" : " 行动");
   const lines = [
     node.board.join(" ") +
-      " · 底池 " +
+      (en ? " · Pot " : " · 底池 ") +
       node.potBb +
       " bb · " +
-      (node.actor === 0 ? "OOP" : "IP") +
-      " 行动",
+      acting,
   ];
   const { referenceStudyId, referenceRoot } = source;
   const derived = !!(referenceStudyId && referenceRoot);
@@ -338,43 +407,83 @@ export async function resultReview(
       otherStudyId: studyId,
       otherPath: [],
       requireRelation: "direct-derivation",
+      ...(node.valueStatus ? {includeValues: false} : {}),
     });
-    lines.push("原档 → 派生档", ...compareMetrics(diff));
+    lines.push(
+      en ? "Original → derived" : "原档 → 派生档",
+      ...compareMetrics(diff, en),
+    );
   } else {
     const frequencies = node.frequencies;
     if (frequencies)
       lines.push(
         node.actions
-          .map((n, i) => action(n) + " " + pct(frequencies[i]))
+          .map((n, i) => actionLabel(n, en) + " " + pct(frequencies[i]))
           .join(" · "),
       );
-    lines.push(
-      "范围 EV · OOP " +
-        value(node.ev[0]) +
-        " bb，IP " +
-        value(node.ev[1]) +
-        " bb",
+    if (node.absoluteReach === 0)
+      lines.push(
+        en
+          ? "Unreached. Conditional frequencies unavailable."
+          : "未到达，条件频率不可用。",
+      );
+    const evs = node.ev.flatMap((ev, i) =>
+      ev === null ? [] : [(i === 0 ? "OOP " : "IP ") + value(ev) + " bb"],
     );
+    if (evs.length)
+      lines.push((en ? "Range EV · " : "范围 EV · ") + evs.join(" · "));
+    if (evs.length < 2) lines.push(missingEv(node, en));
   }
-  if (quality) lines.push(...lockMetrics(quality));
-  if (assessment)
+  if (quality) lines.push(...lockMetrics(quality, en));
+  if (assessment) {
+    const cbb = (v: number | null) =>
+      v === null ? (en ? "unknown" : "未知") : value(v) + " cbb";
+    const status =
+      assessment.targetMet === true
+        ? en
+          ? "Target met"
+          : "达到目标"
+        : assessment.targetMet === false
+          ? en
+            ? "Target missed"
+            : "未达目标"
+          : en
+            ? "Target status unknown"
+            : "达标情况未知";
+    const precision = metrics?.quality;
+    const basis =
+      precision?.scoreBasis === "training"
+        ? en
+          ? "Training estimate"
+          : "训练估计"
+        : precision?.archiveAudited && precision.scoreBasis === "physical"
+          ? en
+            ? "Audited archive"
+            : "已核验存档"
+          : en
+            ? "Archive quality unverified"
+            : "存档质量未核验";
     lines.push(
-      "半 NashConv " +
-        value(assessment.halfCbb) +
-        " cbb，目标 " +
-        value(assessment.targetCbb) +
-        " cbb · " +
-        (assessment.targetMet === true
-          ? "达到目标"
-          : assessment.targetMet === false
-            ? "未达目标"
-            : "达标情况未知"),
+      basis +
+        (en ? " · Half NashConv " : " · 半 NashConv ") +
+        cbb(assessment.halfCbb) +
+        (en ? ", target " : "，目标 ") +
+        cbb(assessment.targetCbb) +
+        " · " +
+        status,
     );
+  } else {
+    lines.push(en ? "Convergence unverified." : "收敛情况未核验。");
+  }
   const shown = z
     .object({ referenceComparison: z.boolean(), status: z.literal("shown") })
     .parse(await query("view.show", { ...at, panel: "strategy" }));
   if (derived && !shown.referenceComparison)
-    lines.push("对照数据已读取，页面未附对照栏。");
+    lines.push(
+      en
+        ? "Comparison retrieved. No comparison panel was displayed."
+        : "对照数据已读取，页面未附对照栏。",
+    );
   return {
     jobId,
     studyId,
@@ -382,6 +491,7 @@ export async function resultReview(
     assumptions: assumptions ?? null,
     metricFacts: metrics,
     referenceComparison: shown.referenceComparison,
+    valueStatus: node.valueStatus,
     verified: lines.join("\n"),
   };
 }

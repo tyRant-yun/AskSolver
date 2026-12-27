@@ -58,7 +58,7 @@
   font-weight: 650;
 }
 .switch input:focus-visible + span {
-  outline: 3px solid #275c93;
+  outline: 3px solid var(--indicator);
   outline-offset: 2px;
 }
 .summaries,
@@ -145,11 +145,11 @@
   stroke-width: 1;
 }
 .zero {
-  stroke: #8c9c97;
+  stroke: var(--edge-active);
   stroke-width: 1.5;
 }
 .tick {
-  fill: #5d716d;
+  fill: var(--workspace-muted);
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
@@ -239,7 +239,7 @@
   font-size: 12px;
 }
 .slider:focus-visible {
-  outline: 3px solid #275c93;
+  outline: 3px solid var(--indicator);
   outline-offset: 3px;
 }
 .hint {
@@ -288,7 +288,7 @@
   background: var(--study-raised, #edf6f1);
 }
 .street:focus-visible {
-  outline: 3px solid #275c93;
+  outline: 3px solid var(--indicator);
   outline-offset: 2px;
 }
 .street:disabled {
@@ -315,7 +315,7 @@
 .hero {
   margin: 14px 0 0;
   padding-top: 12px;
-  border-top: 1px solid #dce6e1;
+  border-top: 1px solid var(--workspace-line);
   font-size: 12px;
   line-height: 1.8;
   overflow-wrap: anywhere;
@@ -370,7 +370,7 @@
 }
 
 .root {
-  --chart-accent: var(--coral-accent, var(--hu-focus, #ce5839));
+  --chart-accent: var(--workspace-accent, var(--hu-focus, #ce5839));
   --chart-line: var(--hu-soft-line, var(--study-line, #d2d7d6));
   --chart-muted: var(--study-muted, #596976);
   font-variant-numeric: tabular-nums;

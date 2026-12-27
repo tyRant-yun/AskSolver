@@ -19,6 +19,7 @@ import type {
   ResearchReply,
 } from "../../contracts/research.ts";
 import { problem } from "./observe.ts";
+import {contributionSheet,matchesSheet} from "../../contracts/research-contributions.ts";
 
 const object = z.record(z.string(), z.unknown());
 const readObject = (value: unknown) => object.safeParse(value).data ?? {};
@@ -75,6 +76,15 @@ export function bindEvidence(
       });
       expect(a, ref(q));
       expect(ref(node), { studyId: a.studyId, path: a.path });
+      if(operation==="combo.contributions"||operation==="range.report"&&(q.includeContributions===true||r.contributions!==undefined)){
+        const sheet=contributionSheet.safeParse(operation==="combo.contributions"?r.result:r.contributions).data;
+        if(!sheet||a.seat===undefined||node.actor!==a.seat||!Array.isArray(node.board)||
+           !matchesSheet(sheet,{...a,seat:a.seat},node.board)||JSON.stringify(sheet.actions)!==JSON.stringify(node.actions)||
+           (operation==="combo.contributions"&&(!sheet.combo||typeof r.jointMass!=="number"||!(r.jointMass>0)||
+             JSON.stringify(sheet.weights)!==JSON.stringify(r.strategy)))||
+           (operation==="range.report"&&(q.includeContributions!==true||sheet.combo!==null||JSON.stringify(sheet.weights)!==JSON.stringify(node.frequencies))))
+          throw problem("EVIDENCE_MISMATCH","Contribution receipt or scope mismatch");
+      }
       if (
         operation === "range.report" &&
         q.hand !== undefined &&

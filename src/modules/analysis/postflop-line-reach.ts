@@ -19,7 +19,7 @@ function weights(rows: MassRow[], board: string[]) {
     const [a, b] = cards(row.combo);
     if (!a || !b || a === b || !positive(row.ownReachWeight))
       throw Error("起点组合权重不完整");
-    if (blocked.has(a) || blocked.has(b)) continue;
+    if (blocked.has(a) || blocked.has(b) || row.ownReachWeight === 0) continue;
     const value = row.ownReachWeight;
     byCombo.set(comboKey(row.combo), value);
     total += value;
@@ -28,14 +28,19 @@ function weights(rows: MassRow[], board: string[]) {
   }
   return (combo: string) => {
     const [a, b] = cards(combo);
-    if (!a || !b || blocked.has(a) || blocked.has(b)) return 0;
-    return Math.max(
-      0,
+    if (!a || !b || !total || blocked.has(a) || blocked.has(b)) return 0;
+    const remaining =
       total -
-        (byCard.get(a) ?? 0) -
-        (byCard.get(b) ?? 0) +
-        (byCombo.get(comboKey(combo)) ?? 0),
-    );
+      (byCard.get(a) ?? 0) -
+      (byCard.get(b) ?? 0) +
+      (byCombo.get(comboKey(combo)) ?? 0);
+    // Match Core's _opponents cancellation check. This selects a direct sum,
+    // never a cutoff: even one tiny compatible opponent defines the ratio.
+    if (remaining > total * 1e-5) return remaining;
+    let compatible = 0;
+    for (const [hand, value] of byCombo)
+      if (!hand.includes(a) && !hand.includes(b)) compatible += value;
+    return compatible;
   };
 }
 
@@ -56,7 +61,7 @@ export function postflopActionLineReachDetail(
   const ours = root[player],
     opponent = root[player === 0 ? 1 : 0];
   const rootOppMass = weights(opponent, rootBoard);
-  const laterOppMass = weights(opponent, board);
+  const laterOppMass = board.length > rootBoard.length ? weights(opponent, board) : undefined;
   const currentMass = new Map<string, number | undefined>();
   for (const row of current) {
     const key = comboKey(row.combo);
@@ -74,7 +79,7 @@ export function postflopActionLineReachDetail(
     const base = row.ownReachWeight * rootOppMass(row.combo);
     if (Math.abs(base - row.compatibleMass) > 1e-8 + 5e-6 * base)
       throw Error("固定解的根节点联合权重未通过校验");
-    const denominator = row.ownReachWeight * laterOppMass(row.combo);
+    const denominator = laterOppMass ? row.ownReachWeight * laterOppMass(row.combo) : base;
     const key = comboKey(row.combo);
     if (Object.hasOwn(combos, key)) throw Error("Duplicate root combo");
     if (denominator <= 0) {

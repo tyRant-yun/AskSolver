@@ -480,6 +480,7 @@ async function agentRun(
           endpoint,
           key: "",
           model: "fixture",
+          grant: { read: "library", plans: true },
           researchBudget: "standard",
         },
       }),
@@ -862,6 +863,7 @@ async function runCoachWire(
           provider: "deepseek",
           key: "public-test-only",
           model: "deepseek-v4-flash",
+          grant: { read: "library", plans: true }, // exercise expansion from a full eligible catalog
           reasoning: "none",
           researchBudget: "standard",
         },

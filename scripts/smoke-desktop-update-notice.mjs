@@ -46,7 +46,7 @@ try {
   const visit = async (night, viewport) => {
     const page = await browser.newPage({ viewport });
     await page.addInitScript((isNight) => {
-      localStorage.setItem("riverline.coral.night", String(isNight));
+      localStorage.setItem("asksolver.ui.appearance.v2", isNight ? "obsidian" : "coral");
       const target = new EventTarget();
       window.riverlineUpdates = true;
       window.updateCommands = [];

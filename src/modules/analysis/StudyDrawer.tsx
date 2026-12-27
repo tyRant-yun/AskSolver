@@ -1,3 +1,4 @@
+import { DialogHost } from "../../shared/DialogPage";
 import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useRef, type ReactNode } from "react";
 export function StudyDrawer({
@@ -37,13 +38,12 @@ export function StudyDrawer({
     };
   }, [open]);
   return (
-    <dialog
+    <DialogHost
       ref={dialog}
       className="study-drawer"
       data-surface={surface}
       aria-label={label}
       onCancel={(e) => {
-        // Escape in a nested dialog (e.g. AI access) dismisses only that dialog.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
@@ -59,6 +59,6 @@ export function StudyDrawer({
         </div>
       </header>
       {open && children}
-    </dialog>
+    </DialogHost>
   );
 }

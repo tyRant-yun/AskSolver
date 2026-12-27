@@ -1,3 +1,4 @@
+import { chooseAppearance } from "./product-appearance.cjs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, expect } from "playwright/test";
@@ -14,6 +15,7 @@ if (capture) await mkdir(capture, { recursive: true });
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage({
+  locale: "zh-CN",
   viewport: { width: 1440, height: 900 },
   colorScheme: "light",
 });
@@ -28,7 +30,8 @@ const snap = async (name, locator = page) => {
 };
 const button = (name, scope = page) =>
   scope.getByRole("button", { name, exact: true });
-const theme = () => button("暖白珊瑚主题");
+const theme = () => page.locator(".product-appearance-toggle");
+const selected = (id) => expect(page.locator("html")).toHaveAttribute("data-product-appearance", id);
 const moniker = "--hu-";
 const props = async (scope, keys) =>
   scope.evaluate(
@@ -66,15 +69,15 @@ try {
     "--hu-positive",
     "--hu-negative",
   ];
-  await expect(theme()).toHaveAttribute("aria-pressed", "true");
-  await expect(research).toHaveAttribute("data-hu-skin", "coral");
-  await theme().click();
+  await selected("coral");
   const base = await props(research, semantic);
-  await expect(theme()).toHaveAttribute("aria-pressed", "false");
+  await chooseAppearance(page, "porcelain");
+  await chooseAppearance(page, "obsidian");
   await theme().focus();
   await page.keyboard.press("Enter");
-  await expect(theme()).toHaveAttribute("aria-pressed", "true");
-  await expect(research).toHaveAttribute("data-hu-skin", "coral");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await selected("coral");
   expect(await props(research, semantic)).toEqual(base);
 
   const pairs = [
@@ -89,12 +92,6 @@ try {
   await page.mouse.move(0, 0); // Check selected styling without pointer hover.
   await snap("02-research-coral.png");
   await snap("07-matrix-coral.png", page.locator(".hu-main-matrix").first());
-  await expect(theme()).toHaveCSS("background-color", "rgb(245, 219, 206)");
-  await expect(research.locator("header").first()).toHaveCSS(
-    "background-color",
-    "rgb(255, 253, 249)",
-  );
-
   await button("策略矩阵高度").click();
   await page
     .getByRole("menuitemradio", { name: "归一化", exact: true })
@@ -140,20 +137,17 @@ try {
 
   await page.getByRole("link", { name: "练习", exact: true }).click();
   await expect(page.getByRole("heading", { name: "单挑练习" })).toBeVisible();
-  await expect(page.locator('main[data-skin="coral"]')).toBeVisible();
+  await selected("coral");
   await snap("05-play-coral.png");
   await page.reload();
-  await expect(theme()).toHaveAttribute("aria-pressed", "true");
+  await selected("coral");
   await page.setViewportSize({ width: 412, height: 860 });
   await expect(theme()).toBeInViewport();
   await snap("06-play-narrow-coral.png");
-  await theme().click();
-  await expect(theme()).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator('main[data-skin="coral"]')).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "练习配色" })).toBeVisible();
+  await chooseAppearance(page, "obsidian");
   await page.reload();
-  await expect(theme()).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByRole("group", { name: "练习配色" })).toBeVisible();
+  await selected("obsidian");
+  await expect(theme()).toHaveCount(1);
   expect(errors).toEqual([]);
   console.log(
     "True three-street journey, persisted appearance, keyboard, desktop and narrow play verified",

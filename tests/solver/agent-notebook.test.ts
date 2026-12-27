@@ -39,6 +39,7 @@ test("saved chat survives restart, isolated by endpoint and CAS, corrupt data is
   const data = {
     ...read(),
     memory: "偏好 sk-abcdefghijklmno",
+    grant:{read:"library",plans:true,revision:randomUUID()},
     useMemory: true,
     chats: [
       { title: "session", id: randomUUID(), updated: Date.now(), turns: [] },
@@ -47,6 +48,9 @@ test("saved chat survives restart, isolated by endpoint and CAS, corrupt data is
   assert(writer({ scope, data }).ok);
   assert(!writer({ scope, data }).ok);
   assert.equal(read().revision, 1);
+  assert.deepEqual(read().grant,data.grant);
+  assert.equal(read("https://api.openai.com/v1/chat/completions").grant,undefined);
+  assert(!writer({scope,data:{...read(), grant:{read:"dialogue",plans:true}}}).ok);
   assert(!read().memory.includes("abcdefghijklmno"));
   assert.equal(
     read("https://api.openai.com/v1/chat/completions").chats.length,

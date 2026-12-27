@@ -11,6 +11,7 @@ import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
+import { readOpponentReceipt } from "./research/opponent-evidence.ts";
 import { practiceGateway } from "./game/practice-gateway.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
@@ -62,6 +63,8 @@ export function startRuntime(
     conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
     parallelProduct?: true;
+    // A desktop upgrade must not remount a retired sample from the existing workspace.
+    disableFixedReference?: boolean;
     packagedStarter?: string;
     /** Only the fixed sample journal was authored under this workspace. */
     packagedStarterWorkspaceId?: string;
@@ -102,6 +105,8 @@ export function startRuntime(
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
     researchService(studies,practice.allowed,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent,platform);
+  if (research) practice.options.readExperiment = jobId => research.call("job.get", { jobId }, true);
+  if (research) practice.options.verifyModelReceipt = readOpponentReceipt;
   const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
     ? noticeCenter(directory, options.noticeOptions ?? {
         version: productPackage.version.split("-")[0],
@@ -214,7 +219,7 @@ export function startRuntime(
     | undefined;
   const mountReference = () =>
     (mounted ??= (async () => {
-      if (options.toolAllowlist) return undefined;
+      if (options.disableFixedReference || options.toolAllowlist) return undefined;
       const folder = join(directory, "references", referenceId);
       let reader: AnalysisService | undefined;
       try {

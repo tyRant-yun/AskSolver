@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { ClientUpdateNotice } from "../modules/play/ClientUpdateNotice";
-import { ProductAppearanceToggle } from "./product-appearance";
+import { ProductAppearanceMenu } from "./product-appearance";
 import { NoticeCenter } from "./NoticeCenter";
 import { ComputeJobEntry, ComputeJobsProvider } from "./ComputeJobs";
 
@@ -106,16 +106,23 @@ export function ProductShell() {
                 onClick={(event) => leave(event, workspace)}
                 aria-current={current === workspace ? "page" : undefined}
               >
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round">
+                  {workspace === "study" ? (
+                    <path d="M3 3h14v14H3zM3 8h14M8 3v14m4.5-7v5m-2-2h4" />
+                  ) : (
+                    <path d="M6 7h9v11H6zM4 14 1.8 4.5l8.8-2.1.6 2.4m-.7 5.3 1.8 2.4-1.8 2.4-1.8-2.4z" />
+                  )}
+                </svg>
                 {t(workspace)}
               </Link>
             );
           })}
         </nav>
         <div className="product-header-appearance">
-          <LanguageSelect />
-          <ProductAppearanceToggle />
           <ComputeJobEntry beforeOpen={()=>beforeLeave.current?.()}/>
           <NoticeCenter />
+          <LanguageSelect />
+          <ProductAppearanceMenu />
         </div>
       </header>
       <ClientUpdateNotice />

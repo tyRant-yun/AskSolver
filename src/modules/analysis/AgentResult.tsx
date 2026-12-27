@@ -17,7 +17,7 @@ import {
 import type { Focus } from "./research-focus";
 import type { Display } from "./agent-client";
 import { CoachGroupEvidence } from "./CoachGroupEvidence";
-import type { CoachEvidenceEvent } from "../../../contracts/research-coach";
+import type { CoachGroupReading } from "../../../contracts/research-coach";
 import { AgentEvidence } from "./AgentEvidence";
 import {
   Answer,
@@ -39,7 +39,7 @@ export function AgentResult({
   edit,
 }: {
   outcome?: Outcome;
-  coachEvidence?: CoachEvidenceEvent[];
+  coachEvidence?: CoachGroupReading[];
   question?: string;
   error?: string;
   waiting: boolean;

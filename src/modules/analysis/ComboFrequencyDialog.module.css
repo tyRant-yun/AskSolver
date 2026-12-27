@@ -6,20 +6,19 @@
   margin: auto;
   padding: 0;
   overflow: hidden;
-  color: #172638;
-  background: #f7f9fb;
-  border: 1px solid #d3dce5;
+  color: var(--workspace-text);
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-line);
   border-radius: 18px;
   box-shadow: 0 24px 80px #10243638;
   font:
     14px/1.5 Inter,
     "Microsoft YaHei",
     sans-serif;
-  color-scheme: light;
 }
 
 .dialog::backdrop {
-  background: #17263870;
+  background: var(--veil);
 }
 
 .dialog * {
@@ -39,8 +38,8 @@
   justify-content: space-between;
   gap: 16px;
   padding: 20px 24px;
-  background: white;
-  border-bottom: 1px solid #dde4eb;
+  background: var(--workspace-panel);
+  border-bottom: 1px solid var(--workspace-line);
 }
 
 .dialog .header h2 {
@@ -51,7 +50,7 @@
 
 .dialog .eyebrow {
   margin: 0;
-  color: #527084;
+  color: var(--workspace-muted);
   font-size: 12px;
 }
 
@@ -59,7 +58,7 @@
 .dialog .inspect {
   min-height: 36px;
   padding: 7px 11px;
-  border: 1px solid #cedae4;
+  border: 1px solid var(--edge-control);
   border-radius: 8px;
   font: inherit;
   cursor: pointer;
@@ -67,8 +66,8 @@
 
 .dialog .close {
   flex: 0 0 auto;
-  color: #334e63;
-  background: #f5f8fb;
+  color: var(--workspace-text);
+  background: var(--workspace-wash);
 }
 
 .dialog .close span {
@@ -79,12 +78,12 @@
 
 .dialog .close:hover,
 .dialog .inspect:hover {
-  background: #e3edf5;
+  background: var(--interaction);
 }
 
 .dialog .close:focus-visible,
 .dialog .inspect:focus-visible {
-  outline: 3px solid #2779ac;
+  outline: 3px solid var(--indicator);
   outline-offset: 3px;
 }
 
@@ -98,12 +97,12 @@
 
 .dialog .explanation {
   margin: 0;
-  color: #415a6c;
+  color: var(--workspace-muted);
 }
 
 .dialog .summary {
   margin: 8px 0 16px;
-  color: #647588;
+  color: var(--workspace-muted);
   font-size: 12px;
 }
 
@@ -116,9 +115,9 @@
 .dialog .combo {
   min-width: 0;
   padding: 15px;
-  border: 1px solid #dbe3eb;
+  border: 1px solid var(--workspace-line);
   border-radius: 12px;
-  background: white;
+  background: var(--workspace-panel);
 }
 
 .dialog .comboHeader {
@@ -130,13 +129,13 @@
 }
 
 .dialog .weight {
-  color: #607386;
+  color: var(--workspace-muted);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .dialog .weight b {
-  color: #334d62;
+  color: var(--workspace-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -165,7 +164,7 @@
   grid-column: 1 / -1;
   height: 5px;
   overflow: hidden;
-  background: #edf1f5;
+  background: var(--workspace-wash);
   border-radius: 4px;
 }
 
@@ -177,15 +176,15 @@
 
 .dialog .unavailable {
   margin: 16px 0 0;
-  color: #66788a;
+  color: var(--workspace-muted);
   font-size: 13px;
 }
 
 .dialog .inspect {
   width: 100%;
   margin-top: 16px;
-  color: #205c80;
-  background: #f0f6fa;
+  color: var(--workspace-accent);
+  background: var(--workspace-wash);
   font-size: 12px;
 }
 
@@ -193,16 +192,16 @@
   padding: 28px 16px;
   margin: 0;
   text-align: center;
-  color: #365d78;
-  background: #edf4fa;
+  color: var(--info);
+  background: var(--workspace-wash);
   border-radius: 10px;
 }
 
 .dialog .error {
   padding: 18px;
-  color: #803e35;
-  background: #fff4f0;
-  border: 1px solid #edcfc4;
+  color: var(--critical);
+  background: var(--critical-bg);
+  border: 1px solid var(--critical-bg);
   border-radius: 10px;
   overflow-wrap: anywhere;
 }

@@ -8,7 +8,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { operations } from "../../contracts/research.ts";
+import { lockLimitDetail, type LockLimitDetail } from "../../contracts/solver/lock-budget.ts";
+import { publicLockDetail } from "../research/lock-budget.ts";
+import { experimentVersion, type ExperimentPlan } from "../../contracts/research-opponent.ts";
+import { isExperiment, researchOperations as operations } from "../../contracts/research.ts";
 import type { SolvePlan } from "../../contracts/research-solve.ts";
 import { journalRecords } from "../journal.ts";
 import { hash } from "../store.ts";
@@ -37,6 +40,7 @@ const eventSchema = z.discriminatedUnion("status", [
     jobId: id,
     status: z.enum(["failed", "interrupted"]),
     message: z.string(),
+    limitDetail: lockLimitDetail.optional(),
   }),
 ]);
 type Event = z.infer<typeof eventSchema>;
@@ -45,6 +49,7 @@ export type ResearchJob = {
   status: Exclude<Event["status"], "alias">;
   result?: Result;
   message?: string;
+  limitDetail?: LockLimitDetail;
 };
 
 function fault(code: string, message: string) {
@@ -73,7 +78,8 @@ export function researchJobs(
   const intents = new Map<string, { jobId: string; digest: string }>();
   const queue = new Map<string, Submit>();
   const solves = new Map<string, SolvePlan>();
-  const paired = new Map<string, { version: "node-lock/2"; referenceStudyId: string; referencePath: (string | number)[] }>();
+  const experiments = new Map<string, ExperimentPlan>();
+  const paired = new Map<string, { version: "node-lock/2" | typeof experimentVersion; referenceStudyId: string; referencePath: (string | number)[] }>();
   let previous = "research-jobs/1";
   let failure: Error | undefined;
   let closed = false;
@@ -91,8 +97,12 @@ export function researchJobs(
       queue.set(jobId, input);
       if ("kind" in input.plan && input.plan.kind === "solve")
         solves.set(jobId, structuredClone(input.plan));
-      if (!("kind" in input.plan) && input.plan.paired)
-        paired.set(jobId, { version: input.plan.paired.version, referenceStudyId: input.plan.studyId, referencePath: input.plan.path.slice() });
+      if (!("kind" in input.plan)) {
+        const plan=input.plan;
+        const version=isExperiment(plan)?experimentVersion:plan.paired?.version;
+        if (version) paired.set(jobId, { version, referenceStudyId: plan.studyId, referencePath: plan.path.slice() });
+        if (isExperiment(plan)) experiments.set(jobId,structuredClone(plan));
+      }
       jobs.set(jobId, { jobId, status: event.status });
     } else {
       queue.delete(jobId);
@@ -206,6 +216,7 @@ export function researchJobs(
             jobId,
             status: "failed",
             message: error instanceof Error ? error.message : "计算失败",
+            ...publicLockDetail(error),
           });
         continue;
       } finally {
@@ -269,8 +280,10 @@ export function researchJobs(
       schedule();
       return get(jobId);
     },
-    get(jobId: string): ResearchJob & { plan?: SolvePlan } {
+    get(jobId: string): ResearchJob & { plan?: SolvePlan; experiment?: ExperimentPlan } {
       const view = get(jobId);
+      const experiment=experiments.get(jobId);
+      if (experiment) return { ...view, experiment: structuredClone(experiment) };
       const plan = solves.get(jobId);
       return plan ? { ...view, plan: structuredClone(plan) } : view;
     },

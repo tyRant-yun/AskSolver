@@ -1,5 +1,6 @@
 #requires -Version 7.4
 param(
+  [Parameter(Mandatory)][ValidateRange(1,999999999)][int]$Sequence,
   [Parameter(Mandatory)][string]$Node,
   [Parameter(Mandatory)][string]$Output,
   [Parameter(Mandatory)][string]$Commit,
@@ -11,12 +12,13 @@ Set-Location (Resolve-Path "$PSScriptRoot/../../..")
 if ((git rev-parse HEAD) -cne $Commit -or (git status --porcelain)) { throw 'Revision changed' }
 $signed=Join-Path $Output 'signed'
 $release=Join-Path $Output 'release'
-& $Node desktop/desktop-release.mjs verify $PublicKey $signed 1 v0.4.0 $Commit
+$version=(Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+& $Node desktop/desktop-release.mjs verify $PublicKey $signed $Sequence "v$version" $Commit
 New-Item -ItemType Directory -Path $release | Out-Null
 # Keep the four-file signed set immutable. The public list additionally covers the Skill.
 $zip='AskSolver-desktop-win-x64.zip'
-$skill='asksolver-research-0.4.0.zip'
-foreach ($name in 'AskSolver-0.4.0-win-x64.exe',$zip,'AskSolver-desktop-win-x64.ticket','AskSolver-desktop-win-x64.installers.ticket') {
+$skill="asksolver-research-$version.zip"
+foreach ($name in "AskSolver-$version-win-x64.exe",$zip,'AskSolver-desktop-win-x64.ticket','AskSolver-desktop-win-x64.installers.ticket') {
   Copy-Item -LiteralPath "$signed/$name" -Destination $release
 }
 $tracked=@(git ls-files -- skills/asksolver-research)

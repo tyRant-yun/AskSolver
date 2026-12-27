@@ -1,0 +1,64 @@
+#rl-research-assistant {
+  & .rl-coach-drill {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    min-height: 0;
+    & header,
+    & label {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+    }
+    & select {
+      flex: 1 1 180px;
+      min-width: 0;
+      width: auto;
+    }
+    & p {
+      margin: 0;
+    }
+    & small {
+      color: var(--study-muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    & [data-drill-summary],
+    & [data-drill-pick] {
+      padding: 12px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      display: grid;
+      gap: 6px;
+    }
+    & [data-drill-pick] {
+      background: var(--study-panel);
+      margin-top: 4px;
+    }
+    & table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 12px;
+    }
+    & th,
+    & td {
+      padding: 4px 3px;
+      text-align: right;
+      border-bottom: 1px solid var(--line);
+    }
+    & th:first-child {
+      text-align: left;
+    }
+  }
+  & [data-return-decision] {
+    justify-self: start;
+    color: var(--hu-focus);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

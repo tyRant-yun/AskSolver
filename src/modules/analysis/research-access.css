@@ -21,9 +21,9 @@
   min-height: 34px;
 }
 .rl-research-access button[aria-pressed="true"] {
-  background: #146655;
-  color: white;
-  border-color: #28947f;
+  background: var(--workspace-accent);
+  color: var(--workspace-accent-text);
+  border-color: var(--workspace-accent);
 }
 .rl-research-access textarea {
   font:
@@ -33,10 +33,10 @@
   width: 100%;
   box-sizing: border-box;
   padding: 12px;
-  border: 1px solid #72869166;
+  border: 1px solid var(--workspace-line);
   border-radius: 8px;
   color: inherit;
-  background: #75889c12;
+  background: var(--workspace-wash);
   resize: vertical;
   overflow-wrap: anywhere;
 }
@@ -51,9 +51,24 @@
   align-items: center;
   gap: 16px;
   padding-block: 12px;
-  border-block: 1px solid #72869144;
+  border-block: 1px solid var(--workspace-line);
 }
 .rl-present-entry button {
   flex: none;
   white-space: nowrap;
+}
+
+.rl-access-page > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.rl-access-page h2 { margin: 0; font-size: 16px; }
+.rl-access-page .rl-research-access {
+  max-height: none;
+  padding-inline: 0;
+  max-width: none;
 }

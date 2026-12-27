@@ -57,13 +57,34 @@ export function PracticeOriginStrip({
         <p>
           {practiceOrigin ? (
             <>
-              {practiceOrigin.ranges
-                ? en
-                  ? "The starting ranges retain their original weights. "
-                  : "已带入开局双席权重。"
-                : en
-                  ? "Enter both ranges for this street. The starting ranges cannot stand in for conditioned ranges. "
-                  : "请补充本街双方范围。开局权重不能代替前序行动后的条件范围。"}
+              {practiceOrigin.ranges ? (
+                practiceOrigin.rangeSource === "conditioned" ? (
+                  <>
+                    {en
+                      ? "Both ranges use their own reach weights at the street start. Study path "
+                      : "已带入本街起点双方各自的到达权重。原档路径 "}
+                    {practiceOrigin.path?.join(" → ")} ·{" "}
+                  </>
+                ) : en ? (
+                  "The starting ranges retain their original weights. "
+                ) : (
+                  "已带入开局双席权重。"
+                )
+              ) : (
+                <>
+                  {practiceOrigin.rangeIssue === "unavailable" &&
+                    (en
+                      ? "The original study is unavailable. "
+                      : "原研究暂不可读。")}
+                  {practiceOrigin.rangeIssue === "mismatch" &&
+                    (en
+                      ? "The original input could not be verified. "
+                      : "原档条件无法核实。")}
+                  {en
+                    ? "Enter both ranges for this street. The starting ranges cannot stand in for conditioned ranges. "
+                    : "请补充本街双方范围。开局权重不能代替前序行动后的条件范围。"}
+                </>
+              )}
               {en
                 ? "This is a new local tree from this street. Check sizes and future streets before solving."
                 : "这是从本街起点重建的新树。仅带入观察到的有效尺寸，后续街默认过牌，请在求解前核对。"}

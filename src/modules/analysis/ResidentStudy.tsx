@@ -23,7 +23,7 @@ const ResidentFlops = lazy(() =>
   import("./ResidentFlops").then((m) => ({ default: m.ResidentFlops })),
 );
 import { ResidentTools } from "./ResidentTools";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import s from "./RealAnalysisPage.module.css";
@@ -47,13 +47,13 @@ export function ResidentStudy({
   onEdit,
   onOpen,
   onExit,
-  appearance,
+  navigation,
 }: {
   session: ResidentKey;
   onEdit: (draft: StudyDraft) => void;
   onOpen: (key: ResidentKey) => void;
   onExit: () => void;
-  appearance: ReactNode;
+  navigation: ReactNode;
 }) {
   const [data, setData] = useState<Loaded>();
   const [pending, setPending] = useState(false);
@@ -219,7 +219,7 @@ export function ResidentStudy({
   return (
     <>
       <div className="study-command-row">
-        <div className="hu-nav-controls">{appearance}</div>
+        <div className="hu-nav-controls">{navigation}</div>
         <header className="hu-compact-bar" data-surface="resident-tools" aria-label={studyTerm("GPU 研究工具")}>
           <div className="hu-compact-identity">
             <b>GPU</b>

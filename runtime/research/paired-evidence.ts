@@ -11,7 +11,7 @@ const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9;
 const close = (a: number[] | null, b: number[]) =>
   a !== null && a.length === b.length && a.every((x, i) => near(x, b[i]));
 
-export function pairedBinding(r: PairedHeader) {
+export function pairedBinding(r: Pick<PairedHeader, "gameId" | "referencePolicySha256" | "reportSha256">) {
   return { gameId: r.gameId, policySha256: r.referencePolicySha256, reportSha256: r.reportSha256 };
 }
 
@@ -52,6 +52,13 @@ export function verifyPaired(plan: LockPlan, r: PairedHeader, report?: PairedRep
   verified(nodes.length === paths.size && nodes.every(n => paths.delete(JSON.stringify(n.path))) &&
     same(nodes[0].path, plan.root) && same(nodes[0].board, r.rootBoard) && responder !== r.actor &&
     near(deltaBb, locked.evBb[responder] - baseline.evBb[responder]));
+  if (r.cost.traversal) {
+    const widths = r.cost.traversal.widths;
+    for (const node of nodes) {
+      for (const side of [node.source, node.fixed, node.baseline, node.locked])
+        verified(side.rows.every((rows, seat) => rows.length === widths[seat]));
+    }
+  }
   for (const key of ["source", "fixed", "baseline", "locked"] as const) {
     const root = nodes[0][key];
     const ev = report[key].evBb;

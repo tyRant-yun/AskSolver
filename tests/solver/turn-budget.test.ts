@@ -12,6 +12,7 @@ import {
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 
 const config = {
+  grant: { read: "library" as const, plans: false },
   provider: "deepseek" as const,
   model: "deepseek-v4-pro",
   key: "synthetic-turn-budget",

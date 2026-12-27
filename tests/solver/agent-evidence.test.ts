@@ -257,6 +257,7 @@ test("embedded response contains solver evidence, a trace and no provider secret
           provider: "openai",
           model: "fixture",
           key: "private-credential",
+          grant: {read:"library",plans:false},
         },
       },
       res,
@@ -419,6 +420,7 @@ async function evidenceTurn(
   call: Parameters<typeof embeddedAgent>[0],
   engine: NonNullable<Parameters<typeof embeddedAgent>[2]>,
   focus: unknown = null,
+  question = "核对手牌",
 ) {
   const lines: string[] = [];
   const res = Object.assign(new EventEmitter(), {
@@ -435,10 +437,11 @@ async function evidenceTurn(
     await agent.serve(
       {
         turn: randomUUID(),
-        question: "核对手牌",
+        question,
         focus,
         history: [],
-        config: { provider: "openai", model: "fixture", key: "fixture-key" },
+        config: { provider: "openai", model: "fixture", key: "fixture-key",
+          ...(!focus ? {grant:{read:"library",plans:false}} : {}) },
       },
       res,
     );
@@ -612,6 +615,8 @@ test("contribution projection rejects a mismatched supporting combo row", async 
       assert.ok(!got.ok && got.code === "EVIDENCE_MISMATCH");
       return "分项无法核对。";
     },
+    null,
+    "请解释这手牌的 EV 构成",
   );
   const result = outcome.parse(
     events.find((event) => event.type === "done").result,

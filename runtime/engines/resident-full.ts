@@ -1,7 +1,7 @@
 import { gpuResourcesFit, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { isDeepStrictEqual } from "node:util";
 import { basename } from "node:path";
-import { statfsSync } from "node:fs";
+import { residentVolume } from "./resident-volume.ts";
 import { z } from "zod";
 import {
   studyDigest,
@@ -9,10 +9,8 @@ import {
   studyNode,
 } from "../../contracts/solver/offline-study.ts";
 import {
-  cap,
   regular,
   archivePublicationIdentity,
-  managedLibraryBytes,
   type managedStudies,
 } from "../analysis/managed-studies.ts";
 import { OfflineReaderDeadline } from "./offline-study-reader.ts";
@@ -154,31 +152,25 @@ export type FullLibrary = {
   acquire: (dir: string) => () => void;
   open: (digest: string) => Promise<void>;
 };
-function archiveResources(library: string, requiredBytes: number): GpuResource[] {
-  const disk = statfsSync(library);
-  const used = managedLibraryBytes(library);
-  return [
-    { kind: "disk", requiredBytes, availableBytes: disk.bavail * disk.bsize },
-    { kind: "library", requiredBytes, availableBytes: Math.max(0, cap - used) },
-  ];
-}
-
+type VolumeHost = Parameters<typeof residentVolume>[1];
 export function fullResources(
   budget: z.infer<typeof fullBudget>,
   availableCommit: number,
   library: string,
+  host?: VolumeHost,
 ): GpuResource[] {
   return [
     { kind: "commit", requiredBytes: budget.taskBytes + budget.reserveBytes, availableBytes: availableCommit },
     // Matches the worker admission limit for a single export task.
     { kind: "encoding", requiredBytes: budget.taskBytes, availableBytes: 5632 * 2 ** 20 },
-    ...archiveResources(library, budget.archiveBytes),
+    ...residentVolume(library, host, budget.archiveBytes).resources,
   ];
 }
 
-export function checkCapacity(library: string, estimate: number) {
-  if (!gpuResourcesFit(archiveResources(library, estimate)))
-    throw Error("CUDA_FULL_DISK");
+export function checkCapacity(library: string, estimate: number, host?: VolumeHost) {
+  const volume=residentVolume(library,host,estimate);
+  if (!gpuResourcesFit(volume.resources)) throw Error("CUDA_FULL_DISK");
+  return volume.libraryBytes;
 }
 
 // The candidate already exists here. Do not conflate worker-save and publication-reader deadlines.

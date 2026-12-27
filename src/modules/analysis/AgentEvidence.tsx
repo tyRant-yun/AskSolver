@@ -1,3 +1,5 @@
+import { Contributions } from "./CoachContributions";
+import { CoachChance } from "./CoachChance";
 import { PhysicalRows } from "./CoachReadouts";
 import { agentActionLabel as lockAction } from "./agent-action-label";
 import { getProductLocale } from "../../i18n/product-locale";
@@ -15,7 +17,7 @@ import {
   frequency as percent,
   archiveNumber as formatNumber,
 } from "./archive-display";
-import { resultEv, resultFrequency as frequency } from "./result-display";
+import { resultEv, resultFrequency as frequency, formatProbability } from "./coach-display";
 const ranks = [..."AKQJT98765432"];
 const outcomeNames = () => ({
   fold: reportText("本方弃牌"),
@@ -33,7 +35,7 @@ function exactDelta(value: number) {
 function FrequencyCell({ value, paint }: { value: Reading; paint: string }) {
   return (
     <div className="rl-evidence-frequency">
-      <span>{formatNumber(measured(value) ? value * 100 : null, "%", 1)}</span>
+      <span>{frequency(value,1)}</span>
       {measured(value) && (
         <div className="rl-evidence-track" aria-hidden="true">
           <i
@@ -168,6 +170,7 @@ function Strategy({
           )}{" "}
         </div>
       )}
+      {showEv && v.contributions && <Contributions sheet={v.contributions}/>}
       {showEv && v.parts?.length ? (
         <details className="rl-evidence-decomposition">
           <summary>{reportText("按动作和终局拆分 EV")}</summary>
@@ -209,6 +212,7 @@ const Range = memo(function Range({
   const row = v.classes[selected];
   return (
     <>
+      {v.contributions && <Contributions sheet={v.contributions}/>}
       <div className="rl-range-grid">
         {ranks.flatMap((a, i) =>
           ranks.map((b, j) => {
@@ -219,7 +223,7 @@ const Range = memo(function Range({
                 key={hand}
                 disabled={!r}
                 aria-pressed={hand === selected}
-                title={hand + " · " + frequency(r?.share)}
+                title={hand + " · " + formatProbability(r?.share)}
                 onClick={() => pick(hand)}
                 style={{
                   backgroundColor:
@@ -236,7 +240,7 @@ const Range = memo(function Range({
       </div>
       {row && (
         <div aria-live="polite">
-          {selected} {reportText("· 范围占比")} {frequency(row.share)} · EQ{" "}
+          {selected} {reportText("· 范围占比")} {formatProbability(row.share)} · EQ{" "}
           {frequency(row.eq)} · EV {resultEv(row.ev, undefined, " bb")}
         </div>
       )}
@@ -356,34 +360,7 @@ export function AgentEvidence({
       ) : v.kind === "range" ? (
         <Range v={v} display={display} disabled={disabled}/>
       ) : (
-        <div className="rl-chance-grid">
-          {v.cards.map((c) => (
-            <button
-              key={c.card}
-              disabled={disabled || !c.probability}
-              onClick={() =>
-                edit(
-                  reportText("请核对档案") +
-                    " " +
-                    v.studyId +
-                    " " +
-                    reportText("路径") +
-                    " " +
-                    JSON.stringify(v.path) +
-                    " " +
-                    reportText("发出") +
-                    " " +
-                    c.card +
-                    " " +
-                    reportText("后的策略并展示。"),
-                )
-              }
-            >
-              <CardText text={c.card} />
-              <small>{frequency(c.probability)}</small>
-            </button>
-          ))}
-        </div>
+        <CoachChance key={JSON.stringify([v.studyId,v.path])} v={v} display={display} disabled={disabled} edit={edit}/>
       )}
       <div className="rl-tutor-row rl-tutor-muted">
         <span
@@ -414,7 +391,8 @@ export function AgentEvidence({
         {v.kind === "strategy" &&
           v.combo &&
           v.board.length >= 4 &&
-          !v.parts && (
+          v.contributionsAvailable !== false &&
+          !v.parts && !v.contributions && (
             <button
               disabled={disabled}
               onClick={() =>

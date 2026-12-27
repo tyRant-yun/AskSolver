@@ -1,0 +1,267 @@
+.study-files.compact-shelf {
+  --loading-row: 76px;
+  --file-hover: color-mix(
+    in srgb,
+    var(--workspace-accent) 6%,
+    var(--study-panel)
+  );
+  scrollbar-gutter: stable;
+}
+:is(.riverline-study, .resident-tools) .study-files.compact-shelf {
+  padding-inline: 1px;
+  gap: 10px;
+}
+.study-files .file-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.study-files.compact-shelf article.study-file-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0;
+  border: 0;
+  border-top: 1px solid var(--workspace-line);
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  min-height: var(--loading-row);
+  text-align: start;
+}
+.study-files .study-file-row:is(:focus-within, :hover, :has(:popover-open)) {
+  background: var(--file-hover);
+}
+.study-files .study-file-row .file-main:is(a, button, div) {
+  display: grid;
+  align-content: center;
+  grid-template-columns: 129px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 3px 12px;
+  min-width: 0;
+  padding: 11px 8px 11px 6px;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  color: var(--study-text) !important;
+  white-space: normal;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none;
+}
+.study-file-row .file-main:is(a, button) {
+  cursor: pointer;
+}
+.study-file-row .file-main:is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+.study-file-row .file-main:is(a, button):hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.study-file-row .file-title {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+}
+.study-file-row .file-title strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 14px;
+}
+.study-file-row time {
+  flex: none;
+}
+.study-file-row .file-info,
+.study-file-row time {
+  color: var(--study-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.study-file-row .file-note[data-warning] {
+  color: var(--caution, var(--study-text));
+}
+.study-file-row .file-note {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.study-files .file-count {
+  width: 11ch;
+  flex: none;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--study-muted);
+  font-size: 12px;
+}
+.study-files .file-rename {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.study-files .file-rename button {
+  padding-block: 4px;
+}
+.study-drawer[data-surface="study-library"] {
+  scrollbar-gutter: stable;
+}
+.study-drawer[data-surface="study-library"]
+  .study-files
+  .study-file-row
+  .file-menu
+  button {
+  background: transparent !important;
+  text-align: start;
+  border: none !important;
+}
+.study-drawer[data-surface="study-library"]
+  .study-files
+  .study-file-row
+  .file-menu
+  button:enabled:is(:focus-visible, :hover) {
+  background: var(--file-hover) !important;
+}
+.study-drawer[data-surface="study-library"]
+  .study-files
+  .study-file-row
+  .file-menu
+  button.file-trash {
+  color: var(--critical) !important;
+}
+.study-file-row .file-board {
+  grid-row: 1 / span 3;
+  align-self: center;
+  display: flex;
+}
+.study-file-row .file-board > span {
+  gap: 3px;
+}
+.study-file-row .file-board [data-suit] {
+  box-sizing: border-box;
+  width: 23px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--workspace-line);
+  box-shadow: none;
+}
+.study-file-row .file-board b {
+  font:
+    650 14px/1.05 "Segoe UI",
+    sans-serif;
+}
+.study-file-row .file-board [data-suit] > span {
+  line-height: 1;
+}
+.study-file-row .file-commands {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: end;
+  flex-wrap: wrap;
+  max-width: 160px;
+  font-size: 12px;
+  padding-inline-end: 4px;
+}
+.study-file-row .file-commands > a {
+  color: var(--workspace-accent);
+  text-decoration: none;
+  font-weight: 600;
+  padding: 8px 2px;
+}
+.study-file-row .file-commands > a:hover {
+  text-decoration: underline;
+}
+.study-files .study-file-row .file-commands button.file-more {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  color: var(--study-text);
+  font: 600 18px/1 system-ui;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.study-files
+  .study-file-row
+  .file-commands
+  button.file-more:is(:hover, :focus-visible),
+.study-files
+  .study-file-row
+  .file-commands:has(:popover-open)
+  button.file-more {
+  background: var(--study-panel);
+  border-color: var(--workspace-line);
+}
+.study-file-row:has(.file-commands input) .file-commands {
+  max-width: 220px;
+  padding-block: 7px;
+}
+.study-file-row .file-menu {
+  inset: auto;
+  position: fixed;
+  margin: 0;
+  min-width: 136px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 9px;
+  padding: 4px;
+  background: var(--study-panel);
+  color: var(--study-text);
+  box-shadow: 0 8px 25px #10152024;
+}
+.study-file-row .file-menu:popover-open {
+  display: grid;
+}
+.study-files .study-file-row .file-menu button {
+  text-align: start;
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 8px 12px;
+}
+.study-files
+  .study-file-row
+  .file-menu
+  button:enabled:is(:hover, :focus-visible) {
+  background: var(--file-hover);
+}
+.study-files .study-file-row .file-menu button.file-trash {
+  color: var(--critical);
+}
+.study-files .file-list {
+  container-type: inline-size;
+}
+@container (min-width: 541px) {
+  .file-list:has(.file-commands > a)
+    .study-file-row
+    .file-commands:not(:has(input)) {
+    min-width: 104px;
+  }
+}
+@container (max-width: 540px) {
+  .study-files .study-file-row .file-main:is(a, button, div) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .study-file-row .file-board {
+    grid-row: 2;
+  }
+  .study-file-row .file-title {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .study-files.compact-shelf article.study-file-row:has(.file-commands input) {
+    grid-template-columns: 1fr;
+  }
+  .study-file-row:has(.file-commands input) .file-commands {
+    max-width: none;
+  }
+}

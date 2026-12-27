@@ -25,7 +25,10 @@ function lowerMenu(text: string, raising: boolean, repeatOne: boolean) {
   const seen = new Set<string>();
   const tokens = parts(text).map((part, i) => {
     if (part.startsWith("@") && /jam|all-in/i.test(part)) bad();
-    const token = repeatOne && i ? part.replace(/^@1:/, "") : part;
+    const raw = repeatOne && i ? part.replace(/^@1:/, "") : part;
+    // Match the CPU editor's two typographic suffixes. Preserve every
+    // previously valid spelling (including uppercase X) in the input hash.
+    const token = raising ? raw.replace(/×$/, "x").replace(/％$/, "%") : raw;
     const jam =
       token === residentJamAny || (!raising && /^(jam|all-in)$/i.test(token));
     const multiple = raising && /^\d+(?:\.\d{1,4})?x$/i.test(token);

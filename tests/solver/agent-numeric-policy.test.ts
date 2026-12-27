@@ -315,7 +315,7 @@ test(
           }
         : { content: "No value was obtained." },
     );
-    await h.ask(`What is ${row.combo}'s check frequency here?`, focus);
+    await h.ask(`What is ${row.combo}'s check frequency here? Do not read EV, including cached values.`, focus);
     assert.equal(meter.filter((x) => x === "metric-range").length, 0);
     assert.equal(
       JSON.parse(

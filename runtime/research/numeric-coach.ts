@@ -1,3 +1,4 @@
+import { valuePolicy } from "./coach-value-policy.ts";
 import { z } from "zod";
 import type { askAgent } from "../../contracts/research-agent.ts";
 import {
@@ -9,6 +10,7 @@ import {
   rangeAnalyzeQuery,
   rangeAnalyzeResult,
 } from "../../contracts/research-matrix.ts";
+import { numericReaderCode, numericReaderMessage } from "./reader-issues.ts";
 import { equityResult, equityQuery } from "../../contracts/research-numeric.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
 import { specifiedTarget } from "./action-coach-coverage.ts";
@@ -36,15 +38,11 @@ const named =
   /(?:^|[^A-Za-z0-9])(?:[2-9TJQKA][cdhs][2-9TJQKA][cdhs]|[2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/iu;
 type Question = z.infer<typeof askAgent>;
 export function requestedNumeric(question: string) {
-  if (
-    theoryOnly.test(question) ||
-    /只(?:看|讲|查)策略|(?:仅|只)看频率|\b(?:strategy|frequencies) only\b/iu.test(
-      question,
-    )
-  )
-    return undefined;
-  const ev = evCue.test(question),
-    eq = eqCue.test(question);
+  // Decides which evidence to fetch proactively, never permission for a tool.
+  if (theoryOnly.test(question)) return;
+  const rules = valuePolicy(question);
+  const ev = rules.ev.eager && evCue.test(question),
+    eq = rules.eq.eager && eqCue.test(question);
   return ev
     ? {
         metric: "ev" as const,
@@ -321,21 +319,13 @@ export function numericProof(
 ): NumericProof {
   if (!result.ok)
     return {
-      code:
-        result.code === "POLICY_VALUE_WAIT_EXPIRED"
-          ? "NUMERIC_WAIT_EXPIRED"
-          : result.code === "POLICY_EQUITY_UNAVAILABLE"
-            ? "NUMERIC_EQUITY_UNAVAILABLE"
-            : result.code === "POLICY_VALUE_RESOURCE_LIMIT" ||
-                result.code === "RESOURCE_LIMIT" ||
-                result.code === "BUSY"
-              ? "NUMERIC_RESOURCE_LIMIT"
-              : result.code === "POLICY_VALUE_TIMEOUT"
-                ? "NUMERIC_TIMEOUT"
-                : result.code === "INFORMATION_RESTRICTED" ||
-                    result.code === "EVIDENCE_MISMATCH"
-                  ? "NUMERIC_IDENTITY_UNVERIFIED"
-                  : "NUMERIC_UNAVAILABLE",
+      code: numericReaderCode(result) ?? (
+        result.code === "POLICY_VALUE_WAIT_EXPIRED" ? "NUMERIC_WAIT_EXPIRED" :
+        result.code === "POLICY_EQUITY_UNAVAILABLE" ? "NUMERIC_EQUITY_UNAVAILABLE" :
+        result.code === "POLICY_VALUE_RESOURCE_LIMIT" || result.code === "RESOURCE_LIMIT" ? "NUMERIC_RESOURCE_LIMIT" :
+        result.code === "INFORMATION_RESTRICTED" || result.code === "EVIDENCE_MISMATCH" ? "NUMERIC_IDENTITY_UNVERIFIED" :
+        "NUMERIC_UNAVAILABLE"
+      ),
     };
   if (plan.metric === "equity") {
     const parsed = equityResult.safeParse(result.data);
@@ -473,9 +463,12 @@ export function numericProof(
         }),
   };
 }
-export function numericGapText(code: string | undefined, locale?: string) {
+export function numericGapText(code: string | undefined, locale?: string,
+  detail?: import("../../contracts/solver/policy-evaluation.ts").PolicyLimitDetail) {
   if (!code) return "";
   const en = locale === "en";
+  const issue = numericReaderMessage(code, en, detail);
+  if (issue) return issue;
   if (code === "NUMERIC_STORED_UNVERIFIED")
     return en
       ? "Evidence limitation: the requested archived values were not verified for this selection. Check the strategy first, then retry the value request. Missing values are not zero."
@@ -503,8 +496,8 @@ export function numericGapText(code: string | undefined, locale?: string) {
                 : "独立权益求值能力尚不可用"
               : code === "NUMERIC_RESOURCE_LIMIT" || code === "NUMERIC_TIMEOUT"
                 ? en
-                  ? "local evaluator time or memory budget was insufficient"
-                  : "本地求值时间或内存预算不足"
+                  ? "the local evaluation budget was exceeded"
+                  : "本地求值预算受限"
                 : code === "NUMERIC_IDENTITY_UNVERIFIED"
                   ? en
                     ? "the requested physical node and value receipt could not be authenticated"

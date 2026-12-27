@@ -1,3 +1,4 @@
+import { percentageWeight } from "./range-text";
 import { isSetupEnglish, setupLabel } from "../../i18n/study-setup";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { ComboCards } from "../../shared/ui";
@@ -91,7 +92,7 @@ export function BrushControls({
         <button
           className={s.primary}
           disabled={!valid || erasing}
-          onClick={() => onApply(hand.combos, percent * 100)}
+          onClick={() => onApply(hand.combos, percentageWeight(percent))}
         >{setupLabel("应用到本牌类")}</button>
         <button onClick={() => onApply(hand.combos, 0)}>{setupLabel("清除本牌类")}</button>
       </div>
@@ -116,7 +117,7 @@ export function BrushControls({
         {hand.combos.map((c) => {
           const w = weights[c] ?? 0;
           const dead = blocked.has(c);
-          const target = brush ?? (w > 0 ? 0 : percent * 100);
+          const target = brush ?? (w > 0 || !valid ? 0 : percentageWeight(percent));
           const description = [
             dead ? setupLabel("被公共牌阻断，保留输入权重") : setupLabel("未阻断"),
             setupLabel("原始权重 ") + w / 100 + "%",
@@ -421,6 +422,8 @@ export function GeneratorControls({
               ? current > 0
                 ? setupLabel("从当前动作范围裁剪，保留花色和权重比例。")
                 : setupLabel("当前动作范围为空，从本席上游到达范围裁剪。")
+              : linked && "method" in linked && linked.method === "studio-generator/1"
+                ? tr("沿用节点精调，仅改总量。请到联合编辑切换形态。","Keeps this node’s tuning. Change the total here or the shape in Joint edit.")
               : linked ? tr("自动跟注与反击按目标联合分配", "Call and raise targets allocated together")
               : continuous && !profile?.context ? tr("全牌模板 · 未假设位置或行动线", "Full deck · no assumed position or action line")
               : continuous ? tr("逐手混频 · 启发式", "Mixed frequencies · heuristic") : modes.find(([key]) => shape === key)?.[2]}

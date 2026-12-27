@@ -62,6 +62,7 @@ export function extractPresentation(answer: string): {
 export function removeModelCitationLabels(answer: string) {
   return answer
     .replace(/^\s*本机教学参考（非本档求解实测）：[^\n]*$/gm, "")
+    .replace(/^\s*Local teaching references \(separate from this study[’']s solver results\) · [^\n]*$/gim, "")
     .replace(
       /(?:\[[^\]\n]{1,160}\]\(https:\/\/[^)\s]+\)\s*)?[（(]?[a-z][a-z0-9-]{0,63}@asksolver-theory\/\d+[）)]?/gi,
       "（本机来源以核验区为准）",

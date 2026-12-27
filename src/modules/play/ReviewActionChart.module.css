@@ -1,7 +1,7 @@
 .chart {
-  --chart-ink: #172638;
-  --chart-muted: #526478;
-  --chart-accent: #17604e;
+  --chart-ink: var(--workspace-text);
+  --chart-muted: var(--workspace-muted);
+  --chart-accent: var(--workspace-accent);
   margin: 18px 0;
   min-width: 0;
   color: var(--chart-ink);
@@ -24,9 +24,9 @@
   padding: 3px;
   margin: 0;
   min-width: 0;
-  border: 1px solid #cbd3dd;
+  border: 1px solid var(--workspace-line);
   border-radius: 8px;
-  background: #f2f5f7;
+  background: var(--workspace-wash);
 }
 .switch label {
   display: flex;
@@ -40,7 +40,7 @@
   color: var(--chart-muted);
 }
 .switch label.active {
-  background: #fff;
+  background: var(--workspace-panel);
   color: var(--chart-accent);
   box-shadow: 0 1px 3px #1726381a;
   font-weight: 600;
@@ -50,7 +50,7 @@
   accent-color: var(--chart-accent);
 }
 .switch label:focus-within {
-  outline: 2px solid #226cbb;
+  outline: 2px solid var(--indicator);
   outline-offset: 2px;
 }
 .chart .help,
@@ -63,9 +63,8 @@
 .chart .notice {
   margin: 10px 0;
   padding: 8px 10px;
-  background: #fff5df;
-  border-left: 3px solid #a56b10;
-  color: #78500d;
+  background: var(--warning-bg);
+  color: var(--caution);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -102,7 +101,7 @@
   left: 4%;
   right: 4%;
   bottom: 3px;
-  border-bottom: 1px solid #cbd3dd;
+  border-bottom: 1px solid var(--workspace-line);
 }
 .axisMin,
 .axisMax,
@@ -128,12 +127,12 @@
   align-items: center;
   padding: 12px 10px;
   border: 1px solid transparent;
-  border-bottom-color: #e3e9ee;
+  border-bottom-color: var(--workspace-line);
   border-radius: 7px;
 }
 .row.chosen {
-  background: #f0f8f5;
-  border-color: #a8cfc2;
+  background: var(--success-bg);
+  border-color: var(--ok);
 }
 .action {
   display: flex;
@@ -149,7 +148,7 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--chart-accent);
-  background: #dceee6;
+  background: var(--success-bg);
   border-radius: 4px;
   padding: 2px 5px;
 }
@@ -175,18 +174,18 @@
   overflow: visible;
 }
 .track {
-  fill: #e1e8ed;
+  fill: var(--interaction-down);
 }
 .evFill,
 .endpoint {
-  fill: #3a7184;
+  fill: var(--info);
 }
 .chosen .evFill,
 .chosen .endpoint {
   fill: var(--chart-accent);
 }
 .zero {
-  stroke: #526478;
+  stroke: var(--workspace-muted);
   stroke-width: 0.6;
   vector-effect: non-scaling-stroke;
 }
@@ -204,12 +203,12 @@
   height: 6px;
   overflow: hidden;
   border-radius: 3px;
-  background: #e1e8ed;
+  background: var(--interaction-down);
 }
 .frequencyTrack > span {
   display: block;
   height: 100%;
-  background: #728698;
+  background: var(--edge-active);
 }
 .srOnly {
   position: absolute;

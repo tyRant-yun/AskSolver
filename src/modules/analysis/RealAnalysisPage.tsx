@@ -1,7 +1,8 @@
+import { ToolIcon } from "../../shared/ToolIcon";
 import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
-import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
+import { setupLabel } from "../../i18n/study-setup";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { validateStudySpot } from "./study-input-validation";
 import { useProductLocale } from "../../i18n/product-locale";
@@ -16,7 +17,6 @@ import { StudyEditor } from "./StudyEditor";
 import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
-import { studyTemplates, type StudyTemplate } from "./study-templates";
 import type { StudioRangeSetup } from "./RangeStudio";
 import { PreflopStudy } from "./PreflopStudy";
 import {
@@ -31,15 +31,14 @@ import { WorkbenchGuide } from "./WorkbenchGuide";
 import { StudyDrawer } from "./StudyDrawer";
 import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
-import { HuMaterialPicker } from "./HuMaterialPicker";
 import "./study-theme.css";
 import "./study-experience.css";
-import "./hu-visual-motion.css";
-import "./hu-semantic-themes.css";
-import "./hu-skins.css";
+import "./hu-controls.css";
+import "./hu-data.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
+  retiredTemplateNotice,
   newStudyDraft,
   studyDraftSchema,
   restoreStudyDraft,
@@ -71,7 +70,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
 import { streetNames } from "../play/domain";
@@ -92,7 +91,6 @@ import { centibb, parseRiverTree } from "./river-tree-draft";
 import { scaleEvRow } from "../../shared/poker-display";
 import { NodePath, actionLabel as label } from "./ResultViews";
 import type { TurnPath } from "../../../contracts/solver/turn";
-import { researchExamples } from "./research-examples";
 
 import type { Reply, Ref } from "./domain";
 import { usesTurnPath } from "./real-domain";
@@ -106,7 +104,6 @@ import type {
   ResearchView,
 } from "./real-domain";
 import s from "./RealAnalysisPage.module.css";
-import { useProductAppearance } from "../../app/product-appearance";
 import { gameCall } from "../play/client";
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { referenceRanges, rangeNotice } from "../play/review";
@@ -201,14 +198,6 @@ function formatTree(tree: CaseTree) {
         .join(" > "),
     )
     .join("\n");
-}
-function templateInput(template: StudyTemplate | undefined) {
-  if (!template) return undefined;
-  return { ...template.input, name: setupCatalogLabel(template.input.name ?? template.name) };
-}
-function templateFromUrl() {
-  const id = new URLSearchParams(location.search).get("template");
-  return templateInput(studyTemplates.find(t => t.id === id));
 }
 const sameFixedRef = (a: Ref, b: Ref) =>
   a.id === b.id && a.version === b.version && a.contentHash === b.contentHash;
@@ -364,120 +353,6 @@ function ResearchPage() {
     mountedReference ||
     document.documentElement.dataset.riverlineReference === "true";
   const fisherLayout = true;
-  const { coral, night } = useProductAppearance();
-  const huThemeKey = "riverline.hu.theme.v1";
-  const skinKey = "riverline.hu.skin.v1";
-  const skinNames = {
-    glass: "蓝灰微玻璃",
-    silver: "雾银工作站",
-    felt: "纸牌与墨绿",
-  } as const;
-  type Skin = keyof typeof skinNames;
-  const isSkin = (id: string | null): id is Skin =>
-    id === "glass" || id === "silver" || id === "felt";
-  const [skin, setSkin] = useState<Skin>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get("huSkin");
-    if (isSkin(requested)) return requested;
-    const legacy = params.get("huVisual");
-    if (legacy === "glass") return "glass";
-    if (legacy === "matte" || legacy === "classic") return "silver";
-    try {
-      const saved = window.localStorage.getItem(skinKey);
-      if (isSkin(saved)) return saved;
-    } catch {
-      /* storage may be unavailable */
-    }
-    return "glass";
-  });
-  const chooseSkin = (value: string) => {
-    if (!isSkin(value)) return;
-    setSkin(value);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("huSkin") || url.searchParams.has("huVisual")) {
-      url.searchParams.delete("huSkin");
-      url.searchParams.delete("huVisual");
-      window.history.replaceState(window.history.state, "", url);
-    }
-    try {
-      window.localStorage.setItem(skinKey, value);
-      window.localStorage.setItem(
-        huThemeKey,
-        huVisual === "day" ? "day" : "matte",
-      );
-    } catch {
-      /* available for this visit */
-    }
-  };
-  const [huVisual, setHuVisual] = useState<"day" | "matte" | "glass">(() => {
-    const url = new URLSearchParams(window.location.search).get("huVisual");
-    if (url === "day" || url === "classic") return "day";
-    if (url === "night" || url === "matte") return "matte";
-    if (url === "glass") return "glass";
-    try {
-      const saved = window.localStorage.getItem(huThemeKey);
-      if (saved === "day" || saved === "matte") return saved;
-    } catch {
-      /* storage may be unavailable */
-    }
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "matte"
-      : "day";
-  });
-  const changeHuTheme = (value: "day" | "matte") => {
-    setHuVisual(value);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("huVisual")) {
-      url.searchParams.delete("huVisual");
-      window.history.replaceState(window.history.state, "", url);
-    }
-    try {
-      window.localStorage.setItem(huThemeKey, value);
-    } catch {
-      /* available for this visit */
-    }
-  };
-  const day = huVisual === "day";
-  const themeTarget = day ? "切换到夜间" : "切换到日间";
-  const themeSwitch = coral ? null : (
-    <div className="hu-theme-switch" role="group" aria-label="工作台外观">
-      <HuMaterialPicker
-        selected={skin}
-        options={skinNames}
-        onSelect={chooseSkin}
-      />
-      <button
-        type="button"
-        className="hu-theme-toggle"
-        aria-label={themeTarget}
-        title={(day ? "当前日间" : "当前夜间") + " · " + themeTarget}
-        onClick={() => changeHuTheme(day ? "matte" : "day")}
-      >
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.65"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {day ? (
-            <>
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4m11.2-11.2L19 5" />
-            </>
-          ) : (
-            <path d="M20.9 13.34A8.5 8.5 0 0 1 10.66 3.1 8.5 8.5 0 1 0 20.9 13.34Z" />
-          )}
-        </svg>
-      </button>
-    </div>
-  );
-
   const handStudy = useHandStudy();
   const [huToolsOpen, setHuToolsOpen] = useState(false);
   const huToolsTrigger = useRef<HTMLButtonElement>(null);
@@ -493,6 +368,7 @@ function ResearchPage() {
     return () => window.removeEventListener("keydown", onEscape);
   }, [huToolsOpen]);
   const route = useLocation();
+  const navigate = useNavigate();
   const recordState = route.state?.recordQuery;
   // Keep mutable inputs on their own history entry, separate from persisted studies.
   const [returnDraft] = useState(() => {
@@ -600,7 +476,6 @@ function ResearchPage() {
   const [studyName, setStudyName] = useState(
     () =>
       returnDraft?.name ??
-      templateFromUrl()?.name ??
       newStudyDraft.name,
   );
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
@@ -668,13 +543,7 @@ function ResearchPage() {
   const [caseSaveConflict, setCaseSaveConflict] = useState<string>();
   const actionInFlight = useRef(false);
   const [workspace, setWorkspace] = useState<Workspace>(),
-    [draft, setDraft] = useState(
-      () =>
-        returnDraft ?? {
-          ...newStudyDraft,
-          ...templateFromUrl(),
-        },
-    ),
+    [draft, setDraft] = useState(() => returnDraft ?? { ...newStudyDraft }),
     [selected, setSelected] = useState<RealCase>(),
     [spec, setSpec] = useState<RealSpec>(),
     [preferCuda, setPreferCuda] = useState(false),
@@ -698,7 +567,12 @@ function ResearchPage() {
       "strategy" | "weight" | "equity" | "ev"
     >("strategy"),
     [aggregate, setAggregate] = useState<Aggregate>(),
-    [message, setMessage] = useState(""),
+    [message, setMessage] = useState(() => {
+      const query = new URLSearchParams(location.search);
+      return query.has("template") && !returnDraft && !query.has("study") && !query.has("session")
+        ? retiredTemplateNotice
+        : "";
+    }),
     [busy, setBusy] = useState(false),
     [player, setPlayer] = useState<0 | 1>(0),
     [path, setPath] = useState<number[]>([]),
@@ -2257,6 +2131,7 @@ function ResearchPage() {
       return;
     }
     markStudyInputsChanged();
+    if (message === retiredTemplateNotice) setMessage("");
     setDraft((old) => ({ ...old, [key]: value }));
     if (
       key !== "name" &&
@@ -2271,11 +2146,9 @@ function ResearchPage() {
     if (key === "name" && typeof value === "string" && !researchRef.current)
       setStudyName(value);
   };
-  function loadTemplate(template: StudyTemplate) {
+  function editGpuStudy(input: typeof newStudyDraft) {
     if (routeSession.current || isPracticeOrigin) {
-      window.location.assign(
-        `/solver/real?new=1&template=${encodeURIComponent(template.id)}`,
-      );
+      navigate("/solver/real?new=1", { state: { studioDraft: input } });
       return;
     }
     preflopSource.current = "";
@@ -2304,50 +2177,13 @@ function ResearchPage() {
     setPath([]);
     setTurnPath([]);
     setPathLabels([]);
-    const input = templateInput(template)!;
     setDraft({ ...newStudyDraft, ...input });
     setStudyName(input.name);
     setRangeContext((v) => v + 1);
     setPhase("postflop");
     setInputsCollapsed(false);
     setLibraryOpen(false);
-    setMessage("已载入模板 · 尚未求解。");
     replaceStudyLocation(null, "", "/solver/real?new=1");
-  }
-  function loadExample(index: number) {
-    if (routeSession.current) {
-      window.location.assign("/solver/real");
-      return;
-    }
-    preflopSource.current = "";
-    setPhase("postflop");
-    setLibraryOpen(false);
-    setInputsCollapsed(false);
-    setRangeContext((value) => value + 1);
-    const { id: _, ...example } = researchExamples[index];
-    follow.current = undefined;
-    sourceId.current = "";
-    directPractice.current = false;
-    setLinkedPractice(undefined);
-    setPracticeEvent(undefined);
-    setPracticeError("");
-    selectedId.current = "";
-    loaded.current = "";
-    dirty.current = true;
-    ++loadTicket.current;
-    setDraft({ ...initial, ...example });
-    setStudyName(example.name);
-    setPracticeSource(undefined);
-    setResearchNote("");
-    setSelected(undefined);
-    setSpec(undefined);
-    setSolution(undefined);
-    setQuery(undefined);
-    setPath([]);
-    setTurnPath([]);
-    setPathLabels([]);
-    replaceStudyLocation(null, "", "/solver/real");
-    setMessage("研究输入已加载。点击开始分析，由本机引擎计算结果。");
   }
   const isPracticeOrigin = directPractice.current || !!linkedPractice;
   const practiceBack = practiceSource
@@ -2599,28 +2435,17 @@ function ResearchPage() {
   if (residentSession && residentFlop === true && !practiceSource && !handStudy.handId)
     return (
       <main className={`${s.page} riverline-study riverline-hu-product hu-compact-mode`}
-        data-hu-visual={coral ? (night ? "matte" : "day") : huVisual}
-        data-hu-skin={coral ? "coral" : skin} data-four-color>
+        data-four-color>
         <ResidentStudy key={residentSession.id + ":" + residentSession.manifest} session={residentSession} onExit={() => showResident()}
           onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
-          onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage(studyText("navGPUSpotLoadedResolvingYourChangesWillPreserveTheOriginalStudy"))}}
-          appearance={<><button onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>{themeSwitch}</>} />
+          onEdit={input=>{showResident();editGpuStudy(input);setMessage(studyText("navGPUSpotLoadedResolvingYourChangesWillPreserveTheOriginalStudy"))}}
+          navigation={<button onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>} />
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
   return (
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
-      data-hu-visual={
-        fisherLayout
-          ? coral
-            ? night
-              ? "matte"
-              : "day"
-            : huVisual
-          : undefined
-      }
-      data-hu-skin={fisherLayout ? (coral ? "coral" : skin) : undefined}
       data-solve-active={busy || workspace?.jobs.some((j) => ["queued", "running", "cancel_requested"].includes(j.status)) || undefined}
       data-four-color={fisherLayout || undefined}
     >
@@ -2628,7 +2453,6 @@ function ResearchPage() {
         <div className="study-command-row">
           <div className="hu-nav-controls">
             <button type="button" onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
-            {themeSwitch}
           </div>
           <header className="hu-compact-bar" aria-label={studyText("navHUStudyTools")}>
             <div className="hu-compact-identity">
@@ -2727,8 +2551,7 @@ function ResearchPage() {
             configuring={fixedEditor}
             canArchive={false}
             tools={fixedEditor && <div className="hu-nav-controls">
-              <button onClick={() => setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
-              {themeSwitch}
+              <button onClick={() => setRecordsOpen(true)}><ToolIcon name="history" />{studyText("navHandHistory")}</button>
             </div>}
             name={
               handStudy.hand
@@ -2755,7 +2578,6 @@ function ResearchPage() {
               })
             }
             busy={busy}
-            appearance={themeSwitch}
           >
             {referenceEntry &&
               !dirty.current &&
@@ -2878,7 +2700,6 @@ function ResearchPage() {
             setLibraryOpen(false);
             showResident(key);
           } : undefined}
-          onTemplate={loadTemplate}
           onPreset={(player, weights) => {
             update(player, rangeText(weights));
             setPhase("postflop");
@@ -2923,27 +2744,6 @@ function ResearchPage() {
                     }}
                   />
                 )}
-            </>
-          }
-          examples={
-            <>
-              {" "}
-              <section
-                className={s.examples}
-                aria-label={studyTerm("研究案例")}
-                hidden={!!practiceSource}
-              >
-                <strong>{studyTerm("研究案例")}</strong>
-                {researchExamples.map((example, i) => (
-                  <button
-                    key={example.id}
-                    disabled={busy}
-                    onClick={() => loadExample(i)}
-                  >
-                    {studyTerm(example.name)}
-                  </button>
-                ))}
-              </section>
             </>
           }
         />
@@ -3380,7 +3180,6 @@ function ResearchPage() {
               selected?.ref.contentHash,
             ])}
             onClose={() => setInputsCollapsed(true)}
-            onTemplate={loadTemplate}
             residentFlop={!practiceSource && !handStudy.handId && residentFlop}
             onOpenResident={showResident}
             onSave={() => void run(() => saveStudy(false))}

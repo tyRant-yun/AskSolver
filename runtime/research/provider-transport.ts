@@ -170,7 +170,8 @@ export function providerRequest(
     model: config.model,
     messages,
     ...(policy?.stream
-      ? { stream: true, stream_options: { include_usage: true } }
+      ? { stream: true, ...(config.provider!=="compatible"||config.compatibleStream==="events-usage"
+            ? {stream_options:{include_usage:true}} : {}) }
       : {}),
     ...(tools && !(policy?.final && config.provider === "compatible")
       ? { tools }
@@ -218,7 +219,7 @@ async function readJson(response: Response) {
       response.status===401||response.status===403 ? "provider-auth" :
       response.status===429 ? "provider-rate-limit" :
       response.status>=500 ? "provider-server" : "provider-protocol";
-    throw new AgentError(`模型服务返回 ${response.status}，未自动重试。`,false,undefined,undefined,failure);
+    throw new AgentError(failure==="provider-rate-limit"?"模型服务已限流，请稍后再试。未自动重试。":`模型服务返回 ${response.status}，未自动重试。`,false,undefined,undefined,failure);
   }
   const reader = response.body?.getReader();
   if (!reader) throw new AgentError("模型未返回内容。");

@@ -21,3 +21,17 @@ export function rangeWeightStyle(weight: number) {
         : "#000000",
   };
 }
+
+/** Use the same threshold and square-root scale on dark paper. Lightness
+ * increases on the dark ramp, with a single ink calibrated for its full span. */
+export function rangeWeightPaint(weight: number) {
+  const light = rangeWeightStyle(weight);
+  const fraction =
+    Number.isFinite(weight) && weight >= 0.001
+      ? Math.sqrt(Math.min(1, weight))
+      : 0;
+  return {
+    background: `light-dark(${light.background}, color-mix(in srgb, var(--matrix-weight) ${fraction * 100}%, var(--matrix-blank)))`,
+    color: `light-dark(${light.color}, var(--hu-ink))`,
+  };
+}

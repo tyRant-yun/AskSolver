@@ -5,6 +5,7 @@ import type { ReviewReport } from "../../src/modules/play/review";
 import {
   blankStudio,
   pairKey,
+  parseStudio,
   transfer,
   slots,
 } from "../../src/modules/analysis/studio-session";
@@ -310,6 +311,7 @@ test("Range Studio 微调按当前覆盖起步，预览可取消、应用后能�
           c.firstElementChild?.getAttribute("style"),
         ]),
       );
+  await expect(page.locator("[data-range-cell]")).toHaveCount(169);
   const original = await matrix();
   expect(original).toHaveLength(169);
   await button("生成范围").click();
@@ -382,14 +384,19 @@ test("Range Studio 跟注拟合使用导入包，限制上限并可整线撤销"
   await button("拟合").click();
   await page.getByRole("spinbutton", { name: /目标覆盖率/ }).fill("100");
   await expect(page.getByText(/目标超过可用上限/)).toBeVisible();
+  const last = async () => parseStudio(await page.evaluate(
+    (key) => localStorage.getItem(key)!, pairKey(["BTN", "BB"]),
+  )).ranges.last;
   await button("应用到 BB 跟注").click();
+  await expect.poll(last).toEqual({ KdKc: 8000 });
   await expect(rail.getByRole("button", { name: /面对 4-bet/ })).toContainText(
     "0.06%",
   );
   await button("撤销范围编辑").click();
   await expect(rail.getByRole("button", { name: /面对 4-bet/ })).toContainText(
-    "0.05%",
+    "0.045%",
   );
+  await expect.poll(last).toEqual({ KdKc: 6000 });
   await page.getByLabel("4-bet 至", { exact: true }).fill("25");
   await button("生成范围").click();
   await expect(button("拟合")).toBeDisabled();
@@ -972,6 +979,17 @@ browserTest(
     await page.reload();
     await launcher.click();
     await expect(panel).toHaveAttribute("data-docked", "true");
+
+    // Mid-size windows do not reserve a sidebar. A stored pin must become an
+    // overlay, without displacing the table or losing the desktop preference.
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(panel).toHaveAttribute("data-narrow", "false");
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect(pin).toBeHidden();
+    const floatingWidth = await width();
+    await close.click();
+    await expect.poll(width).toBe(floatingWidth);
+    await launcher.click();
 
     await page.setViewportSize({ width: 900, height: 800 });
     await expect(panel).toHaveAttribute("data-narrow", "true");

@@ -84,7 +84,8 @@ function finish(events: any[]) {
     events.filter((e) => e.type === "attempt").at(-1)?.attempt,
   );
 }
-function fixture(directory: string, rangeSeat: 0 | 1 | "both" = 0) {
+function fixture(directory: string, rangeSeat: 0 | 1 | "both" = 0,
+  probe?:(seat:0|1)=>Promise<"missing"|"moved"|undefined>) {
   let reads = 0,
     menus = 0,
     allowed = true,
@@ -113,10 +114,12 @@ function fixture(directory: string, rangeSeat: 0 | 1 | "both" = 0) {
       if (name === "range.report") {
         reads++;
         const seat=rangeSeat==="both"&&raw&&typeof raw==="object"&&"seat" in raw ? raw.seat : rangeSeat;
+        const issue=probe?await probe(seat as 0|1):undefined;
+        if(issue==="missing")return {ok:false,code:"REPORT_UNAVAILABLE",message:"missing range"};
         return {
           ok: true,
           data: {
-            node: {...node, harnessIdentity: {...identity, seat}, evidence: {...node.evidence,seat}},
+            node: {...node, harnessIdentity: {...identity, seat,...(issue==="moved"?{contextId:"f".repeat(64)}:{})}, evidence: {...node.evidence,seat}},
             seat,
             jointMass: 2,
             classes: {
@@ -363,6 +366,10 @@ test("429 after verified evidence stops; warm Continue reauthenticates and reuse
     const a = finish(events);
     assert.equal(a.state, "partial", JSON.stringify(events));
     assert.equal(a.failure, "provider-rate-limit");
+    assert.equal(a.budget?.providerFinishes?.at(-1),"rate-limit");
+    const fallback=events.find(e=>e.type==="done")?.result.answer;
+    assert.match(fallback,/限流/);
+    assert.doesNotMatch(fallback,/异常或超时/);
     assert.equal(a.recovery, "explicit-continue");
     assert.equal(p.bodies.length, 2);
     const found = await (
@@ -374,6 +381,13 @@ test("429 after verified evidence stops; warm Continue reauthenticates and reuse
     ).json();
     assert.equal(found.data?.length, 1);
     assert.equal(found.data[0].attempt.attempt, a.attempt);
+    for(const grant of [{read:"dialogue",plans:false},{read:"library",plans:false},{read:"current",plans:true},{read:"current",plans:false,revision:randomUUID()}]){
+      const listed=await (await h.post({action:"recoverable-turns",conversation,config:{...q.config,grant}})).json();
+      assert.deepEqual(listed.data,[],"scope changes cannot reveal old questions");
+      const denied=parsedLines(await (await h.post({action:"continue-turn",conversation,parentAttempt:a.attempt,request:{...q,turn:randomUUID(),config:{...q.config,grant}}})).text());
+      assert.equal(denied[0].type,"error");
+      assert.equal(p.bodies.length,2);
+    }
     const other = await (
       await h.post({
         action: "recoverable-turns",
@@ -431,6 +445,36 @@ test("429 after verified evidence stops; warm Continue reauthenticates and reuse
     await close(h.server);
     await close(p.provider);
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("withdrawing access retires just that conversation even if the old grant is sent again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-revoke-"));
+  const f=fixture(dir),p=await testProvider((_,i,res)=>i%2===0?json(res,toolResponse()):json(res,{error:"busy"},429));
+  const h=await agentHttp(f.agent);
+  try {
+    const q={...request(p.endpoint),question:"Explain this node; don't look up local theory."};
+    const current=randomUUID(),other=randomUUID();
+    let parentAttempt="";
+    for (const conversation of [current,other]){
+      const events=parsedLines(await (await h.post({action:"start-turn",conversation,request:{...q,turn:randomUUID()}})).text());
+      const a=finish(events);
+      assert.equal(a.recovery,"explicit-continue");
+      if(conversation===current)parentAttempt=a.attempt;
+    }
+    const ack=await (await h.post({action:"revoke-access",conversation:current})).json();
+    assert.equal(ack.data?.revoked,true,JSON.stringify(ack));
+    for(const conversation of [current,other]){
+      const found=await (await h.post({action:"recoverable-turns",conversation,config:q.config})).json();
+      assert.equal(found.data.length,conversation===current?0:1);
+    }
+    const denied=parsedLines(await (await h.post({action:"continue-turn",conversation:current,parentAttempt,request:{...q,turn:randomUUID()}})).text());
+    assert.equal(denied[0].type,"error");
+    assert.equal(p.bodies.length,4);
+  } finally {
+    f.agent.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, {recursive:true,force:true});
   }
 });
 test("interrupted/partial checkpoint cold re-open revalidates archived strategy only; tampering and changed identity rejected", async () => {
@@ -1026,6 +1070,71 @@ test("an explicit two-range question emits verified position and both scoped rea
   }
 });
 
+test("two independent strategy reads overlap, publish in seat order and retain only verified partial results",async()=>{
+  for(const issue of ["none","missing","moved"] as const){
+    const dir=mkdtempSync(join(tmpdir(),"ask-pair-"));
+    let active=0,peak=0;
+    const ended:number[]=[];
+    const f=fixture(dir,"both",async seat=>{
+      active++;peak=Math.max(active,peak);
+      await new Promise(resolve=>setTimeout(resolve,seat===0?45:5));
+      active--;ended.push(seat);
+      if(issue==="missing"&&seat===0)return "missing";
+      if(issue==="moved"&&seat===1)return "moved";
+    });
+    const p=await testProvider((_,__,res)=>json(res,finalResponse)),h=await agentHttp(f.agent);
+    try{
+      const response=await h.post({action:"start-turn",conversation:randomUUID(),
+        request:{...request(p.endpoint),question:"请核对双方范围。不查本地资料。"}});
+      const events=parsedLines(await response.text());
+      const end=finish(events);
+      const reads=events.filter(e=>e.type==="coach-step"&&e.ref.operation==="range.report");
+      assert.equal(peak,2);
+      assert.deepEqual(ended,[1,0]);
+      assert.deepEqual(reads.map(e=>e.ref.identity.seat),issue==="none"?[0,1]:issue==="missing"?[1]:[0]);
+      assert.equal(end.state,issue==="none"?"complete":"partial");
+      if(issue!=="none")assert(end.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE"));
+      if(issue==="moved"){
+        assert.equal(end.recovery,"none");
+        assert(!JSON.stringify(p.bodies).includes("f".repeat(64)));
+      }
+      assert.equal(f.reads,2);
+    }finally{
+      f.agent.close();await close(h.server);await close(p.provider);
+      rmSync(dir,{recursive:true,force:true});
+    }
+  }
+});
+test("revoking access during parallel reads cannot publish either delayed range or start a model request", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"ask-pair-stop-"));
+  let release!:()=>void,ready!:()=>void;
+  const waiting=new Promise<void>(resolve=>release=resolve),both=new Promise<void>(resolve=>ready=resolve);
+  let started=0;
+  const f=fixture(dir,"both",async()=>{
+    if(++started===2)ready();
+    await waiting;
+    return undefined;
+  });
+  const p=await testProvider((_,__,res)=>json(res,finalResponse)),h=await agentHttp(f.agent);
+  try{
+    const conversation=randomUUID();
+    const result=h.post({action:"start-turn",conversation,request:{...request(p.endpoint),question:"请核对双方范围，不查理论。"}});
+    await Promise.race([both,new Promise<void>((_,reject)=>setTimeout(()=>reject(Error("Both reads must start")),2500).unref())]);
+    const ack=await(await h.post({action:"revoke-access",conversation})).json();
+    assert.equal(ack.data.revoked,true);
+    release();
+    const events=parsedLines(await (await result).text());
+    const end=finish(events);
+    assert.equal(end.state,"cancelled");
+    assert.equal(end.recovery,"none");
+    assert(!events.some(e=>e.type==="done"||e.type==="coach-step"&&e.ref.operation==="range.report"));
+    assert.equal(p.bodies.length,0);
+  } finally{
+    release();
+    f.agent.close();await close(h.server);await close(p.provider);
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
 test("non-actor range reuse needs both the original seat and a fresh, unchanged actor menu", async () => {
   for(const stale of [false,true]){
     const dir=mkdtempSync(join(tmpdir(),"ask-range-seat-")), f=fixture(dir,1);

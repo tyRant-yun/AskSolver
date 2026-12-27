@@ -184,6 +184,20 @@ test("a non-zero strategy tail is decisive only with a verified all-in river and
   assert.equal(fold.lossBb, 10);
 });
 
+test("a rare path cannot be graded from a large share alone", () => {
+  const thin = assessPractice({ ...sample, reach: 1e-8, share: 1 });
+  assert.equal(thin.reason, "low-reach");
+  assert.equal(thin.lossBb, null);
+  const rare = { ...sample, nodeReach: 1e-9, share: 1 };
+  assert.equal(assessPractice(rare).reason, "low-reach");
+  assert.equal(assessPractice(rare).gapBb, 0.25);
+  assert.equal(
+    practiceReviewSchema.safeParse({ ...assessPractice(sample), nodeReach: 0 })
+      .success,
+    false,
+  );
+});
+
 test("an exact zero-weight action requires a resolved value vector and credible physical reach", () => {
   const decisive = assessPractice(sample);
   assert.equal(decisive.lossBb, 0.25);

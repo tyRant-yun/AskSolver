@@ -110,6 +110,7 @@ export function storageVerificationLabel(raw:unknown,locale:"zh-CN"|"en",coverag
 export const storageTargetCapability=z.strictObject({
  protocol:z.literal("asksolver-storage-target/1"),sourceCommit:z.string().regex(/^[a-f0-9]{40}$/),
  buildSha256:studyDigest,profiles:z.array(storageProfile).min(1).max(5).refine(x=>new Set(x).size===x.length),
+ libraryBudget:z.literal("workspace-bytes/1").optional(),
  policyStartStreets:policyStartStreets.optional(),
  policyEvaluationProtocol:z.literal("fixed-policy-hybrid/1").optional(),
  gpuPolicy:z.strictObject({producer:z.literal("gpu-native-frozen-policy/1"),encoderSha256:studyDigest,recovery:z.literal("asksolver-gpu-native-policy-recovery/1")}).optional(),

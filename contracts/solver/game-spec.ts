@@ -5,14 +5,14 @@ export const minimumBetCbb = 100;
 export const gameRules = {
   compact: {
     id: "nlhe-explicit-menu/1",
-    verifiedWorkerSource: "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+    verifiedWorkerSource: "0da8eb11242232ed79079d72a76e907e81355245",
     minBetCbb: minimumBetCbb,
     allIn: "explicit-menu-only",
   },
   resident: {
     id: "nlhe-resident-spr-jam/1",
-    // Core #56 changes storage and readback. The resident game builder and CPU rules match #55.
-    verifiedWorkerSource: "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+    // The resident builder retains its SPR jam policy and explicit street menu.
+    verifiedWorkerSource: "0da8eb11242232ed79079d72a76e907e81355245",
     minBetCbb: minimumBetCbb,
     allIn: "implicit-after-call-spr-1.5",
     explicitJam: "seat-street-menu-regardless-of-ordinary-cap",

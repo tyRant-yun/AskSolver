@@ -3,7 +3,9 @@ import { studyText } from "../../../i18n/study-copy";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import type { LockPlan } from "../../../../contracts/research";
-import { archiveNumber, frequency, lockAction } from "../archive-display";
+import { archiveNumber, lockAction } from "../archive-display";
+import { HelpButton } from "./LockHelp";
+import { lockRate } from "./lock-rates";
 import { comparison, message, research, type Result } from "./research";
 
 const bb = (value: number | null) => archiveNumber(value, " bb", 4);
@@ -45,8 +47,8 @@ function NodeComparison({ plan, studyId, root }: {
             <td>{difference(delta.ev[i], " bb")}</td>
           </tr>)}
           {before.actions.map((action, i) => <tr key={action}>
-            <th>{lockAction(action, getProductLocale())}</th><td>{frequency(before.frequencies?.[i])}</td>
-            <td>{frequency(after.frequencies?.[i])}</td>
+            <th>{lockAction(action, getProductLocale())}</th><td>{lockRate(before.frequencies?.[i])}</td>
+            <td>{lockRate(after.frequencies?.[i])}</td>
             <td>{difference(delta.frequencyPp?.[i] ?? null, studyText("pp2"))}</td>
           </tr>)}
         </tbody>
@@ -64,13 +66,13 @@ export function LockResult({ plan, result }: { plan: LockPlan; result: Result })
   return <div className="rl-lock-result">
     {result.referencePolicy === "decoded" && <p className="rl-lock-precision">{studyText("comparisonUsesTheDecodedArchiveStrategy")}{result.referenceEncoding}{studyText("preQuantizationValuesAreNotRecoverable")}</p>}
     <div className="rl-lock-quality">
-      <div>{studyText("halfNashconvConstrained")}<strong>{archiveNumber(quality.restricted.halfNashConvPctPot, "%", 5)}</strong></div>
+      <div>{studyText("halfNashconvConstrained")}<HelpButton topic="result" /><strong>{archiveNumber(quality.restricted.halfNashConvPctPot, "%", 5)}</strong></div>
       <div>{studyText("afterRemovingTheLock")}<strong>{archiveNumber(quality.unlocked.halfNashConvPctPot, "%", 5)}</strong></div>
       <p>{studyText("bothAreExpressedAsSharesOfTheRoot")}{response ? studyText("constrainedDeviationOfABestResponseDoesNot") : studyText("finishingTheRequestedIterationsDoesNotGuaranteeConvergence")}</p>
     </div>
-    {target && <p>{studyText("lockedNode2")}{lockAction(target.action, getProductLocale())}{studyText("target")}<b>{frequency(target.target)}</b>
-      {" · "}{studyText("referenceWeighted")}<b>{frequency(target.onReference)}</b>
-      {" · "}{studyText("actualUnderNewReach")}<b>{frequency(target.achieved)}</b></p>}
+    {target && <p>{studyText("lockedNode2")}{lockAction(target.action, getProductLocale())}{studyText("target")}<b>{lockRate(target.target, true)}</b>
+      {" · "}{studyText("referenceWeighted")}<b>{lockRate(target.onReference, true)}</b>
+      {" · "}{studyText("actualUnderNewReach")}<b>{lockRate(target.achieved, true)}</b></p>}
     {response && <p>{response.seat === 0 ? "OOP" : "IP"}{studyText("bestResponseEvRootCentered")}{" "}{bb(response.beforeBb)} → {bb(response.afterBb)}
       {" · "}{studyText("change")}<b>{difference(response.deltaBb, " bb")}</b></p>}
     <div className="rl-lock-tabs">

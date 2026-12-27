@@ -12,6 +12,8 @@ export const lineSchema = z.enum([
   "srp",
   "3bp",
   "4bp",
+  "5bp",
+  "limp-reraise",
   "limp",
   "iso",
   "squeeze",
@@ -28,7 +30,7 @@ export type StudioAction = z.infer<typeof actionSchema>;
 
 export type Scenario = {
   table: TableFormat;
-  line: Exclude<LineKind, "custom">;
+  line: Exclude<LineKind, "custom" | "5bp" | "limp-reraise">;
   first: TableSeat;
   second: TableSeat;
   coldCaller?: TableSeat;
@@ -36,6 +38,11 @@ export type Scenario = {
   openToCbb: number;
   threeToCbb: number;
   fourToCbb: number;
+};
+/** The classic form remains usable by Practice without a fifth size. */
+export type ExpandedScenario = Omit<Scenario, "line"> & {
+  line: Exclude<LineKind, "custom">;
+  fiveToCbb?: number;
 };
 export type Spot = {
   table: TableFormat;
@@ -51,6 +58,8 @@ const contextLine: Record<LineKind, PreflopTableContext["line"]> = {
   srp: "open-call",
   "3bp": "open-3bet-call",
   "4bp": "open-3bet-4bet-call",
+  "5bp": "open-3bet-4bet-5bet-call",
+  "limp-reraise": "limp-raise-reraise-call",
   limp: "limp-check",
   iso: "limp-raise-call",
   squeeze: "squeeze-call",
@@ -83,7 +92,7 @@ export function blindCbb(seat: TableSeat) {
 // Only supported, fully closed heads-up paths. A cold caller in a squeeze
 // contributes the initial flat and folds after the opener calls. No ante,
 // unmatched chips, multiway flop or all-in is representable in this contract.
-export function buildScenario(s: Scenario): Spot {
+export function buildScenario(s: ExpandedScenario): Spot {
   const {
     table,
     line,
@@ -94,7 +103,11 @@ export function buildScenario(s: Scenario): Spot {
     openToCbb,
     threeToCbb,
     fourToCbb,
+    fiveToCbb,
   } = s;
+  if (!Object.hasOwn(contextLine, line) || contextLine[line] === "manual")
+    throw Error("range-scenario-history");
+  const isolation = line === "iso" || line === "limp-reraise";
   const order: readonly TableSeat[] = tableSeats[table];
   if (
     !order ||
@@ -134,18 +147,25 @@ export function buildScenario(s: Scenario): Spot {
   }
   for (const seat of order) {
     if (seat === first) {
-      if (line === "limp" || line === "iso") act(seat, "call", 100);
+      if (line === "limp" || isolation) act(seat, "call", 100);
       else act(seat, "raise", openToCbb);
     } else if (seat === coldCaller) act(seat, "call", price);
     else if (seat === second) {
       if (line === "limp") act(seat, "check", price);
       else if (line === "srp") act(seat, "call", price);
-      else act(seat, "raise", line === "iso" ? openToCbb : threeToCbb);
+      else act(seat, "raise", isolation ? openToCbb : threeToCbb);
     } else act(seat, "fold", blindCbb(seat));
   }
-  if (line === "4bp") {
-    act(first, "raise", fourToCbb);
+  if (line === "limp-reraise") {
+    act(first, "raise", threeToCbb);
     act(second, "call", price);
+  } else if (line === "4bp" || line === "5bp") {
+    act(first, "raise", fourToCbb);
+    if (line === "5bp") {
+      if (fiveToCbb === undefined) throw Error("range-scenario-amount");
+      act(second, "raise", fiveToCbb);
+      act(first, "call", price);
+    } else act(second, "call", price);
   } else if (line !== "srp" && line !== "limp") {
     act(first, "call", price);
     if (coldCaller) act(coldCaller, "fold", openToCbb);
@@ -200,6 +220,7 @@ export function verifySpot(spot: Spot) {
     openToCbb: raises[0],
     threeToCbb: raises[1],
     fourToCbb: raises[2],
+    fiveToCbb: raises[3],
   });
   if (
     expected.potCbb !== spot.potCbb ||

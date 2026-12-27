@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { practiceStreet } from "../../i18n/practice-messages";
+import { PlayerBreakdown } from "./PlayerProfile";
+import { playerProfileSchema, type PlayerProfile } from "./player-profile";
 import { gameCall } from "./client";
 import {
   practiceProgressSchema,
@@ -23,6 +25,7 @@ export function PracticeFocus({
   setLocked: (v: boolean) => void;
 }) {
   const [progress, setProgress] = useState<PracticeProgress>(),
+    [profile, setProfile] = useState<PlayerProfile>(),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false),
     [load, setLoad] = useState(0);
@@ -30,9 +33,16 @@ export function PracticeFocus({
   useEffect(() => {
     let current = true;
     setError("");
-    void gameCall("game_practice_progress")
-      .then((result) => {
-        if (current) setProgress(practiceProgressSchema.parse(result));
+    void Promise.all([
+      gameCall("game_practice_progress"),
+      gameCall("game_practice_profile"),
+    ])
+      .then(([result, rows]) => {
+        if (current) {
+          const parsed = practiceProgressSchema.parse(result);
+          setProfile(playerProfileSchema.parse(rows));
+          setProgress(parsed);
+        }
       })
       .catch((e: unknown) => {
         if (current) setError(e instanceof Error ? e.message : unknown);
@@ -50,6 +60,7 @@ export function PracticeFocus({
       });
       setConfirm(false);
       setProgress(undefined);
+      setProfile(undefined);
       setLoad((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : unknown);
@@ -65,8 +76,8 @@ export function PracticeFocus({
       <h3>{en ? "Your local progress" : "本机练习进度"}</h3>
       <p>
         {en
-          ? "Only reviewed decisions you made with a verified study count. Guided replays and duplicates are excluded."
-          : "仅统计你在本机完成并已复盘的可评分决定。重复练习、提示重练和导入的牌局不计入。"}
+          ? "Local reviews only. Grading requires a verified study. Guided retries, imports and duplicate decisions are excluded."
+          : "仅记录本机新发且已复盘的本人决定。可靠原档才能评分，重复决定、提示重练和导入牌局不计入。"}
       </p>
       {error && (
         <p role="alert">
@@ -81,6 +92,9 @@ export function PracticeFocus({
       )}
       {progress && (
         <>
+          {profile && (
+            <PlayerBreakdown {...{ en, profile, onReview, onRepeat, locked }} />
+          )}
           {progress.opportunities === 0 ? (
             <p className={s.result}>
               {en
@@ -88,7 +102,12 @@ export function PracticeFocus({
                 : "暂无可评分的决定。用达标的研究进行练习，完局后打开整手复盘。"}
             </p>
           ) : (
-            <>
+            <details className={s.contexts}>
+              <summary>
+                {en
+                  ? "By street, position and action faced"
+                  : "按街道、位置和面对的行动查看"}
+              </summary>
               <p>
                 <strong>
                   {en ? "Graded decisions " : "可评分决定 "}
@@ -165,14 +184,14 @@ export function PracticeFocus({
                   ? "Sorted by error rate × mean cost per mistake × n/(n+8). Small samples carry less weight."
                   : "按失误率 × 每错平均损失 × 样本数 / (样本数 + 8) 排序，小样本影响较低。"}
               </p>
-            </>
+            </details>
           )}
           {confirm ? (
             <div role="group" aria-label={en ? "Confirm reset" : "确认重置"}>
               <p>
                 {en
-                  ? "Clear all progress in this workspace? Hands and studies stay available. Only new deals will count."
-                  : "清空此工作区的全部练习进度？保留牌谱和研究，重置后仅统计新发的手牌。"}
+                  ? "Clear hand and daily quiz progress in this workspace? Hands and studies stay available. Only new deals will count."
+                  : "清空此工作区的对局画像、每日答题和复习进度？保留牌谱和研究，重置后仅统计新发的手牌。"}
               </p>
               <button disabled={locked} onClick={() => setConfirm(false)}>
                 {en ? "Cancel" : "取消"}
@@ -182,10 +201,7 @@ export function PracticeFocus({
               </button>
             </div>
           ) : (
-            <button
-              disabled={locked || !progress.opportunities}
-              onClick={() => setConfirm(true)}
-            >
+            <button disabled={locked} onClick={() => setConfirm(true)}>
               {en ? "Reset progress" : "重置练习进度"}
             </button>
           )}

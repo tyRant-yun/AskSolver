@@ -29,13 +29,21 @@ export type Decision =
   | { type: "submitting" }
   | { type: "job"; task: TaskState };
 
+type ResultActions = {
+  libraryAccess?: boolean;
+  openResult?: (jobId: string, studyId: string) => void;
+};
 export function JobProgress({
   task,
+  activeStudy,
   onUpdate,
   explain,
   canAsk,
-}: {
+  openResult,
+  libraryAccess,
+}: ResultActions & {
   task: TaskState;
+  activeStudy?:string;
   onUpdate: (next: TaskState) => void;
   explain: (question: string, jobId?: string) => void;
   canAsk: boolean;
@@ -45,6 +53,8 @@ export function JobProgress({
   const [recheck,setRecheck]=useState(false);
   const [checked,setChecked]=useState(false);
   const { jobId, status, detail, studyId } = task;
+  const en = getProductLocale() === "en";
+  const needsStudy = !libraryAccess && activeStudy !== studyId;
   useEffect(() => {
     if ((terminal.has(task.status) && !recheck) || error) return;
     let live = true;
@@ -76,7 +86,7 @@ export function JobProgress({
           {error ? reportText("上次查询") : reportText("作业")} ·{" "}
           {statusNames()[status] ?? status}
         </strong>
-        {detail && <div>{detail}</div>}
+        {detail && !task.paired && !task.sensitivity && <div>{detail}</div>}
       </div>
       <details className="rl-tutor-muted">
         <summary>
@@ -97,45 +107,46 @@ export function JobProgress({
           </button>
         </div>
       )}
-      {status==="succeeded"&&!studyId&&!task.paired&&!error&&(
+      {status==="succeeded"&&!studyId&&!task.paired&&!task.sensitivity&&!error&&(
         checked?<small>{getProductLocale()==="en"?"No verified paired report.":"无可核对的配对报告。"}</small>:
         <button type="button" disabled={recheck} onClick={()=>setRecheck(true)}>
           {getProductLocale()==="en"?"Recheck local report":"复查本机报告"}</button>
       )}
       {task.paired&&<>
-        <PairedCard report={task.paired}/>
-        <button type="button" className="rl-tutor-primary" disabled={!canAsk}
+        <PairedCard report={task.paired} activeStudy={activeStudy}/>
+        <button type="button" className="rl-tutor-primary" disabled={!canAsk||!!activeStudy&&task.paired.referenceStudyId!==activeStudy}
           onClick={()=>explain(getProductLocale()==="en"?"Explain the paired result, convergence and limits.":"请说明这次配对实验的收益差、质量和局限。",jobId)}>
           {getProductLocale()==="en"?"Explain this report":"讲解本次报告"}
         </button>
       </>}
       {status === "succeeded" && studyId && (
-        <button
-          type="button"
-          className="rl-tutor-primary"
-          title={reportText("向模型发送作业和档案编号，在工作台展示并讲解结果")}
-          disabled={!canAsk}
-          onClick={() =>
-            explain(
-              reportText(
-                "请展示并讲解这次作业的结果，说明策略、质量和局限。jobId=",
-              ) +
-                jobId +
-                "，studyId=" +
-                studyId,
-              jobId,
-            )
-          }
-        >
-          {reportText("展示并讲解结果")}{" "}
-        </button>
+        <div className="rl-tutor-row">
+          <button type="button" data-open-solve disabled={!openResult}
+            onClick={() => openResult?.(jobId, studyId)}>
+            {en ? "Open locally" : "在本机打开"}
+          </button>
+          <button
+            type="button"
+            className="rl-tutor-primary"
+            data-explain-solve
+            title={en ? "Send the verified root summary to the model" : "把核验过的根节点摘要发给模型"}
+            disabled={!canAsk || needsStudy}
+            onClick={() => explain(en
+              ? "Show the completed study and explain the strategy, quality and limits."
+              : "请展示本次作业的结果，讲解策略、质量和局限。", jobId)}
+          >
+            {reportText("展示并讲解结果")}
+          </button>
+          {needsStudy && <small>{en ? "Open this study first to explain its results." : "请先打开这个研究，再讲解结果。"}</small>}
+        </div>
       )}
     </div>
   );
 }
 
-type Props = {
+type Props = ResultActions & {
   proposal: Proposal;
+  activeStudy?:string;
   onPreview: (plan: SolvePlan) => Promise<void>;
   revising: boolean;
   decision?: Decision;
@@ -155,7 +166,9 @@ export function AgentProposal({
   reject,
   ...job
 }: Props) {
-  const { kind, description, cost, plan, decoded, expires } = proposal;
+  const { kind, cost, plan, decoded, expires } = proposal;
+  const en=getProductLocale()==="en";
+  const description=en&&proposal.descriptionEn?proposal.descriptionEn:proposal.description;
   const [dirty, setDirty] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -235,8 +248,7 @@ export function AgentProposal({
             </label>
           )}
           <div className="rl-tutor-muted">
-            {new Date(expires).toLocaleTimeString()}{" "}
-            {reportText("前有效。发送新问题会放弃此方案。")}{" "}
+            {en?"Expires at ":""}{new Date(expires).toLocaleTimeString()}{reportText("前有效。发送新问题会放弃此方案。")}{" "}
           </div>
           <div className="rl-tutor-row">
             <button

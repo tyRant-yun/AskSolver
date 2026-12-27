@@ -120,6 +120,45 @@ test("real hybrid Product routes share one evaluator and preserve independent EQ
   console.log(JSON.stringify({rootBankProgress:rootState.bankProgress,rootStatus:rootState.status,singleHybridWorker:true,queryPath:"synthetic river",method:eq.study.evaluation?.method}));
 });
 
+test("legacy solutions equity stays on the reached-equity lane even when a root EV cannot fit", {skip:!enabled}, async t=>{
+  const directory=mkdtempSync(join(tmpdir(),"asksolver-reached-equity-"));
+  const runtime=startRuntime({directory,workspaceId:"public-equity-only",port:0});
+  t.after(async()=>{await runtime.close();rmSync(directory,{recursive:true,force:true});});
+  await once(runtime.server,"listening");
+  const address=runtime.server.address();
+  assert.ok(address&&typeof address==="object");
+  const studies=runtime.service.real.offlineStudies;
+  const policy=input("policy");
+  const host={python:python!,evaluationRoot:core!,compact:true as const,evaluationProtocol:"fixed-policy-hybrid/1" as const,
+    metricBudgetBytes:20*1024**2+4*8*8+17_382_000};
+  const key=await studies.trial({archive:policy.archive,digest:policy.manifestSha256,label:policy.label,
+    analysisProfile:"fixed-policy-lazy/1"},{...host,policyHost:host});
+  const original=StudyReader.prototype.request;
+  const lanes:unknown[]=[];
+  t.mock.method(StudyReader.prototype,"request",function(this:StudyReader,...args:Parameters<StudyReader["request"]>){
+    const request=args[1];
+    if(request.op==="subscribe")lanes.push(request.metric);
+    return original.apply(this,args);
+  });
+  const call=(player:0|1,path="")=>fetch("http://127.0.0.1:"+address.port+"/api/analysis/offline-turn/equity?"+
+    new URLSearchParams({profile:"solutions",board:key,path,player:String(player)}));
+  for(const seat of [0,1] as const) {
+    const res=await call(seat);
+    const report=await res.json();
+    assert.equal(res.status,200,JSON.stringify({code:report.code,lanes}));
+    assert.equal(report.identity,policy.manifestSha256);
+    assert.equal(report.player,seat);
+    assert.deepEqual(lanes,Array(seat*2+1).fill("equity"));
+    const expected=await studies.researchEquity(policy.manifestSha256,[],seat);
+    assert.deepEqual(report.results,expected.rows.filter(row=>row.reach>0).map(row=>({combo:row.combo,equity:row.eq})));
+  }
+  const chance=await call(0,"0.0");
+  assert.equal(chance.status,422);
+  assert.equal((await chance.json()).code,"EQUITY_UNSUPPORTED_POSITION");
+  assert.deepEqual(lanes,Array(4).fill("equity"));
+  assert.equal((await studies.policyEvaluation(policy.manifestSha256,"status")).status,"idle");
+});
+
 test("capability absent and native resource rejection leave true frozen strategy usable",{skip:!enabled},async t=>{
   const {PolicyArchiveReader}=await import("../../runtime/engines/policy-archive-reader.ts");
   const entry=input("policy");
@@ -140,9 +179,10 @@ test("hybrid startup denial and foreground saturation preserve the archive with 
   const {PolicyArchiveReader}=await import("../../runtime/engines/policy-archive-reader.ts");
   const entry=input("policy");
   const host={python:python!,evaluationRoot:core!,compact:true as const,evaluationProtocol:"fixed-policy-hybrid/1" as const};
-  const limited=await PolicyArchiveReader.open({...host,metricBudgetBytes:28*1024**2},entry);
+  const limited=await PolicyArchiveReader.open({...host,metricBudgetBytes:20*1024**2},entry);
   t.after(()=>limited.close());
-  await assert.rejects(limited.rootEvaluation("start-root"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+  await assert.rejects(limited.rootEvaluation("start-root"),{code:"POLICY_VALUE_RESOURCE_LIMIT",
+    reason:"VALUE_LIMIT_WORKSPACE",limitDetail:{unit:"bytes",stage:"workspace",required:20*1024**2+1,limit:20*1024**2}});
   assert.equal((await limited.node([])).valueStatus,"deferred");
   await limited.close();
 
@@ -161,11 +201,12 @@ test("hybrid startup denial and foreground saturation preserve the archive with 
 
 test("a denied flop EV preserves both equity ranges, a legal turn, and explicit root retry", {skip:!enabled}, async t=>{
   const {PolicyArchiveReader}=await import("../../runtime/engines/policy-archive-reader.ts");
-  // Frozen public 3/5 pair. After cache reservations this admits reached EQ
+  // Frozen public 3/5 pair. The actual prefix is 4 frontiers × 8 hands × 8 bytes.
+  // After this and the other 20 MiB of reservations, this admits reached EQ
   // (17,380,352 bytes) but not even the root workspace (17,384,540 bytes).
   const reader=await PolicyArchiveReader.open({
     python:python!,evaluationRoot:core!,compact:true,evaluationProtocol:"fixed-policy-hybrid/1",
-    metricBudgetBytes:28*1024**2+17_382_000,
+    metricBudgetBytes:20*1024**2+4*8*8+17_382_000,
   },input("policy"));
   t.after(()=>reader.close());
   const strategy=await reader.range([],0);

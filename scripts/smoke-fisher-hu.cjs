@@ -1,3 +1,4 @@
+const { chooseAppearance } = require("./product-appearance.cjs");
 const assert = require("node:assert/strict");
 const { fork } = require("node:child_process");
 const path = require("node:path");
@@ -44,6 +45,7 @@ async function test() {
   });
   try {
     const page = await browser.newPage({
+      locale: "zh-CN",
       viewport: { width: 1920, height: 912 },
     });
     const errors = [];
@@ -76,7 +78,7 @@ async function test() {
       expect(
         page.getByRole("status").filter({ hasText: s }).first(),
       ).toBeVisible({ timeout: 20000 });
-    const shell = page.locator(".fisher-hu-workbench");
+    const shell = page.locator(".hu-research-workbench");
     await page.goto(url + "/solver/real?layout=fisher&new=1");
     await expect(
       page.getByRole("heading", { name: "配置研究输入", exact: true }),
@@ -132,11 +134,11 @@ async function test() {
       exact: true,
     });
     for (const [width, height, theme] of [
-      [1920, 912, "日间"],
-      [1280, 720, "夜间"],
+      [1920, 912, "porcelain"],
+      [1280, 720, "obsidian"],
     ]) {
       await page.setViewportSize({ width, height });
-      await btn(theme).click();
+      await chooseAppearance(page, theme);
       await situationTab.click();
       await expect(situationTab).toBeFocused();
       await situationTab.press("ArrowRight");
@@ -169,7 +171,7 @@ async function test() {
       );
       await snap("00a-hu-config-budget-" + width + "x" + height);
     }
-    await btn("日间").click();
+    await chooseAppearance(page, "porcelain");
     await page.setViewportSize({ width: 1920, height: 912 });
     await page.getByLabel("迭代上限", { exact: true }).fill("60");
     await expect(btn("开始分析")).toBeEnabled();
@@ -202,7 +204,7 @@ async function test() {
 
     const goldenPath =
       "C:/Users/Administrator/Downloads/Riverline-Fisher-Layout-V1/fisher-layout-v1/index.html";
-    const golden = await browser.newPage();
+    const golden = await browser.newPage({ locale: "zh-CN" });
     const layout = {};
     async function compareLayout(width, height, top) {
       await golden.setViewportSize({ width, height });
@@ -225,7 +227,7 @@ async function test() {
         "#rollup",
       ]);
       const live = await page.evaluate(geom, [
-        ".fisher-hu-workbench",
+        ".hu-research-workbench",
         ".hu-path",
         ".hu-center",
         ".hu-right",
@@ -431,11 +433,7 @@ async function test() {
     assert.equal(await shell.locator(".hu-path").innerText(), riverPath);
     await snap("08b-hu-ev-selected-action-1920x912");
     await page.setViewportSize({ width: 1280, height: 720 });
-    await btn("夜间").click();
-    await expect(page.locator("main[data-hu-visual]")).toHaveAttribute(
-      "data-hu-visual",
-      "matte",
-    );
+    await chooseAppearance(page, "obsidian");
     await expect(scope).toContainText("只统计当前固定河牌");
     assert.equal(
       Number(
@@ -460,7 +458,7 @@ async function test() {
       actionTotal,
       probabilities: fractions,
     });
-    await btn("日间").click();
+    await chooseAppearance(page, "porcelain");
     await page.setViewportSize({ width: 1920, height: 912 });
 
     await btn("矩阵", shell).click();
@@ -623,11 +621,7 @@ async function test() {
       "4.5%",
     );
     await snap("08d-hu-ev-two-rivers-1280x720");
-    await btn("夜间").click();
-    await expect(page.locator("main[data-hu-visual]")).toHaveAttribute(
-      "data-hu-visual",
-      "matte",
-    );
+    await chooseAppearance(page, "obsidian");
     await expect(runout.locator("tbody > tr > td:nth-child(2)")).toHaveText(
       "4.5%",
     );
@@ -662,7 +656,7 @@ async function test() {
       });
     assert.ok(nightHeaderContrast >= 4.5, String(nightHeaderContrast));
     await snap("08e-hu-ev-two-rivers-night-1280x720");
-    await btn("日间").click();
+    await chooseAppearance(page, "porcelain");
 
     const ys = await shell
       .locator(".hu-board-card [data-suit]")

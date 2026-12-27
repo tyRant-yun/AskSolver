@@ -3,7 +3,7 @@ import type { ReviewNode } from "./review";
 import s from "./ReviewActionChart.module.css";
 import { actionLabel } from "../analysis/action-label";
 import { policyModelWarning } from "./feedback";
-import { actionColor } from "../analysis/action-colors";
+import { actionPaint as actionColor } from "../analysis/action-colors";
 import { probabilityLabel as percent } from "./probability-label";
 
 function actionName(action: string) {

@@ -20,8 +20,13 @@ export const profileList = z.strictObject({
       maxOutputTokens: agentConfig.shape.maxOutputTokens,
       maxModelRequests: agentConfig.shape.maxModelRequests,
       maxToolRounds: agentConfig.shape.maxToolRounds,
+      compatibleStream: agentConfig.shape.compatibleStream,
+      prices: agentConfig.shape.prices,
       hasKey: z.boolean(),
     }),
   ),
+});
+export const observedCapabilities=z.strictObject({
+ stream:z.boolean(),tool:z.boolean(),usage:z.boolean(),cache:z.boolean()
 });
 export type ProfileList = z.infer<typeof profileList>;

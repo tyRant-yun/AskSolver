@@ -1,4 +1,5 @@
 import { isSetupEnglish, setupDiagnostic } from "../../i18n/study-setup";
+import { archiveEdit } from "./studio-archive-origin.ts";
 import { allCombos } from "../study/domain";
 import {
   asCustom,
@@ -12,6 +13,7 @@ import {
   type Preset,
   type PresetResult,
 } from "./studio-presets";
+import type { StudioData } from "./studio-session";
 import type { RangeSnapshot } from "./studio-snapshot";
 import type { StudioAction } from "./studio-scenario";
 
@@ -23,6 +25,7 @@ export type SceneStep = {
   form: SceneForm;
   plan?: PresetResult;
   fromSnapshot?: boolean;
+  editingLine?: StudioData;
 };
 export function loadedStep(
   snapshot: RangeSnapshot,
@@ -50,8 +53,12 @@ export function buildStep(
       previous?.snapshot ?? { oop: {}, ip: {} },
     );
     const old = previous?.snapshot;
-    // Changing only the postflop amounts must not erase intentional zeroes.
-    if (
+    // Custom inputs are indexed by OOP/IP, even when a new table or
+    // preflop position is assigned. The copied weights have not changed.
+    if (old?.line === "custom") {
+      snapshot.overrides = old.overrides;
+      snapshot.source = old.source;
+    } else if (
       old &&
       old.table === snapshot.table &&
       old.seats.oop === snapshot.seats.oop &&
@@ -79,7 +86,10 @@ export function buildStep(
         weights[combo] = old[key][combo] ?? 0;
       snapshot = changeSeat(snapshot, key, weights, old.overrides[key]);
     }
-    if (old.source.kind === "imported") snapshot.source = old.source;
+    if (old.source.kind === "imported") {
+      const origin = old.source.label.split(" · Unraked copy")[0];
+      snapshot.source = {kind:"imported", label: (plan.costs ? origin+" · "+base.source.label:origin).slice(0,120).trim()};
+    }
   }
   return { snapshot, baseline: base, plan, form: f };
 }
@@ -88,22 +98,23 @@ export function importedStep(
   side: Side,
   weights: RangeSnapshot[Side],
   unit: "percent" | "fraction" | "workspace",
+  operation: import("./range-notation.ts").RangeOperation="replace",
 ): SceneStep {
   // Replacing a whole seat also sets all omitted physical combos to zero.
   const snapshot = changeSeat(step.snapshot, side, weights, allCombos);
   const scale =
     unit === "percent" ? "0-100%" : unit === "fraction" ? "0-1" : "workspace";
+  const operationLabel = side.toUpperCase() + " " + scale + (operation === "replace" ? "" : " · " + operation);
   const prior =
-    snapshot.source.kind === "imported" ? " · " + snapshot.source.label : "";
+    snapshot.source.kind === "imported" || step.plan?.costs ? " · " + snapshot.source.label : "";
   return {
     ...step,
     snapshot: {
       ...snapshot,
       source: {
         kind: "imported",
-        label: ("Range Studio · " + side.toUpperCase() + " " + scale + prior)
-          .slice(0, 120)
-          .trim(),
+        label: archiveEdit(snapshot.source.label, operationLabel)
+          ?? ("Range Studio · " + operationLabel + prior).slice(0, 120).trim(),
       },
     },
   };
@@ -128,6 +139,32 @@ export function actionText({ seat, action, toCbb }: StudioAction) {
 export function sceneError(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
   switch (msg) {
+    case "range-generator-invalid":
+      return tr("精调参数无效，请检查曲线与比例。", "Check tuning values and the custom curve.");
+    case "range-generator-overrides":
+      return tr("此节点有手牌激活或反击曲线。先保留原模式或明确重置后再精调。", "This node uses edited hand curves. Keep the current mode or explicitly reset those curves first.");
+    case "range-workspace-modified":
+      return tr("编辑文件中的范围、条件或历史不一致，请检查版本。原范围未更改。", "The range file has inconsistent weights, terms or history. Your ranges are unchanged.");
+    case "range-cost-input":
+      return tr("请检查前注与抽水。金额最多两位小数，抽水额、封顶和比例须大于零，比例不超过 100%。", "Check ante and rake. Use up to two decimals and a positive fee, cap or rate up to 100%.");
+    case "range-cost-pot":
+      return tr("抽水不能达到或超过底池。请调整费率、封顶或起收门槛。", "The fee would consume this pot. Change the rate, cap or threshold.");
+    case "range-cost-consent":
+      return tr("当前研究和练习只接收无抽水副本。可保留原条件导出编辑文件。", "Study and Practice accept unraked copies only. Export an editable file to keep all terms.");
+    case "range-line-unsupported":
+      return tr("当前来源没有可还原的双席加注线。可在场景中编辑完整历史和两席。", "No two-seat raise line can be restored. Edit both seats and the history in Scenes.");
+    case "range-line-conflict":
+      return tr("最终覆写与上游容量或锁定存在冲突。已保留双方范围，可在场景中继续编辑。", "Final overrides conflict with reach or locks. Both ranges remain editable in Scenes.");
+    case "range-lock-conflict":
+      return tr("锁定手牌已占用所需组合。请调整联合目标或解除锁定。", "Locked hands conflict with these targets. Adjust or unlock in joint actions.");
+    case "range-lock-invalid":
+    case "range-lock-precision":
+      return tr("锁定比例无效或小于可保存精度。", "Invalid lock or precision below storage limits.");
+    case "range-lock-node":
+    case "range-lock-parent":
+      return tr("该组合未到达此决策。请检查上游范围或先解除锁定。", "No reach at this decision. Check the parent range or unlock the hand first.");
+    case "range-lock-protected":
+      return tr("会改动已锁定的行动比例，未应用。请先在联合编辑中解除对应锁定。", "Would change locked actions. Unlock those combos in joint actions first.");
     case "profile-target-capacity":
       return tr(
         "同一决策的跟注和加注合计不能超过上游的 100%。",

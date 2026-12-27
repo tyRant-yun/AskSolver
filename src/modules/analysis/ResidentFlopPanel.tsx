@@ -15,7 +15,7 @@ import { url } from "./study-file-info";
 import { productGpuStorage, matchesStoragePlan } from "./storage-selection";
 import { Board } from "../../shared/ui";
 import { connectAnalysis } from "./client";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import {
   dcfrMaxRounds,
   checkpointStride,

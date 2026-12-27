@@ -10,13 +10,8 @@ import {
 } from "../../contracts/research-budget.ts";
 
 export type StopReason = TurnBudgetReceipt["stop"];
-export type Usage = {
-  input: number | null;
-  completion: number | null;
-  reasoning: number | null;
-  cacheHit?: number | null;
-  cacheMiss?: number | null;
-};
+import {meteredUsage,type ReportedUsage} from "../../contracts/research-pricing.ts";
+export type Usage = ReportedUsage;
 // Deterministic, bounded routing: never spend an extra model call on classifying the request.
 export function routeResearch(
   config: AgentConfig,
@@ -108,6 +103,7 @@ export function turnBudget(
   let localLimit = false,
     beforeCharge = 0,
     pending = false;
+  const log: (Usage|undefined)[]=[];
   const operations = new Set<string>();
   const missingEvidence = new Set<string>();
   const providerFinishes: NonNullable<TurnBudgetReceipt["providerFinishes"]> = [];
@@ -149,6 +145,7 @@ export function turnBudget(
   function finish(usage?: Usage) {
     if (!pending) return;
     pending = false;
+    log.push(usage);
     if (usage?.input == null) knownInput = false;
     else input += usage.input;
     if (usage?.completion == null) {
@@ -188,9 +185,21 @@ export function turnBudget(
     semantic++;
     return true;
   }
-  function fallback(why: StopReason) {
+  function fallback(why: StopReason,en=false) {
     partial = true;
     stop = why;
+    if(why==="provider-error"){
+      const finish=providerFinishes.at(-1);
+      const issue=finish==="rate-limit"?["模型服务已限流。请稍后再试","Provider rate limit reached. Try again later"]:
+        finish==="auth"?["模型服务拒绝授权。请检查密钥与模型权限","Provider rejected access. Check credentials and model access"]:
+        finish==="server"?["模型服务暂时不可用。请稍后再试","Provider unavailable. Try again later"]:
+        finish==="protocol"?["回复格式与所选接口不符。请核对协议和模型","Check the model and response format"]:
+        ["网络中断或超时，服务商可能已计费","Connection lost or timed out. The provider may have billed the request"];
+      return en ? "Partial local result. "+issue[1]+". No automatic retry. "+
+        (operations.size?"Review the checked sources. Missing steps remain unresolved.":"No verified results were obtained.")
+        : "本机阶段性结果（不是模型结论）。"+issue[0]+"。未自动重试。"+
+         (operations.size?"已核实的内容见本轮来源，缺失步骤仍待核对。":"本轮尚无足够的已核验证据。");
+    }
     return (
       `本机阶段性结果（不是模型结论）：${reasonText[why]}。` +
       (operations.size
@@ -227,6 +236,7 @@ export function turnBudget(
       inputTokens: knownInput&&!pending ? input : null,
       completionTokens: knownCompletion&&!pending ? completion : null,
       reasoningTokens: knownReasoning&&!pending ? reasoning : null,
+      ...meteredUsage(pending?[...log,undefined]:log,config.prices),
       chargedCompletionUpperBound: charged+(pending?beforeCharge:0),
       synthesis,
       status: partial ? "partial" : "complete",

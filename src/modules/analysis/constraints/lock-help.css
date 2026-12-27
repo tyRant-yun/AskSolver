@@ -1,0 +1,139 @@
+/* Help occupies its own row in the existing header. No overlay or nested
+   dialog, and the editor and submission controls remain mounted. */
+.rl-lock .rl-lock-context.pl-heading {
+  display: flex;
+  flex-wrap: wrap;
+}
+.riverline-study .rl-lock .pl-heading > select {
+  flex: 1 1 160px;
+  max-width: 260px;
+  margin-inline-start: auto;
+}
+.riverline-study .rl-lock :is(button.rl-lock-hint, .rl-lock-guide-heading button) {
+  min-height: 24px;
+  min-width: 24px;
+  padding: 3px;
+  gap: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--hu-focus);
+  vertical-align: middle;
+  font-size: 12px;
+  font-weight: 500;
+}
+.riverline-study .rl-lock button.rl-lock-guide-link {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.riverline-study .rl-lock-context > button.rl-lock-guide-link {
+  margin-inline-start: auto;
+  min-height: 33px;
+}
+.riverline-study .rl-lock button.rl-lock-hint[aria-expanded="true"] {
+  background: var(--hu-selected);
+  border-color: var(--hu-focus);
+}
+.riverline-study .rl-lock :is(button, input, select, .rl-lock-guide):focus-visible {
+  outline: 2px solid var(--hu-focus);
+  outline-offset: -2px;
+}
+.rl-lock .rl-lock-guide {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-height: min(26dvh, 180px);
+  background: var(--study-panel);
+  color: var(--study-text);
+  padding: 0 12px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--lock-line);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scroll-padding-top: 34px;
+}
+.rl-lock .rl-lock-guide[hidden] { display: none; }
+.rl-lock .rl-lock-guide-heading {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--study-panel);
+  padding-block: 4px;
+}
+.rl-lock .rl-lock-guide-heading h3 { font-size: 13px; }
+.rl-lock .rl-lock-guide :is(ol, p) { color: inherit; margin: 0; }
+.rl-lock .rl-lock-guide ol { padding-inline-start: 1.5em; }
+.rl-lock .rl-lock-guide li + li { margin-top: 3px; }
+.rl-lock .rl-lock-practice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 5px;
+}
+.riverline-study .rl-lock .rl-lock-practice input {
+  min-height: 26px;
+  width: 84px;
+  padding: 3px 6px;
+}
+.rl-lock .rl-lock-practice output { font-weight: 650; color: var(--hu-focus); }
+.rl-lock .rl-lock-practice small { font-size: 12px; color: var(--study-muted); }
+.rl-lock .rl-lock-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.rl-lock .rl-lock-caption {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--study-muted);
+}
+.riverline-study .rl-lock .rl-lock-field > :is(input, select) {
+  width: 100%;
+  margin-block-start: auto;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.rl-lock .pl-editor aside > .rl-lock-caption { margin-top: 8px; }
+.rl-lock .rl-lock-caption + .rl-lock-tabs { margin-top: 3px; }
+.rl-lock .rl-lock-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+.rl-lock .rl-lock-notice > [role="alert"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rl-lock .rl-lock-footer [role="status"]:has(.rl-lock-notice) {
+  height: auto;
+  max-height: max(84px, 24dvh);
+}
+@media (max-width: 480px) {
+  .rl-lock .rl-lock-fields { grid-template-columns: minmax(0, 1fr); }
+  .rl-lock .rl-lock-context { gap: 4px 6px; }
+  .rl-lock .rl-lock-guide { padding-inline: 8px; }
+  .rl-lock .rl-lock-pair { padding: 8px; gap: 4px; }
+  .rl-lock .rl-lock-pair > div { min-width: 0; overflow-wrap: anywhere; }
+}
+/* On very short windows keep both the instructions and the footer
+   reachable rather than allowing the auto rows to squeeze out the editor. */
+@media (max-height: 520px), (max-width: 480px) and (max-height: 660px) {
+  .rl-lock:has(.rl-lock-guide:not([hidden]), .rl-lock-notice) {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .rl-lock:has(.rl-lock-guide:not([hidden]), .rl-lock-notice) .rl-lock-scroll { overflow: visible; }
+  .rl-lock .rl-lock-guide { max-height: none; }
+  .rl-lock .rl-lock-footer [role="status"]:has(.rl-lock-notice) { max-height: none; }
+}

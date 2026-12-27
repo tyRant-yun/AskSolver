@@ -64,9 +64,6 @@ const english = {
   "固定 BB": "Fixed BB",
   下一手: "Next hand",
   开始练习: "Start practice",
-  练习配色: "Table theme",
-  日间: "Day",
-  夜间: "Night",
   "有一手旧格式牌局尚未结束。可保留原记录并归档，以开始 HU 练习。":
     "A hand in an older format is still open. Archive it to keep the record and start heads-up practice.",
   管理旧对局: "Manage earlier hand",

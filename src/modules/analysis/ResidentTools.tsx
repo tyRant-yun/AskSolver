@@ -9,7 +9,7 @@ import type {
 import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import { rangeText } from "./range-text";
 import { newStudyDraft } from "./study-draft";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import "./ResidentTools.css";
 
 type Saved = NonNullable<ResidentStudyView["saved"]>;

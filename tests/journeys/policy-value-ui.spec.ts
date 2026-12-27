@@ -48,7 +48,7 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
     if(request.action==="resume")rootStatus="running";
     if(request.action==="cancel")rootStatus="cancelled";
     return json(route,{status:rootStatus,archiveSha256:archive,physicalPath:[],jobId:rootStatus==="idle"?null:jobId,evaluatorSha256:rootStatus==="idle"?null:evalHash,
-      bankProgress:{completed:rootStatus==="idle"?0:3,total:rootStatus==="idle"?0:12},readiness:{equity:"deferred",ev:"deferred","action-ev":"deferred"},error:null});
+      bankProgress:{completed:rootStatus==="idle"?0:rootStatus==="complete"?12:3,total:rootStatus==="idle"?0:12},readiness:rootStatus==="complete"?{equity:"ready",ev:"ready","action-ev":"ready"}:{equity:"deferred",ev:"deferred","action-ev":"deferred"},error:null});
   });
   await page.goto("/solver/real?new=1&offlineStudy="+study+"&offlineProfile=solutions");
   // The actual product may omit the global language selector in archive mode;
@@ -57,8 +57,8 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   if(await language.count())await language.selectOption(locale);
   const workbench=page.locator(".hu-research-workbench");
   await expect(workbench).toHaveAttribute("data-policy-eq","loading");
-  await expect(workbench).toHaveAttribute("data-policy-ev","deferred");
   await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","running");
+  await expect(workbench).toHaveAttribute("data-policy-ev","loading");
   const b=await page.locator(".hu-compact-identity").boundingBox(), a=await page.locator(".hu-compact-actions").boundingBox();
   expect(b).not.toBeNull();expect(a).not.toBeNull();expect(b!.x+b!.width).toBeLessThanOrEqual(a!.x+1);
   const rootSummary=await page.locator(".policy-root-status summary").boundingBox();
@@ -68,10 +68,15 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   const readings=page.locator(".rl-node-readings");
   if(await readings.isVisible())await expect(readings).toContainText("—");
   await page.screenshot({path:testInfo.outputPath(`policy-pending-${locale}-${width}.png`)});
+  const anchor=page.locator(".rl-study-return");
+  const initial=await anchor.boundingBox();
+  await expect.soft(page.locator(".rl-quality-badge")).toBeVisible({timeout:350});
+  await expect.soft(page.locator(".rl-source-status")).toBeVisible({timeout:350});
   eq.release();
   await expect(workbench).toHaveAttribute("data-policy-eq","ready");
   await expect(workbench).toHaveAttribute("data-policy-ev","loading");
-  await expect.poll(()=>evRequests).toBe(1);
+  // A managed root must not start a foreground EV request while the job runs.
+  expect(evRequests).toBe(0);
   if(await readings.isVisible()){await expect(readings).toContainText("60.00%");await expect(readings).toContainText("—");}
   await page.screenshot({path:testInfo.outputPath(`policy-equity-only-${locale}-${width}.png`)});
   const next=page.getByRole("button",{name:en?"Check · follow this line":"过牌 · 走这条线",exact:true});
@@ -83,6 +88,13 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   if(await readings.isVisible())await expect(readings).toContainText("2 bb");
   await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","running");
   await page.screenshot({path:testInfo.outputPath(`policy-child-ready-${locale}-${width}.png`)});
+  await expect.soft(page.locator(".policy-current-status [data-state=ready]:visible")).toHaveCount(0,{timeout:350});
+  await expect.soft(page.getByRole("button",{name:/AI · (节点已绑定|Node connected)/})).toHaveCount(0,{timeout:350});
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-node-bound","true");
+  expect(await anchor.boundingBox()).toEqual(initial);
+  for(const node of [".rl-source-status",".rl-quality-badge"]){
+    expect.soft(await page.locator(node).evaluate(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1)).toBe(true);
+  }
   const root=page.locator(".policy-root-status summary");await root.click();
   await page.getByRole("button",{name:en?"Pause":"暂停",exact:true}).click();
   await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","paused");
@@ -92,6 +104,16 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","cancelled");
   await page.reload();
   await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","cancelled");
+  expect(modes.filter(x=>x==="values:")).toHaveLength(0);
+  rootStatus="complete";
+  await page.goto("/solver/real?new=1&offlineStudy="+study+"&offlineProfile=solutions");
+  await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","complete");
+  await expect(workbench).toHaveAttribute("data-policy-ev","ready");
+  expect(modes.filter(x=>x==="values:")).toHaveLength(1);
+  await expect(page.locator(".policy-root-status summary")).toBeHidden({timeout:500});
+  await page.getByRole("button",{name:en?"Archive details":"档案详情",exact:true}).click();
+  await expect(page.getByRole("dialog").locator(".policy-root-metrics")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("12/12");
   expect(starts).toBe(1);expect(errors).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  });

@@ -10,6 +10,7 @@ import { chromium, expect, type Page } from "@playwright/test";
 import { z } from "zod";
 import { startRuntime } from "../../runtime/server.ts";
 import { compactPin } from "../../runtime/go-solver-assets.ts";
+import { adaptiveLock } from "../../runtime/research/paired-worker.ts";
 import { readPairedReceipt } from "../../runtime/research/paired-evidence.ts";
 import { measureControls, expectStableControls } from "../helpers/ui-layout.ts";
 
@@ -155,8 +156,8 @@ test("real study import, physical lock and deal navigation, paired evidence and 
     await input("弃牌 %").fill("100");
     await btn("应用到 5 手").click();
     await btn("双方重求").click();
-    await dialog.getByLabel("每侧轮数上限").fill("1");
-    await dialog.getByLabel("目标占根池 %").fill("0.000001");
+    await input("每侧轮数上限").fill("1");
+    await input("目标占根池 %").fill("0.000001");
     await btn("预检成本").click();
     await btn("确认计算").click();
     await expect(btn("导出证据")).toBeVisible();
@@ -222,11 +223,12 @@ test("real study import, physical lock and deal navigation, paired evidence and 
     await input("弃牌 %").fill("75");
     await btn("应用到 1 手").click();
     await btn("双方重求").click();
-    await dialog.getByLabel("每侧轮数上限").fill("4096");
+    await input("每侧轮数上限").fill("4096");
     await btn("预检成本").click();
-    await expect(status).toContainText("预算");
+    await expect(status.getByRole("alert")).toContainText(adaptiveLock
+      ? /配对计算量.*需要.*上限 250,000,000.*双方重求/ : "当前计算模块未报告具体限额");
     await expect(primary).toHaveText("预检成本");
-    await dialog.getByLabel("每侧轮数上限").fill("1024");
+    await input("每侧轮数上限").fill("1024");
     await btn("预检成本").click();
     await btn("确认计算").click();
     await btn("取消作业").click();

@@ -15,6 +15,9 @@ import {
   workerLaunch,
   type WorkerRequest,
 } from "../../runtime/engines/resident-worker-contract.ts";
+import { nativeVolume } from "../../runtime/engines/resident-volume.ts";
+import { workspaceCapacity } from "../../runtime/desktop-storage.ts";
+import { gpuResourcesFit } from "../../contracts/solver/gpu-preflight.ts";
 import { fullWatchdog } from "../../runtime/engines/resident-recovery.ts";
 
 const run = promisify(execFile);
@@ -112,6 +115,45 @@ const input = "input with spaces.json",
   archive = "archive.rls",
   cancel = "cancel";
 const lease = { leasePath: "source.receipt.json", leaseSha256: digest };
+
+test("authenticated per-volume admission covers solve and lease resume and respects old worker limits",()=>{
+  const M=2**20;
+  const root=tmpdir();
+  const prior={...install,evaluationRoot:root};
+  const host={...prior,storageTargets:{...install.storageTargets,libraryBudget:"workspace-bytes/1" as const}};
+  const space=workspaceCapacity(81*1024*M,80*1024*M+129);
+  const quote=nativeVolume(space,host,200*M,110*M,true);
+  const legacy=nativeVolume(space,prior,200*M,110*M,true);
+  assert.equal(legacy.libraryBytes,undefined);
+  assert.equal(legacy.resources[1].availableBytes,0);
+  assert(!gpuResourcesFit(legacy.resources));
+  assert(gpuResourcesFit(quote.resources));
+  assert.equal(quote.libraryBytes,space.usedBytes+space.availableBytes);
+  assert.equal(quote.resources[1].availableBytes,space.availableBytes);
+  assert.equal(quote.limitMiB,Math.ceil((space.availableBytes-110*M)/M));
+  const boundary=nativeVolume(space,host,space.availableBytes,110*M,true);
+  assert(gpuResourcesFit(boundary.resources));
+  assert(!gpuResourcesFit(nativeVolume(space,host,space.availableBytes+1,110*M,true).resources));
+  assert(!gpuResourcesFit(nativeVolume(workspaceCapacity(2*M,2_000_000*M),host,1_000_000*M+1,0,true).resources));
+  const restricted=workspaceCapacity(81*1024*M,80*1024*M,81*1024*M+4);
+  assert(!gpuResourcesFit(nativeVolume(restricted,host,5).resources));
+  for(const mode of ["policy","compact"] as const){
+    const intent=storageIntentForMode(mode);
+    const reqs: WorkerRequest[]=[
+      {op:"solve",plan,input,archive,cancel,target:{...nativeTarget(host,plan,intent),limitMiB:quote.limitMiB},libraryBytes:quote.libraryBytes},
+      {op:"resume",archive,lease,intent,limitMiB:quote.limitMiB,libraryBytes:quote.libraryBytes},
+    ];
+    for (const req of reqs) {
+      const args=workerLaunch(host,req,300).args;
+      const key=args.indexOf("--library-bytes");
+      assert(key>0 && args.lastIndexOf("--library-bytes")===key);
+      assert.equal(args[key+1],String(space.libraryBytes));
+      assert.throws(()=>workerLaunch(prior,req,300),/CUDA_STORAGE_TARGET_UNAVAILABLE/);
+      for(const bad of [0, -1, 2**53, NaN, undefined])
+        assert.throws(()=>workerLaunch(host,{...req,libraryBytes:bad} as WorkerRequest,300),/CUDA_FULL_DISK/);
+    }
+  }
+});
 
 // No device, Solver checkout, third-party Python packages or global site imports.
 // Exercise the exact argv passed to execFile, including the progress wrapper.

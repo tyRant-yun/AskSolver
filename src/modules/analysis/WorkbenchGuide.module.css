@@ -6,9 +6,9 @@
   width: min(92vw, 640px);
   max-height: 85dvh;
   overflow: auto;
-  color: #172e32;
-  background: #fbfaf6;
-  border: 1px solid #ded6ca;
+  color: var(--workspace-text);
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-line);
   border-radius: 14px;
   padding: 16px clamp(14px, 4vw, 27px) 24px;
   font:
@@ -16,7 +16,7 @@
     sans-serif;
 }
 .guide::backdrop {
-  background: #101f2a80;
+  background: var(--veil);
 }
 .guide header {
   display: flex;
@@ -27,15 +27,15 @@
   top: -16px;
   padding-block: 8px;
   background: inherit;
-  border-bottom: 1px solid #e1dcd0;
+  border-bottom: 1px solid var(--workspace-line);
 }
 .guide button {
-  border: 1px solid #c9b9ac;
+  border: 1px solid var(--edge-control);
   border-radius: 6px;
   padding: 4px 8px;
   font: inherit;
   color: inherit;
-  background: #fff;
+  background: var(--workspace-panel);
   cursor: pointer;
 }
 .guide h2 {
@@ -45,5 +45,17 @@
   margin-block: 0.5em;
 }
 .guide a {
-  color: #a73c20;
+  color: var(--workspace-accent);
 }
+.guide details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--workspace-line);
+}
+.guide summary {
+  padding-block: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide details[open] { padding-bottom: 8px; }

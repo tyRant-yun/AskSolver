@@ -172,7 +172,7 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
                       height: h + "%",
                       bottom:
                         isEv && value! < 0 ? 50 - h + "%" : isEv ? "50%" : "0",
-                      background: value! < 0 ? "#ad6266" : "#5789b1",
+                      background: value! < 0 ? "var(--critical)" : "var(--info)",
                     }}
                   />
                 )}

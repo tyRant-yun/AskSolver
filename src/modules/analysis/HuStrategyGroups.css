@@ -22,7 +22,7 @@
 }
 .hu-group-tools button[aria-pressed="true"],
 .hu-group-study button[aria-pressed="true"] {
-  outline: 2px solid #467dad;
+  outline: 2px solid var(--indicator);
   outline-offset: -2px;
 }
 .hu-group-grid {
@@ -65,7 +65,7 @@
 }
 .hu-group-track {
   display: block;
-  background: #e2eaf0;
+  background: var(--interaction-down);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -77,13 +77,13 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #f8fafb;
-  color: #18324a;
+  background: var(--workspace-wash);
+  color: var(--workspace-text);
 }
 .hu-group-cell > span {
   position: absolute;
   inset: 0 auto 0 0;
-  background: #efce8d;
+  background: var(--hu-category-fill);
   z-index: -1;
 }
 .hu-group-cell > b {
@@ -102,8 +102,8 @@
   white-space: nowrap;
 }
 .hu-group-status {
-  border-top: 1px solid #e1ecf2;
-  color: #41596c;
+  border-top: 1px solid var(--workspace-line);
+  color: var(--workspace-muted);
 }
 .hu-group-detail {
   display: grid;
@@ -122,7 +122,7 @@
 }
 .hu-group-rollup > span {
   font-size: 10px;
-  color: #465d70;
+  color: var(--workspace-muted);
 }
 .hu-group-study .hu-group-rollup button {
   flex: 1 0 auto;
@@ -134,8 +134,7 @@
   text-align: left;
   gap: 2px;
   padding: 2px 6px;
-  border-inline-start-width: 5px;
-  background: #f4f9fc;
+  background: var(--workspace-wash);
 }
 .hu-group-rollup button span {
   font-size: clamp(9px, 0.8vw, 13px);
@@ -186,6 +185,5 @@
   max-height: 108px;
 }
 .hu-research-workbench .hu-group-rollup button[data-accent] {
-  border-inline-start: 5px solid var(--hu-action-color);
-  background: color-mix(in srgb, var(--hu-action-color) 14%, white);
+  background: color-mix(in srgb, var(--hu-action-color) 14%, var(--study-panel));
 }

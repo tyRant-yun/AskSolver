@@ -1,11 +1,11 @@
 import {z} from "zod";
-import { answerCoverage, publicEvidenceRef, turnAttempt } from "./research-harness";
-import { rangeAnalyzeResult,rangeContrastResult } from "./research-matrix";
+import { answerCoverage, publicEvidenceRef, turnAttempt } from "./research-harness.ts";
+import { rangeAnalyzeResult,rangeContrastResult } from "./research-matrix.ts";
 
-// Additive transient event; never persist this in strict Notebook v1. The
-// terminal attempt must independently confirm the receipt before display.
-export const coachEvidenceEvent=z.strictObject({
-  type:z.literal("coach-evidence"),turn:z.uuid(),ref:publicEvidenceRef,
+// The transient event and its authorizing attempt are never stored. Only
+// the bound reading can be retained after terminal coverage is confirmed.
+export const coachGroupReading=z.strictObject({
+  ref:publicEvidenceRef,
   data:z.union([rangeAnalyzeResult,rangeContrastResult]),
 }).superRefine(({ref,data},ctx)=>{
   const contrast="relation" in data;
@@ -15,6 +15,10 @@ export const coachEvidenceEvent=z.strictObject({
      JSON.stringify(ref.identity)!==JSON.stringify(data.proof.identity) ||
      (ref.read==="verified-reuse")!==(data.proof.cache==="verified-reuse"))
     ctx.addIssue({code:"custom",message:"Coach receipt does not bind this source/group"});
+});
+export type CoachGroupReading=z.infer<typeof coachGroupReading>;
+export const coachEvidenceEvent=coachGroupReading.safeExtend({
+  type:z.literal("coach-evidence"),turn:z.uuid(),
 });
 export type CoachEvidenceEvent=z.infer<typeof coachEvidenceEvent>;
 

@@ -8,6 +8,7 @@ import {
 } from "./range-studio-calibration.ts";
 import type { HandActivation, ReactionShape } from "./range-studio-profile.ts";
 
+import { curveLog } from "./studio-curve-math.ts";
 export const jointModelVersion = "six-max-joint/1";
 
 // Each row contains fitted coefficients, in feature order below. Separate
@@ -39,8 +40,8 @@ const trained = {
   },
 };
 
-function features(label: string, rank: number) {
-  const m = handMorphology(label),
+function features(label: string, rank: number, legacyCurves = false) {
+  const m = handMorphology(label, legacyCurves),
     hi = Math.round(m.high * 12),
     lo = Math.round(m.low * 12);
   // Number of QQ+, AK combos removed from a 34-combo proxy for the
@@ -52,7 +53,7 @@ function features(label: string, rank: number) {
   const connector = m.pair ? 0 : Math.max(0, 4 - (hi - lo)) / 3;
   const wheel = hi === 12 && lo <= 3 ? (lo + 1) / 4 : 0;
   const vector = [
-    -Math.log(0.035 + rank / 169),
+    -(legacyCurves ? Math.log : curveLog)(0.035 + rank / 169),
     m.high,
     m.low,
     m.suited,
@@ -70,7 +71,9 @@ function features(label: string, rank: number) {
     m.valuePeak,
     m.ace * m.suited,
     Number(label[0] === "K") * m.suited,
-    m.pairRank ** 4,
+    legacyCurves
+      ? m.pairRank ** 4
+      : m.pairRank * m.pairRank * (m.pairRank * m.pairRank),
   ];
   const polar =
     m.wheelAce * 0.9 +
@@ -80,6 +83,9 @@ function features(label: string, rank: number) {
   return { label, vector, polar };
 }
 const hands = orderedHandClasses.map((hand, i) => features(hand.label, i));
+const legacyHands = orderedHandClasses.map((hand, i) =>
+  features(hand.label, i, true),
+);
 const dot = (x: number[], coefs: number[]) =>
   x.reduce((sum, v, i) => sum + v * coefs[i], 0);
 
@@ -124,23 +130,27 @@ export function jointCurves(
   stage: keyof typeof trained,
   shape: ReactionShape,
   linear: readonly (HandActivation & { hand: { label: string } })[],
+  legacyCurves = false,
 ) {
   const model = trained[stage];
   const onward: Record<string, HandCurve> = {},
     response: Record<string, HandCurve> = {};
-  hands.forEach(({ label, vector, polar }, i) => {
-    const seed = linear[i];
-    if (seed.hand.label !== label) throw Error("range-model-hand");
-    const prior = -(seed.onset + seed.width * 0.5) / 1.65;
-    onward[label] = {
-      score: 0.75 * 1.8 * dot(vector, model.continue) + 0.25 * prior,
-      width: 1,
-    };
-    response[label] = {
-      score:
-        1.6 * dot(vector, model.raise) + (shape === "polar" ? 2.2 * polar : 0),
-      width: 1,
-    };
-  });
+  (legacyCurves ? legacyHands : hands).forEach(
+    ({ label, vector, polar }, i) => {
+      const seed = linear[i];
+      if (seed.hand.label !== label) throw Error("range-model-hand");
+      const prior = -(seed.onset + seed.width * 0.5) / 1.65;
+      onward[label] = {
+        score: 0.75 * 1.8 * dot(vector, model.continue) + 0.25 * prior,
+        width: 1,
+      };
+      response[label] = {
+        score:
+          1.6 * dot(vector, model.raise) +
+          (shape === "polar" ? 2.2 * polar : 0),
+        width: 1,
+      };
+    },
+  );
   return { onward, response };
 }

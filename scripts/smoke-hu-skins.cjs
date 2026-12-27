@@ -1,3 +1,4 @@
+const { chooseAppearance } = require("./product-appearance.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -5,7 +6,7 @@ const { fork } = require("node:child_process");
 const { chromium, expect } = require("@playwright/test");
 
 const root = path.resolve(__dirname, "..");
-const out = path.join(root, ".artifacts", "hu-skins");
+const out = path.join(root, ".artifacts", "product-appearance");
 fs.mkdirSync(out, { recursive: true });
 const data = fs.mkdtempSync(path.join(out, "runtime-"));
 const child = fork(path.join(root, "runtime", "server.ts"), ["--serve"], {
@@ -68,7 +69,7 @@ async function solveTinyFlop(url) {
   }
   const check = { bet: "", raise: "" };
   const c = await call("real_case_create", {
-    name: "三皮肤同解验收 · 本机原生",
+    name: "三套外观同解验收 · 本机原生",
     board: ["Qh", "Qs", "Js"],
     pot: 200,
     stack: 1000,
@@ -116,9 +117,9 @@ async function solveTinyFlop(url) {
 
 async function audit(page) {
   return page.evaluate(() => {
-    const root = document.querySelector("main[data-hu-skin]");
+    const root = document.querySelector(".riverline-study");
     const names = [
-      ".fisher-hu-workbench",
+      ".hu-research-workbench",
       ".hu-path",
       ".hu-center",
       ".hu-right",
@@ -130,8 +131,16 @@ async function audit(page) {
       if (!node) throw Error("missing layout region: " + selector);
       return node;
     });
-    const rgb = (value) =>
-      (value.match(/[0-9.]+/g) || []).map(Number).slice(0, 4);
+    // Chromium serializes color-mix as color(srgb ...), with components
+    // scaled to 0..1. Ask the renderer for sRGB bytes for either syntax.
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d", {willReadFrequently: true});
+    const rgb = (value) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
     const effective = (element) => {
       const layers = [];
       for (let n = element; n; n = n.parentElement) {
@@ -195,20 +204,12 @@ async function audit(page) {
         rgb(style.outlineColor),
         effective(focus.parentElement),
       ),
-      canvas: getComputedStyle(root).backgroundColor,
+      canvas: getComputedStyle(root).getPropertyValue("--workspace-bg"),
     };
   });
 }
 
-const labels = [
-  ["glass", "蓝灰微玻璃"],
-  ["silver", "雾银工作站"],
-  ["felt", "纸牌与墨绿"],
-];
-const themes = [
-  ["day", "日间"],
-  ["night", "夜间"],
-];
+const themes = ["coral", "porcelain", "obsidian"];
 const exe =
   process.env.RIVERLINE_CHROMIUM ||
   [
@@ -228,139 +229,125 @@ const exe =
       [1024, 576],
     ]) {
       const page = await browser.newPage({
+        locale: "zh-CN",
         viewport: { width, height },
         reducedMotion: "no-preference",
       });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(url);
-      const app = page.locator("main[data-hu-skin]");
-      const shell = app.locator(".fisher-hu-workbench");
-      const styleSelect = app.getByRole("combobox", {
-        name: "界面风格",
-        exact: true,
-      });
+      const app = page.locator("html");
+      const shell = page.locator(".hu-research-workbench");
       const btn = (name) =>
-        app.getByRole("button", { name, exact: true }).first();
+        page.getByRole("button", { name, exact: true }).first();
+      const picker = page.locator(".product-appearance-toggle");
       await expect(shell.locator(".hu-main-matrix button")).toHaveCount(169, {
         timeout: 25000,
+      }).catch(async (error) => {
+        console.error((await page.locator("body").innerText()).slice(0, 400));
+        throw error;
       });
-      await expect(app).toHaveAttribute("data-hu-skin", "glass");
-      await expect(styleSelect).toHaveValue("glass");
-      await expect(styleSelect.getByRole("option")).toHaveText(
-        labels.map(([, name]) => name),
-      );
+      await expect(app).toHaveAttribute("data-product-appearance", "coral");
       let baseline;
       const palettes = new Set();
-      for (const [id, name] of labels) {
-        await styleSelect.selectOption({ label: name });
-        await expect(app).toHaveAttribute("data-hu-skin", id);
-        for (const [tone, label] of themes) {
-          await btn(label).click();
-          await expect(btn(label)).toHaveAttribute("aria-pressed", "true");
-          await expect(app).toHaveAttribute(
-            "data-hu-visual",
-            tone === "day" ? "day" : "matte",
-          );
-          await btn("日间").focus();
-          await page.keyboard.press("Tab");
-          await expect(btn("夜间")).toBeFocused();
-          // Audit committed appearance, not the intermediate color interpolation.
-          await page.evaluate(async () => {
-            await new Promise((resolve) => requestAnimationFrame(resolve));
-            const transitions = document.getAnimations().filter((animation) => {
-              const end = animation.effect?.getComputedTiming().endTime;
-              return Number.isFinite(end) && end <= 250;
-            });
-            await Promise.allSettled(
-              transitions.map((animation) => animation.finished),
-            );
+      for (const id of themes) {
+        await chooseAppearance(page, id);
+        await picker.focus();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.locator('.appearance-menu [aria-checked="true"]'),
+        ).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(picker).toBeFocused();
+        // Audit committed appearance, not the intermediate color interpolation.
+        await page.evaluate(async () => {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const transitions = document.getAnimations().filter((animation) => {
+            const end = animation.effect?.getComputedTiming().endTime;
+            return Number.isFinite(end) && end <= 250;
           });
-          const a = await audit(page);
-          baseline ??= a;
-          assert.deepEqual(a.actionValues, baseline.actionValues);
-          assert(a.actionValues.length >= 2, "native sizing result missing");
-          assert(
-            a.boxes.every((box, i) =>
-              box.every(
-                (value, j) => Math.abs(value - baseline.boxes[i][j]) <= 1,
-              ),
+          await Promise.allSettled(
+            transitions.map((animation) => animation.finished),
+          );
+        });
+        const a = await audit(page);
+        baseline ??= a;
+        assert.deepEqual(a.actionValues, baseline.actionValues);
+        assert(a.actionValues.length >= 2, "native sizing result missing");
+        assert(
+          a.boxes.every((box, i) =>
+            box.every(
+              (value, j) => Math.abs(value - baseline.boxes[i][j]) <= 1,
             ),
-            JSON.stringify({
-              id,
-              tone,
-              boxes: a.boxes,
-              baseline: baseline.boxes,
-            }),
-          );
-          assert.deepEqual(
-            a.blurs,
-            a.blurs.map(() => "none"),
-            id + " broad backdrop blur",
-          );
-          assert(
-            a.viewport[0] <= 2 && a.viewport[1] <= 2 && a.viewport[2] === 0,
-            JSON.stringify(a.viewport),
-          );
-          assert(
-            a.selectedContrast >= 4.5,
-            id +
-              "/" +
-              tone +
-              " selected text contrast: " +
-              a.selectedContrast +
-              " | " +
-              JSON.stringify(a.selectedColors),
-          );
-          assert(
-            a.focusVisible &&
-              a.focusWidth >= 2 &&
-              a.focusStyle !== "none" &&
-              a.focusContrast >= 3,
-            id + "/" + tone + " missing visible focus: " + JSON.stringify(a),
-          );
-          palettes.add(a.canvas);
-          const key = id + "-" + tone + "-" + width + "x" + height;
-          allEvidence[key] = a;
+          ),
+          JSON.stringify({
+            id,
+            boxes: a.boxes,
+            baseline: baseline.boxes,
+          }),
+        );
+        assert.deepEqual(
+          a.blurs,
+          a.blurs.map(() => "none"),
+          id + " broad backdrop blur",
+        );
+        assert(
+          a.viewport[0] <= 2 && a.viewport[1] <= 2 && a.viewport[2] === 0,
+          JSON.stringify(a.viewport),
+        );
+        assert(
+          a.selectedContrast >= 4.5,
+          id +
+            " selected text contrast: " +
+            a.selectedContrast +
+            " | " +
+            JSON.stringify(a.selectedColors),
+        );
+        assert(
+          a.focusVisible &&
+            a.focusWidth >= 2 &&
+            a.focusStyle !== "none" &&
+            a.focusContrast >= 3,
+          id + " missing visible focus: " + JSON.stringify(a),
+        );
+        palettes.add(a.canvas);
+        const key = id + "-" + width + "x" + height;
+        allEvidence[key] = a;
+        await page.screenshot({
+          path: path.join(out, key + ".png"),
+          animations: "disabled",
+        });
+        const popup = app.locator(".hu-tools-popup");
+        await btn("更多").click();
+        await expect(popup).toBeVisible();
+        const blur = await popup.evaluate(
+          (e) => getComputedStyle(e).backdropFilter,
+        );
+        assert.equal(blur, "none");
+        if (width === 1280)
           await page.screenshot({
-            path: path.join(out, key + ".png"),
+            path: path.join(out, key + "-popup.png"),
             animations: "disabled",
           });
-          const popup = app.locator(".hu-tools-popup");
-          await btn("更多").click();
-          await expect(popup).toBeVisible();
-          const blur = await popup.evaluate(
-            (e) => getComputedStyle(e).backdropFilter,
-          );
-          if (id === "glass") {
-            assert.match(blur, /blur\([1-9][0-9.]*px\)/);
-            if (width === 1280)
-              await page.screenshot({
-                path: path.join(out, key + "-popup.png"),
-                animations: "disabled",
-              });
-          } else assert.equal(blur, "none");
-          await page.emulateMedia({ reducedMotion: "reduce" });
-          assert.equal(
-            await popup.evaluate((e) => getComputedStyle(e).animationName),
-            "none",
-          );
-          await page.keyboard.press("Escape");
-          await expect(popup).toBeHidden();
-          await expect(btn("更多")).toBeFocused();
-          await page.emulateMedia({ reducedMotion: "no-preference" });
-        }
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        assert.equal(
+          await popup.evaluate((e) => getComputedStyle(e).animationName),
+          "none",
+        );
+        await page.keyboard.press("Escape");
+        await expect(popup).toBeHidden();
+        await expect(btn("更多")).toBeFocused();
+        await page.emulateMedia({ reducedMotion: "no-preference" });
       }
       assert.equal(
         palettes.size,
-        labels.length * themes.length,
+        themes.length,
         "canvas palettes must be distinct",
       );
       await page.reload();
-      await expect(app).toHaveAttribute("data-hu-skin", "felt");
-      await expect(btn("夜间")).toHaveAttribute("aria-pressed", "true");
+      await expect(app).toHaveAttribute("data-product-appearance", "obsidian");
       assert.deepEqual(errors, []);
-      console.log("PASS three HU skins × two themes:", width + "x" + height);
+      console.log("PASS three product appearances", width + "x" + height);
       await page.close();
     }
     fs.writeFileSync(

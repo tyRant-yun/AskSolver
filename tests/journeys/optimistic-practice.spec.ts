@@ -87,10 +87,30 @@ test("指定局面从转牌开始，保留精确筹码、双席权重和重开�
   await expect(page.getByRole("button", { name: /下注.+12.25/ })).toBeVisible();
   await page.getByRole("button", { name: "复盘所选步骤", exact: true }).click();
   await expect(review).toContainText("无同档 EV");
-  await drill.click();
-  await expect(review).toHaveCount(0);
-  await expect.poll(() => page.url()).not.toBe(url);
-  await expect(area.getByLabel("下注或加注至 bb")).toBeVisible();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  let pending = false;
+  await page.route("**/api/analysis/call", async (route) => {
+    if (route.request().postDataJSON().tool === "game_get" && !pending) {
+      pending = true;
+      await hold;
+    }
+    await route.continue();
+  });
+  const amount = area.getByLabel("下注或加注至 bb");
+  try {
+    await drill.click();
+    await expect(review).toHaveCount(0);
+    await expect.poll(() => page.url()).not.toBe(url);
+    await expect.poll(() => pending).toBe(true);
+    await expect(amount).toBeDisabled();
+    await expect(area.getByRole("button", { name: "下注/加注", exact: true })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(amount).toBeEnabled();
+  await amount.fill("0.66");
+  await expect(amount).toHaveValue("0.66");
   await expect(page.getByText(/提示重练/).first()).toBeVisible();
   await expect(page.getByLabel("当前牌桌", { exact: true })).toContainText(
     "5.01 bb",

@@ -2,6 +2,8 @@ import { connectAnalysis } from "../analysis/client";
 import type { Reply } from "../analysis/domain";
 import type { GameTool } from "./domain";
 
+export class PracticeActionCancelled extends Error {}
+
 export async function gameCall<T>(
   tool: GameTool,
   input: Record<string, unknown> = {},
@@ -46,6 +48,8 @@ export async function gameCall<T>(
     await new Promise((resolve) => setTimeout(resolve, 20 * 2 ** attempt));
     return gameCall(tool, input, attempt + 1, signal);
   }
+  if (!reply.ok && tool === "game_act" && reply.code === "CANCELLED")
+    throw new PracticeActionCancelled(reply.message);
   if (!reply.ok) throw Error(reply.message);
   return reply.data as T;
 }

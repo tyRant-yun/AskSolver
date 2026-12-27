@@ -8,6 +8,10 @@ import { readPairedReceipt, verifyPaired } from "./paired-evidence.ts";
 import {
   pairedBrief,
   effectLabel,
+  observationWindow,
+  experimentQuality,
+  bypassesCheck,
+  bypassExplanation,
   type PairedBrief,
 } from "../../src/modules/analysis/coach-paired.ts";
 
@@ -18,31 +22,97 @@ const signed = (x: number) => (x > 0 ? "+" : "") + value(x);
 export function pairedDescription(raw: unknown, plan: LockPlan) {
   const p = pairedPreview.parse(raw);
   verifyPaired(plan, p);
-  return [
-    "配对实验 " + p.referenceStudyId.slice(0, 10),
-    p.rootBoard.join(" ") + " · 观察根 " + JSON.stringify(p.referenceRoot),
-    seatName(p.actor) +
-      " 锁定 " +
-      p.constraints.length +
-      " 处，共 " +
-      p.constraints.reduce((n, t) => n + t.rows.length, 0) +
-      " 条组合",
-    p.mode === "response"
-      ? "固定对手，分别计算一次最佳回应"
-      : "无锁和受限各最多 " +
-        p.rounds +
-        " 轮，目标 " +
-        p.targetPctPot +
-        "% 底池",
-    "CPU FP64 · " +
-      p.cost.nodes +
-      " 节点 · 预计 " +
-      ((p.cost.estimatedBytes + p.cost.estimatedReaderBytes) / 1048576).toFixed(
-        1,
-      ) +
-      " MiB",
-    "保存对照报告，原档不变",
-  ].join(" · ");
+  const count = p.constraints.length;
+  const hands = p.constraints.reduce((n, t) => n + t.rows.length, 0);
+  const ram = (
+    (p.cost.estimatedBytes + p.cost.estimatedReaderBytes) /
+    1048576
+  ).toFixed(1);
+  const archive = Math.ceil(p.cost.estimatedArchiveBytes / 1048576);
+  function describe(en: boolean) {
+    const t = (cn: string, us: string) => (en ? us : cn);
+    return [
+      t("配对实验 ", "Paired study ") + p.referenceStudyId.slice(0, 10),
+      p.rootBoard.join(" ") + " · " + observationWindow(p.referenceRoot, t),
+      seatName(p.actor) +
+        t(" 锁定 ", " locked at ") +
+        count +
+        t(" 处，共 ", count === 1 ? " point, " : " points, ") +
+        hands +
+        t(" 条组合", hands === 1 ? " hand row" : " hand rows"),
+      p.mode === "response"
+        ? t(
+            "固定对手，分别计算一次最佳回应",
+            "One best response against each fixed opponent",
+          )
+        : t(
+            "无锁和受限各最多 ",
+            "Original and constrained solves, each capped at ",
+          ) +
+          p.rounds +
+          t(" 轮，目标 ", " rounds, target ") +
+          p.targetPctPot +
+          t("% 底池", "% of pot"),
+      experimentQuality(p.qualityBasis, t),
+      "CPU FP64 · " +
+        p.cost.nodes +
+        t(" 节点 · 预计内存 ", " nodes · Estimated RAM ") +
+        ram +
+        " MiB" +
+        t(" · 存档 ", " · Archive ") +
+        archive +
+        " MiB",
+      t(
+        "保存对照报告，原档不变",
+        "Saves a comparison report and preserves the source study",
+      ),
+    ].join(" · ");
+  }
+  return { description: describe(false), descriptionEn: describe(true) };
+}
+
+// In a full turn experiment the responder can avoid every changed node.
+// Verify the opener from physical hands as well as the reported distribution.
+function turnOpening(r: PairedResult) {
+  const root = r.nodes[0];
+  if (
+    r.mode !== "response" ||
+    r.referenceRoot.length ||
+    r.rootBoard.length !== 4 ||
+    root.kind !== "decision" ||
+    root.actions.length < 2 ||
+    root.actor !== r.responder
+  )
+    return;
+  for (const side of [root.source, root.baseline, root.locked]) {
+    const f = side.frequencies;
+    if (!f || f.length !== root.actions.length) return;
+    const weights = root.actions.map(() => 0);
+    let mass = 0;
+    for (const { jointMass, strategy, status, blocked } of side.rows[
+      r.responder
+    ]) {
+      if (!jointMass) continue;
+      if (blocked || status !== "live" || strategy?.length !== f.length) return;
+      mass += jointMass;
+      for (let i = 0; i < f.length; i++) weights[i] += jointMass * strategy[i];
+    }
+    if (
+      !mass ||
+      f.some(
+        (v, i) =>
+          (v === 0) !== (weights[i] === 0) ||
+          Math.abs(weights[i] / mass - v) > 1e-8,
+      )
+    )
+      return;
+  }
+  return root.actions.map((action, i) => ({
+    action,
+    source: root.source.frequencies![i],
+    baseline: root.baseline.frequencies![i],
+    locked: root.locked.frequencies![i],
+  }));
 }
 
 export function summarizePaired(r: PairedResult): PairedBrief {
@@ -94,7 +164,39 @@ export function summarizePaired(r: PairedResult): PairedBrief {
       sample,
     };
   });
+  // Keep actual reach distinct from the same strategy reweighted onto the
+  // source range. A zero-reach continuation cannot teach a decision frequency.
+  const observations = settings.observe.flatMap((path) => {
+    const n = r.nodes.find(
+      (n) => JSON.stringify(n.path) === JSON.stringify(path),
+    );
+    if (!n || n.actor !== s || n.kind !== "decision") return [];
+    const i = n.actions.indexOf("call");
+    if (i < 0) return [];
+    const read = (v: typeof n.source) =>
+      v.reach > 0 ? (v.frequencies?.[i] ?? null) : null;
+    const project = (v: typeof n.source) =>
+      v.reach > 0 && n.source.reach > 0 ? (v.onReference?.[i] ?? null) : null;
+    return [
+      {
+        path,
+        board: n.board,
+        action: "call",
+        callCbb: n.callCbb,
+        potCbb: n.potCbb,
+        sourceReach: n.source.reach,
+        baselineReach: n.baseline.reach,
+        lockedReach: n.locked.reach,
+        source: read(n.source),
+        baseline: read(n.baseline),
+        locked: read(n.locked),
+        baselineOnSource: project(n.baseline),
+        lockedOnSource: project(n.locked),
+      },
+    ];
+  });
   return pairedBrief.parse({
+    ...(observations.length ? { observations, opening: turnOpening(r) } : {}),
     version: r.version,
     jobId: r.jobId,
     evidenceSha256: r.evidenceSha256,
@@ -138,64 +240,110 @@ export function pairedJobBrief(raw: unknown) {
   if (job.status !== "succeeded") throw Error("实验尚未完成。");
   return summarizePaired(readPairedReceipt(job.jobId, job.result));
 }
-export function pairedExplanation(p: PairedBrief) {
+export function pairedExplanation(p: PairedBrief, en = false) {
   const description =
     p.mode === "response"
-      ? "固定对手，比较同一席的最佳回应"
-      : "同窗无锁与受限分别重求";
+      ? en
+        ? "Compare best responses for the same seat against two fixed opponents"
+        : "固定对手，比较同一席的最佳回应"
+      : en
+        ? "Separate unrestricted and constrained solves in the same window"
+        : "同窗无锁与受限分别重求";
+  const text = (zh: string, english: string) => (en ? english : zh);
   const lines = [
-    "配对实验 · " + description + " · " + p.rootBoard.join(" "),
+    text("配对实验 · ", "Paired experiment · ") +
+      description +
+      " · " +
+      p.rootBoard.join(" ") +
+      " · " +
+      observationWindow(p.referenceRoot, text),
+    experimentQuality(p.qualityBasis, text),
+    ...(bypassesCheck(p) ? [bypassExplanation(text)] : []),
     seatName(p.responder) +
-      " 收益 " +
+      text(" 收益 ", " payoff ") +
       value(p.baseline.evBb) +
       " → " +
       value(p.locked.evBb) +
-      " bb，变化 " +
+      text(" bb，变化 ", " bb, change ") +
       signed(p.deltaBb) +
-      " bb。",
-    effectLabel(p.deltaBb, p.deltaBoundsBb) +
-      "。以匹配底池平分为零点，局部差不能相加。",
-    "仅按原策略继续时 " +
+      " bb",
+    effectLabel(p.deltaBb, p.deltaBoundsBb, en) +
+      text(
+        "。以匹配底池平分为零点，局部差不能相加。",
+        ". Zero is an even split of the matched pot. Do not add local differences.",
+      ),
+    text("仅按原策略继续时 ", "Keeping the original strategy ") +
       value(p.sourceBb) +
       " → " +
       value(p.fixedBb) +
-      " bb。",
-    ...(p.mode === "response"
-      ? [
-          "回应增益 " +
-            signed(p.adaptationBb ?? p.locked.evBb - p.fixedBb) +
-            " bb，只针对两套固定对手策略。",
-        ]
-      : [
-          "无锁 " +
-            p.baseline.rounds +
-            " 轮，受限 " +
-            p.locked.rounds +
-            " 轮，" +
-            (p.bothMet ? "两侧均达目标" : "未同时达标") +
-            "。",
-        ]),
+      " bb",
+    p.mode === "response"
+      ? text("回应增益 ", "Adaptation gain ") +
+        signed(p.adaptationBb ?? p.locked.evBb - p.fixedBb) +
+        text(
+          " bb，仅比较面对同一改动对手时调整与不调整的差别。",
+          " bb against the modified opponent, relative to keeping the original strategy.",
+        )
+      : text("无锁 ", "Unrestricted ") +
+        p.baseline.rounds +
+        text(" 轮，受限 ", " rounds, constrained ") +
+        p.locked.rounds +
+        text(" 轮，", " rounds. ") +
+        (p.bothMet
+          ? text("两侧均达目标", "Both targets met")
+          : text("未同时达标", "Both targets were not confirmed")),
     ...(p.deltaBoundsBb
-      ? ["收益差界 [" + p.deltaBoundsBb.map(signed).join(", ") + "] bb。"]
+      ? [
+          text("收益差界 [", "Payoff difference bounds [") +
+            p.deltaBoundsBb.map(signed).join(", ") +
+            "] bb",
+        ]
       : []),
     ...p.points.map(
       (n) =>
-        "路径 " +
+        text("路径 ", "Path ") +
         JSON.stringify(n.path) +
-        "，" +
+        " · " +
         n.count +
-        " 条组合，待跟 " +
+        text(" 条组合，待跟 ", " combos, to call ") +
         n.callCbb / 100 +
-        " bb。" +
-        (n.reach === 0 ? "锁定后未到达，条件 EV 不可用。" : ""),
+        " bb" +
+        (n.reach === 0
+          ? text(
+              "。锁定后未到达，条件 EV 不可用。",
+              ". Unreached after the lock. Conditional EV unavailable.",
+            )
+          : ""),
     ),
-    "依据 " +
+    ...(p.observations ?? []).map((n) => {
+      const fmt = (v: number | null) =>
+        v === null ? text("未到达", "unreached") : (v * 100).toFixed(2) + "%";
+      return (
+        text("路径 ", "Path ") +
+        JSON.stringify(n.path) +
+        text(" 待跟 ", " to call ") +
+        n.callCbb / 100 +
+        text(
+          " bb。范围跟注（各自到达）原档 ",
+          " bb. Range call rates at each respective reach · original ",
+        ) +
+        fmt(n.source) +
+        text("，基线 ", ", baseline ") +
+        fmt(n.baseline) +
+        text(" → 受限 ", " → constrained ") +
+        fmt(n.locked)
+      );
+    }),
+    text("依据 ", "Source ") +
       p.version +
-      " · 原档 " +
+      text(" · 原档 ", " · study ") +
       p.referenceStudyId.slice(0, 12) +
-      " · 回执 " +
+      text(" · 回执 ", " · receipt ") +
       p.evidenceSha256.slice(0, 12) +
-      "。原档未改，本次只保存实验报告。",
+      text(
+        "。原档未改，本次只保存实验报告。",
+        ". Original study unchanged. Only the experiment report was saved.",
+      ),
   ];
   return {
     jobId: p.jobId,

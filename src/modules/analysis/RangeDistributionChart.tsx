@@ -56,6 +56,8 @@ export function RangeDistributionChart({
   equityNotice,
   compact = false,
   equityOnly = false,
+  requestValues,
+  evNotice,
 }: {
   series: [RangeDistributionSeries, RangeDistributionSeries];
   hero?: { player: 0 | 1; combo: string };
@@ -68,6 +70,8 @@ export function RangeDistributionChart({
   equityNotice?: readonly (string | undefined)[];
   compact?: boolean;
   equityOnly?: boolean;
+  requestValues?: () => void;
+  evNotice?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -138,12 +142,12 @@ export function RangeDistributionChart({
             : summary.mass === 0
               ? studyText("zeroReachNoDistribution")
               : !segments
-                ? (metric === "equity" ? equityNotice?.[player] : undefined) ??
+                ? (metric === "equity" ? equityNotice?.[player] : evNotice) ??
                   studyText("incomplete0ForPositiveWeightCombosNoDistribution", metric === "equity" ? "权益" : "EV")
                 : null;
         return { ...item, summary, segments, incompleteProbability, reason };
       }),
-    [series, metric, equityNotice],
+    [series, metric, equityNotice, evNotice],
   );
   // The endpoints are already ordered by the selected metric.
   const low =
@@ -284,7 +288,7 @@ export function RangeDistributionChart({
                   name={`${id}-metric`}
                   value={value}
                   checked={metric === value}
-                  onChange={() => setMetric(value)}
+                  onChange={() => { if(value==="evBb") requestValues?.(); setMetric(value); }}
                 />
                 <span>{value === "equity" ? studyText("equityDistribution") : studyText("evDistribution")}</span>
               </label>

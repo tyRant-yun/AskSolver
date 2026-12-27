@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
+import { pairedHeader } from "../../contracts/research-paired-report.ts";
 import { lockPlan, operations } from "../../contracts/research.ts";
 
 const actions = ["fold", "call"];
@@ -48,4 +49,28 @@ test("no v2 upgrade by inference, legacy validation and replay shape stay intact
   const old = { ...base, rounds: 1000, referencePolicy: "decoded" };
   assert.deepEqual(lockPlan.parse(old), old);
   assert.ok(!lockPlan.safeParse({ ...old, rounds: 1001 }).success);
+});
+
+test("wide paired previews require exact bounded traversal evidence, old receipts stay readable", () => {
+  const cost = pairedHeader.shape.cost;
+  const legacy = {
+    nodes: 19165, pairCells: 76660, terminalCells: 42000, actionCells: [1234, 1234],
+    maxDepth: 9, work: 88936, estimatedBytes: 70000000, estimatedArchiveBytes: 81760,
+    estimatedReaderBytes: 270000000, backend: "cpu-fp64", rounds: 1, vramBytes: 0,
+  };
+  assert.deepEqual(cost.parse(legacy), legacy);
+  const traversal = { protocol: "physical-window-work/1", widths: [2, 2], work: 31995472 };
+  const current = {
+    ...legacy, nodes: 31124, pairCells: 124496, terminalCells: 85072, actionCells: [19216, 19216],
+    work: 33477520, estimatedBytes: 81963264, estimatedArchiveBytes: 82116, estimatedReaderBytes: 269161504,
+    traversal,
+  };
+  assert.deepEqual(cost.parse(current), current);
+  for (const invalid of [
+    { traversal: undefined }, { traversal: { ...traversal, protocol: "other" } },
+    { traversal: { ...traversal, widths: [1, 4] } }, { traversal: { ...traversal, widths: [3, 1] } },
+    { work: current.work - 1 }, { traversal: { ...traversal, work: traversal.work - 1 } },
+    { terminalCells: current.terminalCells - 1 }, { actionCells: [19215, 19217] },
+    { nodes: 31125 }, { rounds: 2 }, { work: 1044975280, rounds: 4096 },
+  ]) assert.equal(cost.safeParse({ ...current, ...invalid }).success, false, JSON.stringify(invalid));
 });

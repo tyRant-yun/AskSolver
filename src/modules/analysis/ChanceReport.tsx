@@ -6,7 +6,7 @@ import { studyTerm, studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
 import { Card } from "../../shared/ui";
 import { comboSuitSymbols } from "./combo-slot-matrix";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { actionPaint as actionColor } from "./action-colors";
 import type { RealSolution, RealTool } from "./real-domain";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -43,7 +43,8 @@ export function ChanceReport({
   showOrigin = true,
 }: (
   | {
-      fixed: { identity: string; rows: ChanceReportRow[] };
+      fixed: { identity: string; rows: ChanceReportRow[]; controls?: ReactNode;
+        coverage?: (row:ChanceReportRow)=>ReactNode };
       solution?: never;
       call?: never;
     }
@@ -62,7 +63,8 @@ export function ChanceReport({
 }) {
   const { locale } = useProductLocale();
   const rawConditional=useRawConditionalFrequencies();
-  const [rows, setRows] = useState<ChanceReportRow[]>([]);
+  const [loadedRows, setRows] = useState<ChanceReportRow[]>([]);
+  const rows = fixed?.rows ?? loadedRows;
   const [domain, setDomain] = useState(0);
   const [publicDomain, setPublicDomain] = useState(0);
   const [progress, setProgress] = useState("");
@@ -89,7 +91,6 @@ export function ChanceReport({
     setSuit("");
     setMode(initialMode);
     if (fixed) {
-      setRows(fixed.rows);
       setDomain(fixed.rows.length);
       setPublicDomain(fixed.rows.length);
       setProgress(studyText("read01", fixed.rows.length, fixed.rows.length));
@@ -256,6 +257,7 @@ export function ChanceReport({
         )}
         <button aria-label={studyText("closeRunoutReport")} onClick={() => onView(undefined)}>{studyText("close")}</button>
       </div>
+      {fixed?.controls}
       {rows.length > 0 && (
         <div className="report-means">
           <b>{studyText("allCardMean")}</b>
@@ -404,7 +406,7 @@ export function ChanceReport({
                         ))
                       : studyText("noActionOrUnknown")}
                   </td>
-                  <td>{studyTerm(row.status)}</td>
+                  <td>{fixed?.coverage?.(row)??studyTerm(row.status)}</td>
                 </tr>
               ))}
             </tbody>

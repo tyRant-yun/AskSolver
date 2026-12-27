@@ -97,7 +97,7 @@ export function HuComboCards({
                 >
                   {entries
                     .slice(0, 3)
-                    .map(({ action, label, name, frequency, color, evBb,displayLabel }) => (
+                    .map(({ action, label, name, frequency, color, evBb,displayLabel,raiseSize }) => (
                       <span
                         className={s.action}
                         key={action}
@@ -110,7 +110,7 @@ export function HuComboCards({
                         }
                       >
                         <i aria-hidden="true" />
-                        <span className={s.actionName}>{name}</span>
+                        <span className={s.actionName}>{name}{raiseSize && <small> {raiseSize}</small>}</span>
                         <b>{displayLabel}</b>
                         {hasEv && (
                           <span className={s.actionEv} data-value-state={evBb!=null&&Number.isFinite(evBb)?"ready":"unavailable"}>

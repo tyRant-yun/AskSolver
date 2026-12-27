@@ -5,6 +5,31 @@ import (
 	"testing"
 )
 
+func TestUnavailableDiskHasNoInventedCapacity(t *testing.T) {
+	m := machine()
+	m.Disk = nil
+	q := New()
+	a := lock(1, 340*mib, 340*mib)
+	a.Budget.DiskBytes = 2 * mib
+	if q.Submit(a, 1) != nil || len(q.Admit(m, 1)) != 0 {
+		t.Fatal("admitted before sampling")
+	}
+	e := q.Admit(m, 10000)
+	if len(e) != 1 || e[0].Reason != "STORAGE_SAMPLE_FAILED" || e[0].Limit != nil || q.Rows()[0].Limit != nil {
+		t.Fatalf("wrong storage cause %+v", e)
+	}
+	m = machine()
+	b := lock(2, 340*mib, 340*mib)
+	detail := &LockLimit{Stage: "disk-sample", Unit: "unknown"}
+	if q.Submit(b, 10001) != nil || len(q.Admit(m, 10001)) != 1 || !q.FinishDetail(b.ID, "failed", "LOCK_LIMIT", detail, 10003) {
+		t.Fatal("ack")
+	}
+	saved := q.Rows()
+	if saved[0].LimitDetail == nil || saved[0].LimitDetail.Stage != "disk-sample" || saved[0].LimitDetail.Required != nil || !New().Restore(saved, 10004) {
+		t.Fatal("lost disk cause on restart")
+	}
+}
+
 func TestLockFailureIsNotPhysicalMemory(t *testing.T) {
 	q := New()
 	a := lock(1, 627169728, 627169728)

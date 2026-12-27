@@ -4,6 +4,8 @@ import { Board } from "../../../shared/ui";
 import { archiveNumber, frequency } from "../archive-display";
 import { size } from "../study-file-info";
 import { label } from "./PairedPicker";
+import { HelpButton } from "./LockHelp";
+import { lockRate } from "./lock-rates";
 import { pathLabel, seatLabel, tr } from "./paired-model";
 
 const columns = ["source", "fixed", "baseline", "locked"] as const;
@@ -28,7 +30,7 @@ function Overview({ r }: { r: PairedResult }) {
   const response = r.mode === "response";
   const fixedGain = r.fixed.evBb[hero] - r.source.evBb[hero];
   return <>
-    <div className="pl-line"><h3>{seatLabel(hero)} · {status(r)}</h3><span>{pathLabel(r.referenceRoot)} · {r.rootPotCbb} cbb</span></div>
+    <div className="pl-line"><h3>{seatLabel(hero)} · {status(r)}<HelpButton topic="pairedResult" /></h3><span>{pathLabel(r.referenceRoot)} · {r.rootPotCbb} cbb</span></div>
     <div className="pl-cards">
       <div>{response ? tr("同席最佳回应差", "Same-seat BR change") : tr("策略收益差", "Profile change")}
         <strong>{signed(r.deltaBb)}</strong>{bb(r.baseline.evBb[hero])} → {bb(r.locked.evBb[hero])}</div>
@@ -96,7 +98,7 @@ function HandDetail({ node, response }: { node: PairedNode; response: boolean })
         <Metric name={tr("条件范围占比", "Range share")} value={k => frequency(hand(k).share)} />
         <Metric name={tr("手牌 EV", "Hand EV")} value={k => bb(hand(k).evBb)} />
         {seat === node.actor && node.actions.map((a, i) => <Metric key={a} name={label(a)} value={k =>
-          frequency(hand(k).strategy?.[i]) + " · " + bb(hand(k).actionEvBb?.[i])} />)}
+          lockRate(hand(k).strategy?.[i]) + " · " + bb(hand(k).actionEvBb?.[i])} />)}
       </tbody>
     </table></div>
     <p>{tr("占比按双方相容到达归一。动作列为该手策略与动作 EV。零到达时策略可存在，条件 EV 未定义。",
@@ -118,9 +120,9 @@ function NodeDetail({ node: n, r }: { node: PairedNode; r: PairedResult }) {
       <tbody>
         <Metric name={tr("从观察根到达", "Reach from root")} value={k => frequency(n[k].reach)} />
         <Metric name={seatLabel(r.responder) + " EV"} value={k => bb(n[k].evBb[r.responder])} />
-        {n.actions.map((a, i) => <Metric key={a} name={label(a)} value={k => frequency(n[k].frequencies?.[i])} />)}
+        {n.actions.map((a, i) => <Metric key={a} name={label(a)} value={k => lockRate(n[k].frequencies?.[i])} />)}
         {n.actions.map((a, i) => <Metric key={a} name={tr("原权重 · ", "Source mix · ") + label(a)}
-          value={k => frequency((k === "source" ? n.source.frequencies : n[k].onReference)?.[i])} />)}
+          value={k => lockRate((k === "source" ? n.source.frequencies : n[k].onReference)?.[i])} />)}
       </tbody>
     </table></div>
     {n.actor != null && <p>{tr("动作频率按各策略下实际到达加权。原权重行固定原档双方范围，显示纯策略变化。阻断或上游调整可能令两者不同。",

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { StudyLaunch } from "./practice-links";
 import { Board } from "../../shared/ui";
 import { gameCall } from "./client";
 import type {
@@ -42,11 +43,17 @@ export function qualityText(q: PracticeQuality, en: boolean) {
 
 export function PracticeStudyPicker({
   en,
+  initialId,
+  initialExperiment,
+  experimental,
   value,
   onChange,
 }: {
   en: boolean;
   value?: PracticeStudyPreview;
+  initialId?: string;
+  initialExperiment?: StudyLaunch["experiment"];
+  experimental?: boolean;
   onChange: (p: PracticeStudyPreview | undefined) => void;
 }) {
   const [offset, setOffset] = useState(0),
@@ -55,6 +62,8 @@ export function PracticeStudyPicker({
   const [query, setQuery] = useState(""),
     [selected, setSelected] = useState(""),
     [error, setError] = useState("");
+  const job = initialExperiment?.jobId,
+    receipt = initialExperiment?.evidenceSha256;
   const token = useRef(0),
     limit = 40;
   const t = (zh: string, english: string) => (en ? english : zh);
@@ -67,7 +76,9 @@ export function PracticeStudyPicker({
     setError("");
     void gameCall<PracticeStudyPage>("game_practice_studies", { offset, limit })
       .then((p) => {
-        if (token.current === generation) setPage(p);
+        if (token.current !== generation) return;
+        setPage(p);
+        if (initialId && offset === 0) select(initialId, job, receipt);
       })
       .catch(() => {
         if (token.current === generation)
@@ -76,16 +87,31 @@ export function PracticeStudyPicker({
     return () => {
       token.current++;
     };
-  }, [offset, refresh, onChange, en]);
-  function select(studyId: string) {
+  }, [offset, refresh, onChange, en, initialId, job, receipt]);
+  function select(
+    studyId: string,
+    experimentJobId?: string,
+    evidenceSha256?: string,
+  ) {
     const generation = ++token.current;
     setError("");
     setSelected(studyId);
     onChange(undefined);
     if (!studyId) return;
-    void gameCall<PracticeStudyPreview>("game_practice_preview", { studyId })
+    void gameCall<PracticeStudyPreview>("game_practice_preview", {
+      studyId,
+      ...(experimentJobId ? { experimentJobId } : {}),
+    })
       .then((v) => {
         if (v.root.study?.studyId !== studyId) throw Error("档案已变更");
+        if (
+          experimentJobId &&
+          (!v.experiment ||
+            v.experiment.jobId !== experimentJobId ||
+            v.experiment.evidenceSha256 !== evidenceSha256 ||
+            v.changes?.length !== v.experiment.sites)
+        )
+          throw Error("偏差实验已变更，请重回研究核对");
         if (token.current === generation) onChange(v);
       })
       .catch((cause) => {
@@ -93,7 +119,9 @@ export function PracticeStudyPicker({
           setError(
             !en && cause instanceof Error
               ? cause.message
-              : "This study lacks a complete physical policy or verified root.",
+              : experimentJobId
+                ? "Could not verify this experiment. Check its source, receipt, and coverage in Research."
+                : "This study lacks a complete physical policy or verified root.",
           );
       });
   }
@@ -167,6 +195,11 @@ export function PracticeStudyPicker({
                       "Select a complete physical strategy",
                     )}
           </option>
+          {selected && !visible?.some((e) => e.studyId === selected) && (
+            <option value={selected}>
+              {t("来自研究", "From research")} · {selected.slice(0, 12)}
+            </option>
+          )}
           {visible?.map((e) => (
             <option key={e.studyId} disabled={!e.supported} value={e.studyId}>
               {e.title +
@@ -226,15 +259,19 @@ export function PracticeStudyPicker({
           t("核对档案、范围和筹码…", "Verifying policy, ranges and stacks…")
         ) : (
           t(
-            "请在研究工作台保存完整无损策略档。只含价值的旧档、子树和锁定实验仅供研究。",
-            "Save a complete lossless strategy in Research. Legacy archives, subtrees and locks remain for study only.",
+            "请在研究工作台保存完整无损策略档。选档后可选择同一原档的固定对手实验。",
+            "Save a complete lossless strategy in Research. You can then choose a fixed-opponent experiment from the same study.",
           )
         )}
       </div>
       <p className={s.note}>
         {t(
-          "按原档当前组合的频率行动。树外尺度、零到达或档案失效会暂停，只有明确选择才切换近似对手。低质量档可练习，不计错误。",
-          "Samples the exact hand strategy in this study. Off-tree sizes, zero reach or missing data pause play. Switching to an estimate is optional. Unverified results are ungraded.",
+          experimental
+            ? "只在实验指定的位置和组合改变频率。其他组合沿用原档。树外、零到达或缺档时暂停。"
+            : "按原档当前组合的频率行动。树外尺度、零到达或档案失效会暂停，只有明确选择才切换近似对手。低质量档可练习，不计错误。",
+          experimental
+            ? "Only the selected nodes and hands change. All other hands use the study. Missing, off-tree or unreachable spots pause play."
+            : "Samples the exact hand strategy in this study. Off-tree sizes, zero reach or missing data pause play. Switching to an estimate is optional. Unverified results are ungraded.",
         )}
       </p>
     </section>

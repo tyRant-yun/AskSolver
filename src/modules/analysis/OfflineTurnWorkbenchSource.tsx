@@ -1,7 +1,7 @@
 import { postflopLineReachFromInputs } from "./postflop-line-reach";
 import { useProductLocale } from "../../i18n/product-locale";
 import { call as studyCall } from "./compact-api";
-import { CompactChanceReport } from "./CompactReports";
+import { CompactChanceReport, type SavedDealReport } from "./CompactReports";
 import { CompactEvReport } from "./CompactEvReport";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
@@ -18,9 +18,9 @@ import type {
   OfflineTurnView,
 } from "../../../contracts/solver/offline-turn-source";
 import { ArchiveSource } from "./archive-source";
+import { ArchiveRangeTransfer } from "./ArchiveRangeTransfer";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
-import { useRootPolicyEvaluation } from "./policy-evaluation-client";
 import {
   matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
@@ -127,6 +127,8 @@ export function OfflineTurnWorkbenchSource({
     presentation?.panel === "report" ? null : undefined,
   );
   const [refresh, setRefresh] = useState(0);
+  const reportCache = useMemo(()=>new Map<string,SavedDealReport>(),[study,refresh]);
+  const [origin,setOrigin]=useState<{id:string; path:number[]; child:number; seat:0|1; filter:string}>();
   const state = useArchiveQuery(
     study,
     profile,
@@ -137,9 +139,10 @@ export function OfflineTurnWorkbenchSource({
     presentation?.panel==="ev"||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
     !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
     !presentation||presentation?.proofTarget?.identity.valueAvailability!=="deferred",
+    !presentation,
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
-  const rootEvaluation=useRootPolicyEvaluation(study,view,!presentation);
+  const {rootEvaluation}=state;
   const target =
     presentation && matchesPresentation(view, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
@@ -236,7 +239,7 @@ export function OfflineTurnWorkbenchSource({
         a === "Bet" || a === "Raise"
           ? (step.allIn ? "AllIn" : a) + "(" + step.sizeCbb + ")"
           : a,
-        undefined, locale,
+        step.decision, locale,
       )
     );
   });
@@ -261,8 +264,9 @@ export function OfflineTurnWorkbenchSource({
       ? (actor ?? 0)
       : (view?.player ?? player ?? actor ?? 0);
   const identity = localIdentity ?? view?.identity ?? study;
-  const currentFilter =
-    identity + ":" + pathKey + ":" + trail.join(".") + ":" + selected;
+  const filterAt = (path:string|null,seat:number) =>
+    identity + ":" + path + ":" + trail.join(".") + ":" + seat;
+  const currentFilter = filterAt(pathKey,selected);
   const route = (index: number) => {
     if (localResult && localNode?.actions[index]) {
       setLocalTrail({
@@ -299,7 +303,8 @@ export function OfflineTurnWorkbenchSource({
           path: view.path.join("."),
         }
       : null;
-  const canReportChance = !!reportProps && view?.kind === "chance";
+  const reportCaps = view?.nonterminalEv==="ARCHIVED" ? view.study.reportCapabilities : undefined;
+  const canReportChance = !!reportProps && (reportCaps?.chance ?? true) && view?.kind === "chance";
   const river = view?.kind === "river";
   const terminal = view?.terminalEvBb;
   const prior = view?.actionHistory?.priorAction;
@@ -478,6 +483,11 @@ export function OfflineTurnWorkbenchSource({
     <>
       <div className="study-command-row">
         {navigation}
+        {view && origin?.id===view.identity && !localResult && view.path[origin.path.length]===origin.child &&
+          origin.path.every((step,i)=>view.path[i]===step) && <button type="button" data-return-to-report onClick={()=>{
+            setPathKey(origin.path.join(".")); setPlayer(origin.seat); setSelection({}); setMetric("strategy");
+            setReportPosition(origin.filter); setOrigin(undefined);
+          }}>{locale==="en"?"Back to report":"返回公共牌报告"}</button>}
         <ArchiveSource
           issue={state.error ? "read-error" : state.loading || !view ? "loading" : view.nonterminalEv !== "ARCHIVED" || localResult ? "unsupported" : "panel"}
           presenting={!!presentation}
@@ -499,6 +509,10 @@ export function OfflineTurnWorkbenchSource({
             setRefresh((n) => n + 1);
           }}
         >
+          {!presentation && !localResult && !state.loading && !state.error &&
+            view?.nonterminalEv === "ARCHIVED" && view.kind === "decision" && (
+              <ArchiveRangeTransfer view={view} profile={profile} />
+            )}
           {details && <p>{details}</p>}
           {localNode &&
             localEntryMass !== undefined &&
@@ -539,6 +553,7 @@ export function OfflineTurnWorkbenchSource({
                               actor,
                               potBb,
                               investedBb,
+                              raiseMenu: parent.raiseMenu,
                               bigBlind: 100,
                             },
                           };
@@ -565,7 +580,7 @@ export function OfflineTurnWorkbenchSource({
                     ? (hand) => setSelection(current => current.hand === hand ? current : { hand })
                     : undefined,
                   trialEv:
-                    reportProps &&
+                    reportProps && (reportCaps?.evBreakdown ?? true) &&
                     view?.nonterminalEv === "ARCHIVED" &&
                     view.study.scope === "complete-tree"
                       ? (focused, inspect, selectHand) =>
@@ -614,6 +629,8 @@ export function OfflineTurnWorkbenchSource({
                   ranges,
                   rangeError,
                   requestRanges,
+                  requestRangeValues: state.requestRangeValues,
+                  rangeValueError: state.rangeValueError,
                   lineReach: localResult ? undefined : lineReach,
                   loadLineReach: localResult ? undefined : loadLineReach,
                 }}
@@ -686,6 +703,7 @@ export function OfflineTurnWorkbenchSource({
                           actor,
                           potBb: view.potBb,
                           investedBb: view.investedBb ?? [0, 0],
+                          raiseMenu: view.raiseMenu,
                           bigBlind: 100,
                         }
                       : undefined
@@ -755,13 +773,19 @@ export function OfflineTurnWorkbenchSource({
                       id={reportProps.id}
                       path={reportProps.path}
                       steps={turnPath ?? []}
+                      cache={reportCache}
+                      policy={view.nonterminalEv==="ARCHIVED"&&view.study.profile==="fixed-policy-lazy/1"?view:undefined}
                       onClose={() => setReportPosition(undefined)}
                       deal={(card) => {
                         const m = view.menu?.find((item) => item.card === card);
-                        if (m) route(m.index);
+                        if (m) {
+                          setOrigin({id:view.identity,path:view.path,child:m.index,seat:selected,
+                            filter:filterAt(view.path.join("."),selected)});
+                          route(m.index);
+                        }
                       }}
                     />
-                  ) : reportProps ? (
+                  ) : reportProps && (reportCaps?.chance ?? true) ? (
                     <div className="hu-empty">
                       沿行动线进入发牌节点查看报告。
                     </div>

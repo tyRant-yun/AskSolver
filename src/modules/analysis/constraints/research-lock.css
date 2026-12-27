@@ -72,7 +72,6 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   padding: 8px 12px;
-  border-left: 3px solid var(--hu-focus);
   background: var(--hu-selected);
   border-radius: 4px;
   color: var(--study-text);
@@ -237,7 +236,7 @@
 .rl-lock [role="status"] b { color: var(--hu-focus); }
 .rl-lock [role="alert"] {
   display: block;
-  color: color-mix(in srgb, #d66341 70%, var(--study-text));
+  color: var(--critical);
 }
 .rl-lock-progress small {
   display: block;

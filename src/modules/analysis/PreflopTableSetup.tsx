@@ -2,6 +2,7 @@ import { setupLabel, isSetupEnglish } from "../../i18n/study-setup";
 import {
   makePreflopContext,
   preflopSeatRoles,
+  readPreflopTableContext,
   scenarioLabel,
   tableSeats,
   type PreflopTableContext,
@@ -20,9 +21,16 @@ export function PreflopTableSetup({
   const draft = context ?? makePreflopContext("hu");
   const { oop, ip, aggressor } = preflopSeatRoles(draft);
   const seats: readonly TableSeat[] = tableSeats[draft.table];
+  const positions = draft.seats.map(s=>seats.indexOf(s));
+  const squeeze = Math.abs(positions[0]-positions[1])>1;
+  const allowSeat=(index:0|1,seat:TableSeat)=>{
+    const next:[TableSeat,TableSeat]=[...draft.seats];
+    next[index]=seat;
+    return !!readPreflopTableContext(JSON.stringify({...draft,seats:next}));
+  };
   function changeSeat(index: 0 | 1, value: string) {
     const seat = seats.find((candidate) => candidate === value);
-    if (!seat || seat === draft.seats[1 - index]) return;
+    if (!seat || !allowSeat(index,seat)) return;
     const next: [TableSeat, TableSeat] = [...draft.seats];
     next[index] = seat;
     onChange({ ...draft, seats: next });
@@ -48,20 +56,19 @@ export function PreflopTableSetup({
         <label>{setupLabel("行动线")}<select
             value={draft.line}
             onChange={(e) => {
-              const line = e.target.value;
-              if (
-                line === "manual" ||
-                line === "open-call" ||
-                line === "open-3bet-call" ||
-                line === "open-3bet-4bet-call"
-              )
-                onChange({ ...draft, line });
+              const next=readPreflopTableContext(JSON.stringify({...draft,line:e.target.value}));
+              if(next)onChange(next);
             }}
           >
             <option value="manual">{setupLabel("自定义")}</option>
             <option value="open-call">{setupLabel("单次加注")}</option>
             <option value="open-3bet-call">3-bet</option>
             <option value="open-3bet-4bet-call">4-bet</option>
+            <option value="open-3bet-4bet-5bet-call">5-bet</option>
+            <option value="limp-check" disabled={!draft.seats.includes("BB")}>{isSetupEnglish()?"Limp / check":"平跟过牌"}</option>
+            <option value="limp-raise-call">{isSetupEnglish()?"Limp / isolate / call":"隔离跟注"}</option>
+            <option value="limp-raise-reraise-call">{isSetupEnglish()?"Limp / reraise":"平跟再加注"}</option>
+            <option value="squeeze-call" disabled={!squeeze}>{isSetupEnglish()?"Squeeze / call":"挤压跟注"}</option>
           </select>
         </label>
         {draft.table !== "hu" &&
@@ -75,7 +82,7 @@ export function PreflopTableSetup({
                   <option
                     key={seat}
                     value={seat}
-                    disabled={seat === draft.seats[1 - index]}
+                    disabled={!allowSeat(index,seat)}
                   >
                     {seat}
                   </option>

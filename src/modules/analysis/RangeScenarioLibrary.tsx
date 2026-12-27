@@ -1,26 +1,23 @@
 import { useState, useEffect, useRef } from "react";
 import { callAnalysis, connectAnalysis } from "./client";
+import { studyText } from "../../i18n/study-copy";
 import type { RealTool } from "./real-domain";
 import { restoreStudyDraft } from "./study-draft";
 import { studyRecordSchema, type StudyCatalogPage } from "./study-library";
 import {
-  favoriteDraft,
   favoriteName,
   favoritePrefix,
-  readFavorite,
 } from "./studio-favorites";
-import { parseRangeSnapshot, type RangeSnapshot } from "./studio-snapshot";
+import type { RangeSnapshot } from "./studio-snapshot";
+import { openWorkspace } from "./studio-workspace";
 import {
   sceneError,
   tr,
   importedStep,
-  loadedStep,
   type SceneStep,
 } from "./studio-scene";
 import type { Side } from "./studio-pair";
-import { parseRange } from "./range-text";
-import { weightedCombos } from "./range-builder-model";
-import { amount } from "./RangeBuilderControls";
+import { RangeExchange } from "./RangeExchange";
 import type { RangePresetSummary, RangePreset } from "./RangePresetControls";
 import styles from "./RangeScenarios.module.css";
 
@@ -28,10 +25,53 @@ async function call<T>(tool: RealTool, input = {}) {
   return (await callAnalysis<T>(await connectAnalysis(), tool, input)).data;
 }
 
+import { draftFromScene, sceneFromDraft } from "./studio-handoff";
+
+type LibraryPage = {
+  page?: StudyCatalogPage;
+  singles?: RangePresetSummary[];
+  error?: string;
+  restricted?: boolean;
+};
+
+function accessNotice(error: unknown) {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (!/^INFORMATION_RESTRICTED(?: · |$)/.test(msg)) return;
+  if (msg.includes("完成当前整手练习")) return studyText("navFinishEntirePracticeHand");
+  if (msg.includes("独立作答")) return studyText("navFinishTheDecisionOrRecordYourUseOfAReferenceBeforeOpeningStudy");
+  return tr("暂时无法访问研究库，请在恢复访问后重试。", "Study access is restricted. Retry when access is restored.");
+}
+
+// Publish both lists together. A restriction on either request hides all
+// previous workspace names, while unrelated failures keep a usable list.
+async function readLibrary(offset: number): Promise<LibraryPage> {
+  const session = await connectAnalysis();
+  const [pairs, singles] = await Promise.allSettled([
+    callAnalysis<StudyCatalogPage>(session, "real_study_list", { offset, limit: 50 }),
+    callAnalysis<RangePresetSummary[]>(session, "real_range_presets"),
+  ]);
+  const errors: string[] = [];
+  for (const result of [pairs, singles]) {
+    if (result.status === "rejected") {
+      const error = accessNotice(result.reason);
+      if (error) return { restricted: true, error };
+      errors.push(sceneError(result.reason));
+    }
+  }
+  return {
+    page: pairs.status === "fulfilled" ? pairs.value.data : undefined,
+    singles: singles.status === "fulfilled" ? singles.value.data : undefined,
+    error: [...new Set(errors)].join(" · "),
+  };
+}
+
 type Props = {
   step: SceneStep;
   side: Side;
   canSave: boolean;
+  board:string[];
+  exportFile?: (name:string)=>Promise<void>;
+  unrakedCopy: boolean;
   load: (next: SceneStep) => void;
   compare: (snapshot: RangeSnapshot, name: string) => void;
   notify: (message: string) => void;
@@ -40,7 +80,10 @@ type Props = {
 export function RangeScenarioLibrary({
   step,
   side,
+  board,
   canSave,
+  exportFile,
+  unrakedCopy,
   load,
   compare,
   notify,
@@ -48,52 +91,39 @@ export function RangeScenarioLibrary({
 }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
-  const [page, setPage] = useState<StudyCatalogPage>();
+  const [catalog, setCatalog] = useState<LibraryPage>();
   const [offset, setOffset] = useState(0),
     [revision, setRevision] = useState(0);
-  const [listError, setListError] = useState("");
-  const [singles, setSingles] = useState<RangePresetSummary[]>([]);
-  const [text, setText] = useState({ oop: "", ip: "" });
-  const [unit, setUnit] = useState<"percent" | "fraction">("percent");
-  const { snapshot: s, form } = step;
+  const { page, singles = [], error: listError } = catalog ?? {};
+  const { snapshot: s } = step;
   useEffect(() => {
     let live = true;
-    setListError("");
-    setPage(undefined);
-    void call<StudyCatalogPage>("real_study_list", { offset, limit: 50 })
-      .then((p) => {
-        if (live) setPage(p);
-      })
-      .catch((e) => {
-        if (live) setListError(sceneError(e));
-      });
-    return () => {
-      live = false;
-    };
+    setCatalog(undefined);
+    void readLibrary(offset).then(
+      (result) => { if (live) setCatalog(result); },
+      (error) => { if (live) setCatalog({ error: sceneError(error) }); },
+    );
+    return () => { live = false; };
   }, [offset, revision]);
-  useEffect(() => {
-    let live = true;
-    void call<RangePresetSummary[]>("real_range_presets")
-      .then((p) => {
-        if (live) setSingles(p);
-      })
-      .catch((e) => {
-        if (live) setListError(sceneError(e));
-      });
-    return () => {
-      live = false;
-    };
-  }, [revision]);
+
+  const withAccess = (job: () => Promise<void>) =>
+    run(async () => {
+      if (!catalog || catalog.restricted) return;
+      try {
+        await job();
+      } catch (e) {
+        const error = accessNotice(e);
+        if (!error) throw e;
+        setCatalog({ restricted: true, error });
+      }
+    });
   const items = page?.items.filter((item) =>
     item.name.startsWith(favoritePrefix),
   );
   const save = () =>
-    run(async () => {
+    withAccess(async () => {
       const title = favoriteName(name);
-      const draft = await favoriteDraft(
-        s,
-        form.line === "custom" ? undefined : form,
-      );
+      const draft = await draftFromScene(step,false,unrakedCopy);
       const record = studyRecordSchema.parse(
         await call("real_study_save", {
           name: title,
@@ -106,35 +136,25 @@ export function RangeScenarioLibrary({
           },
         }),
       );
-      await readFavorite(restoreStudyDraft(record.input.draft));
+      await sceneFromDraft(restoreStudyDraft(record.input.draft));
       setOffset(0);
       setRevision((v) => v + 1);
       notify(tr("已收藏到研究库 · ", "Saved to studies · ") + name.trim());
     });
   const read = (studyId: string, comparison: boolean) =>
-    run(async () => {
+    withAccess(async () => {
       const record = studyRecordSchema.parse(
         await call("real_study_get", { studyId }),
       );
       if (record.id !== studyId || !record.name.startsWith(favoritePrefix))
         throw Error("range-favorite-modified");
-      const { snapshot, recipe } = await readFavorite(
+      const { step: loaded } = await sceneFromDraft(
         restoreStudyDraft(record.input.draft),
       );
-      if (comparison) compare(snapshot, record.name);
-      else load(loadedStep(snapshot, recipe));
+      if (comparison) compare(loaded.snapshot, record.name);
+      else load(loaded);
     });
-  const currentText = text[side];
-  let preview = "";
-  if (currentText.trim()) {
-    try {
-      preview =
-        amount(weightedCombos(parseRange(currentText, unit)), 3) +
-        tr(" 加权组合", " weighted combos");
-    } catch (e) {
-      preview = sceneError(e);
-    }
-  }
+
   return (
     <>
       <strong>{tr("双方收藏", "Saved pairs")}</strong>
@@ -154,14 +174,19 @@ export function RangeScenarioLibrary({
       <button
         className={styles.mainButton}
         type="button"
-        disabled={!name.trim() || !canSave}
+        disabled={!name.trim() || !canSave || !catalog || catalog.restricted}
         onClick={save}
       >
         {tr("收藏到研究库", "Save to studies")}
       </button>
+      <button type="button" disabled={!exportFile} onClick={()=>exportFile && run(()=>exportFile(name))}>
+        {tr("导出编辑文件","Export editable file")}
+      </button>
+      <p>{tr("编辑文件保留翻前行动、条件、目标、锁定和手调，不含公牌。仅在本页打开。","Editable files retain history, terms, targets, locks and edits. No board. Open here only.")}</p>
       <div className={styles.list}>
+        {!catalog && <p role="status">{tr("正在读取收藏…", "Reading favorites…")}</p>}
         {listError && (
-          <p>
+          <p role="status">
             {listError}{" "}
             <button type="button" onClick={() => setRevision((v) => v + 1)}>
               {tr("重试", "Retry")}
@@ -213,7 +238,7 @@ export function RangeScenarioLibrary({
         )}
       </div>
       <section>
-        <strong>{tr("从快照恢复双方", "Restore a pair")}</strong>
+        <strong>{tr("从编辑文件或快照恢复双方", "Restore a file or snapshot")}</strong>
         <button type="button" onClick={() => picker.current?.click()}>
           {tr("打开快照 JSON", "Open snapshot JSON")}
         </button>
@@ -229,8 +254,7 @@ export function RangeScenarioLibrary({
             if (file)
               run(async () => {
                 if (file.size > 512 * 1024) throw Error("range-snapshot-size");
-                const snapshot = parseRangeSnapshot(await file.text());
-                load(loadedStep(snapshot));
+                load(await openWorkspace(await file.text()));
               });
           }}
         />
@@ -247,7 +271,7 @@ export function RangeScenarioLibrary({
             onChange={(e) => {
               const name = e.target.value;
               if (name)
-                run(async () => {
+                withAccess(async () => {
                   const preset = await call<RangePreset>(
                     "real_range_preset_get",
                     { name },
@@ -268,48 +292,10 @@ export function RangeScenarioLibrary({
             ))}
           </select>
         )}
-        <div className={styles.switcher}>
-          <button
-            type="button"
-            aria-pressed={unit === "percent"}
-            onClick={() => setUnit("percent")}
-          >
-            0–100%
-          </button>
-          <button
-            type="button"
-            aria-pressed={unit === "fraction"}
-            onClick={() => setUnit("fraction")}
-          >
-            0–1
-          </button>
-        </div>
-        <textarea
-          aria-label={side.toUpperCase() + tr(" 范围文本", " range text")}
-          maxLength={100000}
-          value={currentText}
-          onChange={(e) => setText({ ...text, [side]: e.target.value })}
-          rows={3}
-          placeholder={
-            unit === "percent"
-              ? "AA, A5s:37.125, KhKd:90"
-              : "AA, A5s:0.37125, KhKd:0.9"
-          }
+        <RangeExchange seat={side} label={side.toUpperCase()+tr(" 范围文本"," range text")}
+          weights={s[side]} board={board} action={tr("导入到 ","Import into ")+side.toUpperCase()}
+          apply={(weights,unit,operation)=>run(async()=>load(importedStep(step,side,weights,unit,operation)))}
         />
-        {preview && <p>{preview}</p>}
-        <button
-          type="button"
-          disabled={!currentText.trim()}
-          onClick={() =>
-            run(async () => {
-              const weights = parseRange(currentText, unit);
-              if (!weightedCombos(weights)) throw Error("range-preset-empty");
-              load(importedStep(step, side, weights, unit));
-            })
-          }
-        >
-          {tr("导入到 ", "Import into ") + side.toUpperCase()}
-        </button>
       </section>
     </>
   );

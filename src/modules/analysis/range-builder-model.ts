@@ -35,6 +35,15 @@ const tail = ordered
 const core = ordered.filter((h) => !speculative.includes(h.label));
 const full = Object.fromEntries(allCombos.map((c) => [c, 10000]));
 
+// Sum errors scale with the physical input. A fixed epsilon in combos
+// could consume the entire support of a rare parent. In particular zero
+// and a positive reach must never compare equal, even at a pure endpoint.
+export function sameMass(a: number, b: number, basis = Math.max(Math.abs(a), Math.abs(b))) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return Math.abs(a - b) <= 512 * Number.EPSILON * basis;
+}
+
 export function weightedCombos(weights: RangeWeights) {
   return Object.values(weights).reduce((sum, value) => sum + value, 0) / 10000;
 }

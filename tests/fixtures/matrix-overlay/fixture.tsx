@@ -7,7 +7,7 @@ import { comboKey } from "../../../src/modules/analysis/workbench-data";
 import { setProductLocale } from "../../../src/i18n/product-locale";
 import "../../../src/styles/global.css";
 import "../../../src/styles/product-workspace.css";
-import "../../../src/styles/coral-theme.css";
+import "../../../src/styles/appearance.css";
 const row=(combo:string,hand:string,share:number,equity:number|null,evBb:number|null,allocation:number[]):ResultRow=>({
  combo,hand,conditionalProbability:share,ownReachWeight:share,compatibleMass:1,allocation,equity,evBb,actionEvBb:null,availability:"available",
 });

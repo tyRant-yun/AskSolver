@@ -13,6 +13,7 @@ const credential = "synthetic-private-key";
 const thought = "private thought that must not be in telemetry";
 const config = {
   provider: "deepseek" as const,
+  grant: { read: "library" as const, plans: false },
   model: "deepseek-v4-pro",
   key: credential,
   reasoning: "high" as const,
@@ -243,7 +244,7 @@ test("display ACK delay is separately recorded inside local read without being c
         question: "你好",
         focus: null,
         history: [],
-        config: { provider: "openai", model: "fixture", key: credential },
+        config: { provider: "openai", model: "fixture", key: credential, grant: { read: "library", plans: false } },
       },
       res,
     );

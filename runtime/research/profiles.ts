@@ -14,11 +14,13 @@ import {
   providerRequest,
   readProvider,
 } from "./provider-transport.ts";
+import {cacheBreakdown} from "../../contracts/research-pricing.ts";
 import { reasoningBudget } from "../../contracts/provider-reasoning.ts";
 
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   z.strictObject({ action: z.literal("test"), config: agentConfig }),
+  z.strictObject({ action: z.literal("test-tools"), config: agentConfig }),
   z.strictObject({
     action: z.literal("save"),
     id: z.uuid().optional(),
@@ -103,6 +105,8 @@ function summary(data: Vault) {
       maxOutputTokens: config.maxOutputTokens,
       maxModelRequests: config.maxModelRequests,
       maxToolRounds: config.maxToolRounds,
+      ...(config.prices&&{prices:config.prices}),
+      ...(config.compatibleStream&&{compatibleStream:config.compatibleStream}),
       hasKey: !!config.key,
     })),
   });
@@ -119,6 +123,9 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
   )
     throw Error("保存的密钥仅可用于原服务商和完整接口地址。");
   const {
+    grant: _savedGrant,
+    prices: _rates,
+    compatibleStream: _stream,
     reasoning: _old,
     researchBudget: _budget,
     maxOutputTokens: _output,
@@ -128,6 +135,9 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
   } = saved.config;
   return agentConfig.parse({
     ...credential,
+    ...(config.grant && {grant:config.grant}),
+    ...(config.prices&&{prices:config.prices}),
+    ...(config.compatibleStream&&{compatibleStream:config.compatibleStream}),
     model: config.model,
     ...(config.reasoning === undefined ? {} : { reasoning: config.reasoning }),
     ...(config.maxOutputTokens === undefined ? {} : { maxOutputTokens: config.maxOutputTokens }),
@@ -139,7 +149,7 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
   });
 }
 
-async function testConnection(config: AgentConfig) {
+async function testConnection(config: AgentConfig, tools=false) {
   try {
     const response = await fetch(providerEndpoint(config), {
       method: "POST",
@@ -152,13 +162,27 @@ async function testConnection(config: AgentConfig) {
       body: JSON.stringify(
         providerRequest(
           config,
-          [{ role: "user", content: "Reply OK." }],
-          undefined,
+          [{ role: "user", content: tools?"Call coach_probe once with an empty JSON object.":"Reply OK." }],
+          tools?[{type:"function",function:{name:"coach_probe",description:"Empty capability probe. No execution.",
+            parameters:{type:"object",properties:{},additionalProperties:false}}}]:undefined,
           true,
+          tools||config.compatibleStream?{stream:config.provider!=="compatible"||!!config.compatibleStream,
+            outputTokens:reasoningBudget(config,true).outputTokens,final:false}:undefined,
         ),
       ),
     });
     const message = await readProvider(response, config);
+    if(tools){
+      // Validate only the fixed no-argument call. No dispatch and no follow-up.
+      const calls=message.tool_calls??[];
+      if(!message.content?.trim()&&!calls.length)throw Error();
+      let tool=false;
+      if(calls.length===1&&calls[0].function.name==="coach_probe"){
+        try{tool=z.strictObject({}).safeParse(JSON.parse(calls[0].function.arguments)).success;}catch{}
+      }
+      return {connected:true,observed:{stream:!!response.headers.get("content-type")?.includes("text/event-stream"),
+        usage:message.usage?.input!=null&&message.usage.completion!=null,cache:!!cacheBreakdown(message.usage),tool}};
+    }
     if (!message.content?.trim()) throw Error();
     return { connected: true };
   } catch {
@@ -226,7 +250,7 @@ export function profiles(directory: string) {
     const parsed = command.safeParse(raw);
     if (!parsed.success) throw Error(invalid);
     const q = parsed.data;
-    if (q.action === "test") return testConnection(await resolve(q.config));
+    if (q.action === "test"||q.action==="test-tools") return testConnection(await resolve(q.config),q.action==="test-tools");
     if (q.action === "list") {
       if (!available) return { available, defaultId: null, items: [] };
       await pending;
@@ -242,7 +266,7 @@ export function profiles(directory: string) {
       } else {
         if (q.config.profileId && q.config.profileId !== q.id)
           throw Error(stale);
-        const config = unlock(q.config, data);
+        const {grant:_scope,...config} = unlock(q.config, data);
         if (
           config.key &&
           [q.name, config.model, config.endpoint ?? ""].some(

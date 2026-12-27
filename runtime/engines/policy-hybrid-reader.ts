@@ -2,11 +2,11 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
-import { StudyReader } from "./offline-study-reader.ts";
-import {policyEvaluationToken,policyMetricReadiness,policyBankProgress,policyRootState,type RootAction,type RootState} from "../../contracts/solver/policy-evaluation.ts";
+import type { StudyReader } from "./offline-study-reader.ts";
+import {matchesPolicyLimit,policyLimitDetail,type PolicyLimitDetail,policyEvaluationToken,policyMetricReadiness,policyBankProgress,policyRootState,type RootAction,type RootState} from "../../contracts/solver/policy-evaluation.ts";
 
 type Path=(number|string)[];
-type Lane="equity"|"values";
+type Lane="equity"|"values"|"attribution";
 const digest=studyDigest;
 const token=policyEvaluationToken;
 const count=z.number().int().nonnegative().safe();
@@ -16,7 +16,8 @@ const progress=policyBankProgress;
 const stateSchema=z.object({
   jobId:token,status:z.enum(["queued","running","paused","ready","cancelled","resource-limit","failed","evicted"]),
   error:z.string().nullable(),archiveSha256:digest,physicalPath:z.array(z.union([z.number().int().nonnegative(),z.string().regex(/^[2-9TJQKA][cdhs]$/)])),
-  seat:z.union([z.literal(0),z.literal(1)]),requested:z.enum(["equity","ev","action-ev","values"]),
+  seat:z.union([z.literal(0),z.literal(1)]),requested:z.enum(["equity","ev","action-ev","values","attribution"]),
+  limitDetail:policyLimitDetail.optional(),
   readiness,evaluatorSha256:digest,bankProgress:progress,attempts:count,preemptions:count,shared:z.boolean(),
 }).strict();
 type State=z.infer<typeof stateSchema>;
@@ -27,7 +28,7 @@ function fault(code:string) {return Object.assign(Error(code),{code});}
 const resourceReason = z.enum([
   "VALUE_RESOURCE_LIMIT", "VALUE_LIMIT_WORKSPACE", "VALUE_LIMIT_GROUP_CELLS",
   "VALUE_LIMIT_TOTAL_CELLS", "VALUE_LIMIT_FRONTIER", "VALUE_LIMIT_HOST",
-  "VALUE_LIMIT_RESULT", "VALUE_ALLOCATION_FAILED",
+  "VALUE_LIMIT_RESULT", "VALUE_LIMIT_ATTRIBUTION_NODES", "VALUE_ALLOCATION_FAILED",
 ]);
 type ResourceReason = z.infer<typeof resourceReason>;
 type FailureReason = "VALUE_HOST_SAMPLE_FAILED" | "VALUE_READ_FAILED";
@@ -44,13 +45,35 @@ function cause(s: State): ResourceReason | FailureReason | null {
 
 class EvaluationError extends Error {
   constructor(readonly code: "POLICY_VALUE_RESOURCE_LIMIT" | "POLICY_VALUE_UNAVAILABLE",
-              readonly reason: ResourceReason | FailureReason) {
+              readonly reason: ResourceReason | FailureReason, readonly limitDetail?:PolicyLimitDetail) {
     super(code);
   }
 }
 
+const standaloneFailure = z.object({
+  error:z.string().max(240),
+  reason:z.union([resourceReason,z.literal("VALUE_HOST_SAMPLE_FAILED")]),
+  limitDetail:policyLimitDetail.optional(),
+}).strict();
+
+// Older workers only send a short text error. Do not interpret untrusted
+// native strings as precise sizes or pass them back to the workbench.
+export function standaloneMetricError(raw:unknown, window:boolean) {
+  const parsed=standaloneFailure.safeParse(raw);
+  if(!parsed.success) return fault("POLICY_VALUE_IDENTITY");
+  const {reason, limitDetail}=parsed.data;
+  if(limitDetail && (!matchesPolicyLimit(reason,limitDetail) ||
+     window && (limitDetail.stage!=="river" || limitDetail.unit!=="bytes" || limitDetail.group!==undefined)))
+    return fault("POLICY_VALUE_IDENTITY");
+  if(window && !["VALUE_LIMIT_WORKSPACE","VALUE_LIMIT_HOST","VALUE_HOST_SAMPLE_FAILED","VALUE_ALLOCATION_FAILED"].includes(reason))
+    return fault("POLICY_VALUE_IDENTITY");
+  return new EvaluationError(reason==="VALUE_HOST_SAMPLE_FAILED"?"POLICY_VALUE_UNAVAILABLE":"POLICY_VALUE_RESOURCE_LIMIT",
+    reason,limitDetail);
+}
+
 export function policyFailureDetail(error: unknown) {
-  return error instanceof EvaluationError ? {reason: error.reason} : {};
+  return error instanceof EvaluationError ? {reason: error.reason,
+    ...(error.limitDetail?{limitDetail:error.limitDetail}:{})} : {};
 }
 
 export function idleRoot(archiveSha256:string):RootState {
@@ -59,7 +82,8 @@ export function idleRoot(archiveSha256:string):RootState {
 }
 const normalized=(s:State):RootState=>({status:s.status==="ready"?"complete":s.status==="failed"?"error":s.status,
   jobId:s.jobId,archiveSha256:s.archiveSha256,physicalPath:[],evaluatorSha256:s.evaluatorSha256,
-  bankProgress:s.bankProgress,error:cause(s),readiness:s.readiness});
+  bankProgress:s.bankProgress,error:cause(s),readiness:s.readiness,
+  ...(s.limitDetail?{limitDetail:s.limitDetail}:{})});
 
 /** One authenticated archive, one shared native scheduler. Only short control messages
  * occupy the JSONL queue; await native results outside it. An abandoned HTTP waiter
@@ -77,6 +101,9 @@ export class HybridReader {
   }
   private validate(s:State,path:Path,seat:0|1,lane:Lane) {
     if(s.archiveSha256!==this.digest||JSON.stringify(s.physicalPath)!==JSON.stringify(path)||s.seat!==seat||s.requested!==lane)
+      throw fault("POLICY_VALUE_IDENTITY");
+    if(s.limitDetail&&(s.status!=="resource-limit"||!matchesPolicyLimit(s.error,s.limitDetail)||
+       s.limitDetail.stage==="attribution"&&lane!=="attribution"))
       throw fault("POLICY_VALUE_IDENTITY");
     const known=this.fingerprints.get(lane);
     if(known&&known!==s.evaluatorSha256)throw fault("POLICY_VALUE_IDENTITY");
@@ -96,6 +123,9 @@ export class HybridReader {
     signal?.throwIfAborted();
     const sub=await this.subscribe(path,seat,lane,"foreground");
     const start=performance.now();
+    // Most cached projections and small river replays finish within a few ms.
+    // Keep long bank runs at the original bounded polling cadence.
+    let interval=2;
     try {
       // One large bank run may outlive the timeout. Only a new committed
       // high-water mark buys time, never polling, retrying or preemption.
@@ -122,11 +152,12 @@ export class HybridReader {
         }
         const reason = cause(s);
         if (reason) throw new EvaluationError(
-          s.status === "resource-limit" ? "POLICY_VALUE_RESOURCE_LIMIT" : "POLICY_VALUE_UNAVAILABLE", reason,
+          s.status === "resource-limit" ? "POLICY_VALUE_RESOURCE_LIMIT" : "POLICY_VALUE_UNAVAILABLE", reason, s.limitDetail,
         );
         if (s.status === "evicted") throw fault("POLICY_VALUE_EVICTED");
         if (s.status === "cancelled") throw fault("POLICY_VALUE_CANCELLED");
-        await delay(35,undefined,{signal});
+        await delay(interval,undefined,{signal});
+        interval=Math.min(35,interval*3);
       }
     }finally {
       if(this.reader.available()) await this.reader.request(ok,{op:"release",subscription:sub}).catch(()=>undefined);

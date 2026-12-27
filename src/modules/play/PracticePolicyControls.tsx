@@ -1,15 +1,67 @@
+import { useState } from "react";
+import { gameCall } from "./client";
 import type { PracticeView } from "./practice";
 import { useProductLocale } from "../../i18n/product-locale";
 import s from "./PracticeSpot.module.css";
 
+export function CancelPracticeAction({
+  handId,
+  requestId,
+  revision,
+}: {
+  handId: string;
+  requestId: string;
+  revision: number;
+}) {
+  const en = useProductLocale().locale === "en";
+  const [phase, setPhase] = useState<"ready" | "waiting" | "confirm" | "retry">(
+    "ready",
+  );
+  async function stop() {
+    setPhase("waiting");
+    try {
+      const { cancelled } = await gameCall<{ cancelled: boolean }>(
+        "game_practice_cancel",
+        {
+          handId,
+          cancellationId: requestId,
+          actionRevision: revision,
+        },
+      );
+      // Only the original game_act result plus the subsequent game_get
+      // can put the chips back on screen. Never undo an acknowledged move.
+      setPhase(cancelled ? "confirm" : "retry");
+    } catch {
+      setPhase("retry");
+    }
+  }
+  const text = {
+    ready: en ? "Cancel submission" : "取消本次提交",
+    waiting: en ? "Cancelling…" : "正在取消…",
+    confirm: en ? "Checking hand…" : "核对牌局中…",
+    retry: en ? "Retry cancellation" : "重试取消",
+  }[phase];
+  return (
+    <button
+      type="button"
+      onClick={() => void stop()}
+      disabled={phase === "waiting" || phase === "confirm"}
+    >
+      {text}
+    </button>
+  );
+}
+
 export function PracticePause({
   pause,
+  canRestore,
   disabled,
   resume,
 }: {
   pause: NonNullable<PracticeView["pause"]>;
   disabled: boolean;
-  resume: (operation: "resume" | "approximate") => void;
+  canRestore?: boolean;
+  resume: (operation: "resume" | "restore" | "approximate") => void;
 }) {
   const en = useProductLocale().locale === "en";
   const title = {
@@ -34,9 +86,15 @@ export function PracticePause({
       <button
         type="button"
         disabled={disabled || pause === "off-tree"}
-        onClick={() => resume("resume")}
+        onClick={() => resume(canRestore ? "restore" : "resume")}
       >
-        {en ? "Retry study" : "重试原档"}
+        {canRestore
+          ? en
+            ? "Restore this study from Trash"
+            : "从回收站恢复本手原档"
+          : en
+            ? "Retry study"
+            : "重试原档"}
       </button>
       <button
         type="button"
@@ -49,11 +107,13 @@ export function PracticePause({
   );
 }
 export function StudySizes({
+  practice = false,
   sizes,
   raise,
   disabled,
   choose,
 }: {
+  practice?: boolean;
   sizes: number[];
   raise: string;
   disabled: boolean;
@@ -69,9 +129,19 @@ export function StudySizes({
     <div
       className={s.sizes}
       role="group"
-      aria-label={en ? "Study sizes" : "原档尺度"}
+      aria-label={
+        practice
+          ? en
+            ? "Practice sizes"
+            : "练习尺度"
+          : en
+            ? "Study sizes"
+            : "原档尺度"
+      }
     >
-      <span>{en ? "Study" : "档内"}</span>
+      <span>
+        {practice ? (en ? "Raise to" : "目标额") : en ? "Study" : "档内"}
+      </span>
       {sizes.length ? (
         sizes.map((n) => (
           <button
@@ -87,14 +157,18 @@ export function StudySizes({
       ) : (
         <b>{en ? "No raise" : "无加注"}</b>
       )}
-      <small data-error={outside} role="status">
-        {outside
+      <small data-error={outside && !practice} role="status">
+        {outside && practice
           ? en
-            ? "Off tree · play will pause"
-            : "树外金额，提交后将暂停"
-          : en
-            ? "Tap a size to fill the amount"
-            : "点击尺度填入目标额"}
+            ? "Uses the actual legal amount"
+            : "按实际合法金额重算"
+          : outside
+            ? en
+              ? "Off tree · play will pause"
+              : "树外金额，提交后将暂停"
+            : en
+              ? "Tap a size to fill the amount"
+              : "点击尺度填入目标额"}
       </small>
     </div>
   );

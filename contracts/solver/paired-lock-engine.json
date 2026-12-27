@@ -1,14 +1,23 @@
 {
   "version": "node-lock/2",
-  "sourceCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
-  "baseCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
-  "compactManifestSha256": "939dad1a4c903390ec05b7afc9c129947ee754135c4678c522f057399b88dfea",
+  "sourceCommit": "0da8eb11242232ed79079d72a76e907e81355245",
+  "baseCommit": "0da8eb11242232ed79079d72a76e907e81355245",
+  "compactManifestSha256": "d812f113f273511c2b040b42678221b74a64753431593e330f431ba756b0e272",
   "modules": {
     "__init__.py": "b866eeb1becc9fb9ed5ee2e25dd55798208239261b7109ebf192ba90594d0e9e",
-    "__main__.py": "269b2c3150f03ee61a6105a39385e87305a2bb3677f6e4e6d529c01218168227",
-    "contract.py": "ae22f001cb007ff7a25305c6f81641c4bb317efefde5f527bbb8160e4ec82624",
+    "__main__.py": "42606e692b031764bfd01e62f2503c1cae85bfb709f89b523e28d338c4f2d4ea",
+    "contract.py": "e0e76e97e27f301e04028f867c0bceb130de1ac1b26a389542b42a9c106a9b6c",
     "experiment.py": "6e7cb9738fd734ce80376f0891f34015ed27ac2def128c5ade46addbe30a2c29",
+    "hand_roles.py": "e4903174131a6433b78e9f5016f899f1817504c90a000d7655e8a349176b98f2",
+    "model_rules.py": "83b38e9054fff8e8b9d8aef6056702ce6f0203df46a8e40d6b5ba5950c9c9944",
+    "opponent.py": "60a25aec96fd682907633e06008e998106eab3aeaf05a813f8c953bc0d2bcc70",
+    "risk.py": "696e78df63bc496b99100b18cdc11c3eecb1873e321fbe29d793188a3501f25f",
+    "sensitivity.py": "211d77c7a80d7817eef839f11f4eea1fe0ffccb5cd4926b3109ea003dade27db",
     "sequences.py": "e4e577e0f69cc2162ea1f9816b77d4c59f0fb0f910c01607a702912b988b77a4",
-    "window.py": "b75794320d5b05cdbb554c0c06b7b1f0e5e914d63e4c47e4c9d811c73ee1716a"
-  }
+    "window.py": "7f0e5dd13d51c8c9c403b3bb0d7256f301614b6a74396712e8e086a313edbe52",
+    "window_budget.py": "c38cec0186e6a4adcaadf0a6e442fb8287935ebb5db290763399736c2d37d4a2",
+    "wire.py": "b978c0cd38fe76cd77874c6b25bac333f86208f421c8804c782300b1a0e902e3"
+  },
+  "opponentProtocol": "asksolver.experiment-plan/1",
+  "budgetProtocol": "physical-lock-budget/1"
 }

@@ -1,3 +1,4 @@
+import { valuePolicy } from "./coach-value-policy.ts";
 import { z } from "zod";
 import {
   lineageQuery,
@@ -76,7 +77,8 @@ export function lineAttributionPlan(
   )
     return;
   // A selected visual hand must not silently narrow a whole-range question.
-  const needsEquity = /权益|胜率|equity|\bEQ\b/iu.test(q.question);
+  const rules=valuePolicy(q.question);
+  const needsEquity = rules.eq.eager && rules.eq.access==="on-demand" && /权益|胜率|equity|\bEQ\b/iu.test(q.question);
   return {
     identity: i,
     queries: ([0, 1] as const).map((seat) =>

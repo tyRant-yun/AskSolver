@@ -1,5 +1,6 @@
 import { getProductLocale } from "../../i18n/product-locale";
 import { reportText } from "../../i18n/agent-report-messages";
+import {UsageDetails} from "./AgentUsage";
 import { AgentLatency } from "./AgentLatency";
 import type { ResearchTrace } from "../../../contracts/research-agent";
 import { CardText } from "./AgentCards";
@@ -179,6 +180,7 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
                 : `（思考 ${budget.reasoningTokens.toLocaleString()}）`
               : ""}
           </span>
+          <UsageDetails budget={budget}/>
           <span>
             {reportText("生成额度占用上界")}{" "}
             {budget.chargedCompletionUpperBound.toLocaleString()}/
@@ -192,6 +194,9 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
             {reportText("模型返回状态")} {budget.providerFinishes.map(stop=>({
               stop:reportText("正常结束"),completed:reportText("正常结束"),tool_calls:reportText("请求工具"),
               length:reportText("生成截断"),incomplete:reportText("答复不完整"),empty:reportText("无可见正文"),
+              "rate-limit":getProductLocale()==="en"?"Rate limit (429)":"服务限流（429）",
+              auth:getProductLocale()==="en"?"Access rejected":"服务拒绝授权",
+              server:getProductLocale()==="en"?"Server error":"模型服务不可用",
               protocol:reportText("协议异常"),network:reportText("网络或超时"),cancelled:reportText("已取消"),other:reportText("其他状态"),
             })[stop]).join(" → ")}
           </span>:null}

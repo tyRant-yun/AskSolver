@@ -1,5 +1,5 @@
 @layer study-layout {
-  .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
+  .riverline-study.riverline-hu-product.hu-compact-mode
     .hu-research-workbench.hu-horizontal:has(.spot-line) {
     --spot-height: 78px;
     --seat-width: clamp(234px, 21vw, 324px);
@@ -54,7 +54,7 @@
         line-height: 18px !important;
         min-height: 0 !important;
         height: 22px !important;
-        padding: 1px 8px !important;
+        padding: 1px clamp(3px, 1.5vw - 12px, 8px) !important;
         font-size: 12px !important;
         border-radius: 4px !important;
       }
@@ -328,6 +328,9 @@
     .spot-track[data-long="true"] .spot-column:not(:has(.spot-action small)) {
       width: clamp(91px, 7vw, 144px);
     }
+    &[data-line="top"] .spot-track .spot-column:has([data-raise-size]) {
+      min-width: max-content;
+    }
     .spot-line .spot-track[data-long="true"] .spot-action {
       gap: 3px !important;
       padding-inline: 4px !important;
@@ -357,7 +360,7 @@
   }
 }
 @layer study-layout {
-  .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
+  .riverline-study.riverline-hu-product.hu-compact-mode
     .hu-research-workbench.hu-horizontal:has(.spot-line) {
     @media (max-height: 680px) {
       .hu-center

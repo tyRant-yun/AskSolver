@@ -7,6 +7,8 @@ import {
 import { operations, type ResearchReply } from "../../contracts/research.ts";
 import type { askAgent } from "../../contracts/research-agent.ts";
 import { bindEvidence } from "./evidence.ts";
+import { valuePolicy } from "./coach-value-policy.ts";
+import { requestedNumeric } from "./numeric-coach.ts";
 
 type Question = z.infer<typeof askAgent>;
 export type ComparisonRead = (
@@ -259,6 +261,9 @@ export async function prefetchStudyComparison(
   if (!ours || others.length !== 1) return undefined;
   const other = others[0];
   const rootInput = {
+    // The public MCP operation deliberately evaluates by default. A coach
+    // pre-read must opt in only for an explicit value comparison.
+    includeValues: valuePolicy(q.question).ev.access === "on-demand" && requestedNumeric(q.question)?.metric === "ev",
     studyId: active.studyId,
     path: [],
     otherStudyId: other.studyId,

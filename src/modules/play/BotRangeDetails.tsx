@@ -3,7 +3,7 @@ import { Board, ComboCards } from "../../shared/ui";
 import { handClasses } from "../study/domain";
 import s from "./BotRangeDetails.module.css";
 import { probabilityLabel as percent } from "./probability-label";
-import { rangeWeightStyle } from "../../shared/range-heat";
+import { rangeWeightPaint } from "../../shared/range-heat";
 
 const pageSize = 24;
 
@@ -125,7 +125,7 @@ export function BotRangeDetails({
                   aria-label={`${hand.label}：保留 ${hand.kept} 个，共 ${hand.compatible} 个公共牌兼容组合`}
                   title={`${hand.label} · ${hand.kept}/${hand.compatible} 组合 · 平均保留权重 ${percent(heat)}${hand.compatible === 0 ? " · 全部与公共牌冲突" : ""}`}
                   data-range-weight={heat}
-                  style={rangeWeightStyle(heat)}
+                  style={rangeWeightPaint(heat)}
                   onClick={() => filter(hand.label)}
                 >
                   <span>{hand.label}</span>

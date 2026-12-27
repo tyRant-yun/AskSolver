@@ -14,7 +14,6 @@ import { PublishFocusIssue, ObservedFocus, PublishFocus, type Focus } from "./re
 import { ResearchBubble } from "./ResearchBubble";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { useLocation } from "react-router-dom";
-import { useProductAppearance } from "../../app/product-appearance";
 import type { Display } from "./agent-client";
 import {matchesProofFocus,type ActualPresentation,type Presentation} from "./presentation";
 import s from "./RealAnalysisPage.module.css";
@@ -25,7 +24,6 @@ const reply = z.discriminatedUnion("ok", [
 ]);
 
 export function ResearchFrame({ children }: { children: ReactNode }) {
-  const { coral, night } = useProductAppearance();
   const {locale}=useProductLocale();
   const route = useLocation();
   const [originalIssue, setOriginalIssue] = useState<FocusIssue>("choose");
@@ -190,8 +188,6 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
             s.page +
             " riverline-study riverline-hu-product hu-compact-mode rl-study-reader"
           }
-          data-hu-skin={coral ? "coral" : "glass"}
-          data-hu-visual={coral && night ? "matte" : "day"}
         >
           <ResearchBubble
             issue={screen ? shownIssue : originalIssue}

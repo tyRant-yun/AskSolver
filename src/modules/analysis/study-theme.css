@@ -1,13 +1,7 @@
 .riverline-study {
-  --study-bg: #10161e;
-  --study-panel: #18222d;
-  --study-raised: #202c39;
-  --study-line: #354354;
-  --study-muted: #acb8c5;
-  --study-text: #edf1f5;
   background: var(--study-bg) !important;
   color: var(--study-text) !important;
-  min-height: 100vh;
+  min-height: var(--product-workspace-height, 100dvh);
   padding: 0 24px 28px !important;
   font-size: 13px !important;
 }
@@ -15,7 +9,7 @@
   box-sizing: border-box;
 }
 .riverline-study a {
-  color: #8fe4c4 !important;
+  color: var(--workspace-accent) !important;
 }
 .riverline-study > header:first-child {
   min-height: 42px;
@@ -44,24 +38,24 @@
   border-color: var(--study-line);
 }
 .riverline-study button:hover {
-  border-color: #8fe4c4 !important;
+  border-color: var(--workspace-accent) !important;
 }
 .riverline-study button[aria-pressed="true"],
 .riverline-study button[aria-selected="true"] {
-  color: #c0ffe6 !important;
-  border-color: #8fe4c4 !important;
+  color: var(--workspace-accent) !important;
+  border-color: var(--workspace-accent) !important;
 }
 .riverline-study button:focus-visible,
 .riverline-study a:focus-visible {
-  outline: 2px solid #9effdc;
+  outline: 2px solid var(--indicator);
   outline-offset: 3px;
 }
 .riverline-study input,
 .riverline-study select,
 .riverline-study textarea {
-  background: #111b25 !important;
+  background: var(--workspace-panel) !important;
   color: var(--study-text) !important;
-  border-color: #566779 !important;
+  border-color: var(--edge-control) !important;
 }
 .riverline-study label,
 .riverline-study small {
@@ -123,7 +117,7 @@
 .riverline-study [data-matrix-role] button {
   background: var(--matrix-fill, #263442) !important;
   color: var(--matrix-ink, #fff) !important;
-  border-color: #ffffff26 !important;
+  border-color: var(--workspace-line) !important;
   min-height: 42px;
   min-width: 0;
   padding: 5px 2px !important;
@@ -137,7 +131,7 @@
 }
 .riverline-study [data-matrix-role] button span {
   padding: 1px 2px;
-  background: #10161e88;
+  background: var(--matrix-neutral);
   color: inherit;
   font-size: 12px;
   line-height: 16px;
@@ -145,12 +139,12 @@
 }
 .riverline-study [data-matrix-role] button small {
   color: inherit;
-  background: #10161e88;
+  background: var(--matrix-neutral);
   font-size: 10px;
   line-height: 13px;
 }
 .riverline-study [data-matrix-role] button[aria-pressed="true"] {
-  outline: 2px solid #d7ffef;
+  outline: 2px solid var(--indicator);
   outline-offset: 0;
   box-shadow: inset 0 0 0 2px #10161e;
 }
@@ -312,8 +306,7 @@
   margin: 4px 0;
   padding: 6px 10px;
   font-size: 12px;
-  background: #1b302c;
-  border-left: 3px solid #8fe4c4;
+  background: var(--workspace-selected);
 }
 .study-postflop > [data-surface="save-status"] {
   display: block;
@@ -370,7 +363,7 @@
   display: none !important;
 }
 .study-drawer::backdrop {
-  background: #0008;
+  background: var(--veil);
 }
 .study-drawer > header {
   display: flex;
@@ -614,7 +607,7 @@
   height: 245px;
 }
 .riverline-study .study-chart-figure svg text {
-  fill: #c4cdd6;
+  fill: var(--workspace-muted);
 }
 .riverline-study .study-chart-inspector {
   grid-column: 2;

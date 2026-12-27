@@ -39,6 +39,8 @@ const receiptSchema = z
 const fail = (message: string): never => {
   throw Error(message);
 };
+export const importConflict = "研究档目标冲突，请保留原档并检查研究库";
+export const importTrashed = "研究档已在回收站，请先还原后重试";
 export function json(file: string) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
@@ -176,20 +178,23 @@ export function managedLibraryBytes(library:string){
 // Both files share the claimed manifest. The incoming file was authenticated
 // by the worker before publication. A size match alone does not authenticate
 // the existing copy; compare in bounded chunks only on duplicate import.
-function sameBytes(a:string,b:string,size:number){
+function sameBytes(a:string,b:string,size:number,region?:{start:number;end:number}){
   const leftIdentity=archivePublicationIdentity(a),rightIdentity=archivePublicationIdentity(b);
-  if(Number(leftIdentity.size)!==size||Number(rightIdentity.size)!==size)return false;
+  if(Number(leftIdentity.size)!==size||(!region&&Number(rightIdentity.size)!==size))return false;
+  const start=region?.start??0,end=region?.end??size;
+  if(start<0||end<=start||end>size||end>Number(rightIdentity.size))return false;
   const left=openSync(a,"r");
   try{
     if(!isDeepStrictEqual(handleIdentity(left),leftIdentity))return false;
     const right=openSync(b,"r");
     try{
       if(!isDeepStrictEqual(handleIdentity(right),rightIdentity))return false;
-      const x=Buffer.allocUnsafe(1024*1024),y=Buffer.allocUnsafe(x.length);
-      for(let offset=0;offset<size;){
-        const count=Math.min(x.length,size-offset);
-        if(readSync(left,x,0,count,offset)!==count||readSync(right,y,0,count,offset)!==count||
-          !x.subarray(0,count).equals(y.subarray(0,count)))return false;
+      const x=Buffer.allocUnsafe(Math.min(1024*1024,end-start)),y=Buffer.allocUnsafe(x.length);
+      for(let offset=start;offset<end;){
+        const count=Math.min(x.length,end-offset);
+        if(readSync(left,x,0,count,offset)!==count||readSync(right,y,0,count,offset)!==count)
+          fail("研究档读取不完整，需重新校验");
+        if(!x.subarray(0,count).equals(y.subarray(0,count)))return false;
         offset+=count;
       }
       return isDeepStrictEqual(handleIdentity(left),leftIdentity)&&isDeepStrictEqual(handleIdentity(right),rightIdentity)&&
@@ -198,11 +203,18 @@ function sameBytes(a:string,b:string,size:number){
   }finally{closeSync(left);}
 }
 
-type PublicationCheckpoint="after-journal"|"after-archive"|"after-catalog"|"after-public-link"|"after-commit-marker"|"after-source-unlink";
+type PublicationCheckpoint="after-journal"|"after-archive"|"after-catalog"|"after-repair-unlink"|"after-public-link"|"after-commit-marker"|"after-source-unlink";
 type PublicationOptions={checkpoint?:(phase:PublicationCheckpoint)=>void};
 export function managedStudies(data:string,options:PublicationOptions={}) {
   const home = folder(join(data, "research")),
     library = folder(join(home, "library"));
+  const roots = [home, library].map(path => ({ path, initial: lstatSync(path, { bigint: true }) }));
+  function checkRoots() {
+    for (const { path, initial } of roots) {
+      const now = lstatSync(path, { bigint: true });
+      if (!now.isDirectory() || now.dev !== initial.dev || now.ino !== initial.ino) fail(importConflict);
+    }
+  }
   const workspace = folder(join(home, "workspace"));
   const catalog = join(home, "catalog.json"),
     exportsDir = folder(join(home, "exports"));
@@ -213,17 +225,14 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     receipt: z.infer<typeof receiptSchema>;
   };
   const records = new Map<string, Entry>();
+  const readCatalog=()=>{
+    if(!lstatSync(catalog).isFile())fail("研究目录记录无效");
+    return z.array(z.object({
+      title:name,created:z.string(),trash:z.boolean().optional(),receipt:receiptSchema,
+    })).parse(json(catalog));
+  };
   if (existsSync(catalog)) {
-    const rows = z
-      .array(
-        z.object({
-          title: name,
-          created: z.string(),
-          trash: z.boolean().optional(),
-          receipt: receiptSchema,
-        }),
-      )
-      .parse(json(catalog));
+    const rows=readCatalog();
     for (const row of rows) records.set(row.receipt.manifestSha256, row);
   }
   let revision = randomUUID();
@@ -316,6 +325,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     id:z.string().uuid(),receipt:receiptSchema,title:name,
     identity:publicationIdentity.optional(),
     committedIdentity:publicationIdentity.optional(),
+    damagedIdentity:publicationIdentity.optional(),
   });
   type Journal=z.infer<typeof journal>;
   let recovering=false;
@@ -376,7 +386,76 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       syncDirectory(home);
     }else if(path===legacy)fail("研究档登记恢复证据已变化");
   }
-  function finishPublication(row:Journal){
+  // Only the registered receipt, never the renderer's digest or the fast
+  // shelf availability check, can establish which original must be retained.
+  function registeredReceipt(key:string){
+    checkRoots();
+    const before=records.get(key);
+    if(!before)return;
+    if(before.trash)fail(importTrashed);
+    const saved=readCatalog().filter(item=>item.receipt.manifestSha256===key);
+    if(saved.length!==1||!isDeepStrictEqual(saved[0],before))fail(importConflict);
+    return before.receipt;
+  }
+  function checkImportRecord(row:Journal,before:Entry){
+    const old=before.receipt,next=row.receipt;
+    if(registeredReceipt(next.manifestSha256)!==old)fail(importConflict);
+    if(next.publicationOrigin!=="policy-import/1"||next.analysisProfile!=="fixed-policy-lazy/1"||
+       old.analysisProfile!==next.analysisProfile||old.mode!==next.mode||old.gameId!==next.gameId||
+       old.nodes!==next.nodes||old.archiveBytes!==next.archiveBytes||!isDeepStrictEqual(old.board,next.board))
+      fail(importConflict);
+    if(old.publicationOrigin==="policy-import/1"&&
+       !isDeepStrictEqual({...old,jobId:undefined},{...next,jobId:undefined}))fail(importConflict);
+  }
+  const quarantinePath=(row:Journal)=>join(folder(join(home,"quarantine")),row.receipt.manifestSha256+"-"+row.id+".rls");
+  function relatedPolicy(target:string,temp:string,extent:number,size:number){
+    // Match the authenticated S3 footer, the whole body if only its footer
+    // is torn, or every retained byte of a truncated prefix including magic.
+    return extent<size
+      ? extent>=8&&sameBytes(target,temp,extent,{start:0,end:extent})
+      : extent===size&&size>=56&&(sameBytes(target,temp,size,{start:size-48,end:size})||
+        sameBytes(target,temp,size,{start:0,end:size-48}));
+  }
+  // Only an independently verified policy transfer may repair a registered
+  // regular file. A different archive at its name is not proof of corruption.
+  function inspectImport(row:Journal,temp:string){
+    const key=row.receipt.manifestSha256,target=file(key),before=records.get(key);
+    checkRoots();
+    if(hasEntry(stagingPath(row.id)))fail(importConflict);
+    if(before)checkImportRecord(row,before);
+    if(!hasEntry(target))return;
+    const st=lstatSync(target);
+    if(!before||!st.isFile()||st.nlink!==1)fail(importConflict);
+    const old=archivePublicationIdentity(target),size=row.receipt.archiveBytes;
+    if(sameBytes(target,temp,size))return {duplicate:old};
+    if(!relatedPolicy(target,temp,st.size,size)||old.ino==="0"||hasEntry(quarantinePath(row)))fail(importConflict);
+    flushArchive(target,old);
+    return {damaged:old};
+  }
+  function retainDamaged(row:Journal,target:string,before:Entry|undefined){
+    const damaged=row.damagedIdentity!;
+    if(!before||damaged.ino==="0")throw Error(importConflict);
+    checkImportRecord(row,before);
+    const backup=quarantinePath(row);
+    // A restarted process must not trust damage or ownership just because
+    // someone wrote an identity into the journal.
+    if(recovering&&!relatedPolicy(hasEntry(backup)?backup:target,publicationInfo(row).archive,
+      Number(damaged.size),row.receipt.archiveBytes))fail(importConflict);
+    if(!hasEntry(backup)){
+      if(row.committedIdentity||lstatSync(target).nlink!==1)fail(importConflict);
+      assertIdentity(target,damaged);
+      linkSync(target,backup);
+      syncDirectory(dirname(backup));
+    }
+    assertIdentity(backup,damaged);
+    if(!hasEntry(target))return false;
+    if(samePublicationIdentity(target,requireIdentity(row)))return false;
+    if(row.committedIdentity||lstatSync(target).nlink!==2)fail(importConflict);
+    assertIdentity(target,damaged);
+    return true;
+  }
+  function finishPublication(row:Journal,verifiedDuplicate?:PublicationIdentity){
+    checkRoots();
     assertCurrentJournal(row);
     const identity=requireIdentity(row),key=row.receipt.manifestSha256;
     const temp=join(library,row.id+".rls"),target=file(key);
@@ -385,18 +464,19 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     const hasTemp=hasEntry(temp);
     if(hasEntry(staged))assertIdentity(staged,identity);
     const source=hasTemp?temp:staged;
-    let registeredDuplicate=false;
-    const needsLink=!hasEntry(target);
     if(hasTemp)flushArchive(temp,identity);
+    if(verifiedDuplicate)assertIdentity(target,verifiedDuplicate);
+    const replacing=!!row.damagedIdentity&&retainDamaged(row,target,before);
+    const needsLink=replacing||!hasEntry(target);
     if(row.committedIdentity){
       assertIdentity(target,row.committedIdentity);
-      registeredDuplicate=!!(before&&status(before));
     }else if(!needsLink){
       // Before a crash, link may have succeeded already. A separately known
       // registered duplicate is accepted only after exact bytes match.
       const same=samePublicationIdentity(target,identity);
-      registeredDuplicate=!!(before&&status(before)&&(same||(hasEntry(source)&&sameBytes(target,source,row.receipt.archiveBytes))));
-      if(!same&&!registeredDuplicate)fail("研究档已存在或冲突，请保留原档");
+      if(!same&&!(before&&status(before)&&
+          (verifiedDuplicate||(hasEntry(source)&&sameBytes(target,source,row.receipt.archiveBytes)))))
+        fail("研究档已存在或冲突，请保留原档");
     }else{
       // The old writer refuses an unregistered digest name, even on a
       // same-study retry. Keep the durable second link outside its library
@@ -414,17 +494,19 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     flushArchive(archive,targetIdentity);
     syncDirectory(dirname(archive));
     options.checkpoint?.("after-archive");
-    if(needsLink&&hasEntry(target))fail("研究档已存在或冲突，请保留原档");
-    const preserveSource=registeredDuplicate&&row.receipt.publicationOrigin==="policy-import/1"&&before&&
+    checkRoots();
+    if(replacing)checkImportRecord(row,before!);
+    if(needsLink&&!replacing&&hasEntry(target))fail("研究档已存在或冲突，请保留原档");
+    const preserveSource=row.receipt.publicationOrigin==="policy-import/1"&&before&&
       before.receipt.gameId===row.receipt.gameId&&before.receipt.nodes===row.receipt.nodes&&
       before.receipt.archiveBytes===row.receipt.archiveBytes&&isDeepStrictEqual(before.receipt.board,row.receipt.board);
     const entry:Entry=before
-      ? {...before,trash:recovering && before.trash===true,receipt:preserveSource?before.receipt:row.receipt}
+      ? preserveSource?before:{...before,trash:recovering && before.trash===true,receipt:row.receipt}
       : {title:row.title,created:new Date().toISOString(),receipt:row.receipt};
     records.set(key,entry);
     try{
       persist();
-      const onDisk=z.array(z.object({title:name,created:z.string(),trash:z.boolean().optional(),receipt:receiptSchema})).parse(json(catalog));
+      const onDisk=readCatalog();
       const matches=onDisk.filter(r=>r.receipt.manifestSha256===key);
       if(matches.length!==1||!isDeepStrictEqual(matches[0],entry))
         fail("研究档登记回读失败");
@@ -436,8 +518,17 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     }
     options.checkpoint?.("after-catalog");
     if(needsLink){
+      checkRoots();
       assertCurrentJournal(row);
       assertIdentity(staged,identity);
+      if(replacing){
+        checkImportRecord(row,entry);
+        assertIdentity(quarantinePath(row),row.damagedIdentity!);
+        assertIdentity(target,row.damagedIdentity!);
+        unlinkSync(target);
+        syncDirectory(library);
+        options.checkpoint?.("after-repair-unlink");
+      }
       linkSync(staged,target); // never replace a file that appeared during commit
       syncDirectory(library);
     }
@@ -470,6 +561,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
   }
   async function recoverAuthenticatedPublication(authenticate:(p:NonNullable<ReturnType<typeof pendingPublication>>)=>Promise<PublicationIdentity>){
     if(recovering)fail("研究档登记恢复正在运行");
+    checkRoots();
     const [path]=journals();
     if(!path)return;
     const {raw,row}=readJournal(path);
@@ -479,10 +571,33 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       // authenticate must be a trusted host's actual full byte/semantic
       // decoder plus root identity check, never a caller-supplied HTTP proof.
       const verified=publicationIdentity.parse(await authenticate(info));
+      checkRoots();
       if(JSON.stringify(verified)!==JSON.stringify(info.identity)||
          readJournal(path).raw!==raw)fail("研究档登记恢复证据已变化");
       assertIdentity(info.archive,verified);
       isolateJournal(path,raw);
+      // A previous version wrote the import journal before noticing a damaged
+      // registered copy. Only this pre-staging case may acquire a repair proof.
+      // Once staging started, a conflicting public link is a concurrent change.
+      if(path===pending&&row.format==="asksolver-publication/2"&&!row.committedIdentity&&
+         !row.damagedIdentity&&row.receipt.publicationOrigin==="policy-import/1"&&
+         records.has(info.manifestSha256)&&info.archive===join(library,row.id+".rls")&&
+         !hasEntry(stagingPath(row.id))){
+        const prior=inspectImport(row,info.archive);
+        if(prior?.damaged){
+          const previous=archivePublicationIdentity(pending);
+          const repaired={...row,damagedIdentity:prior.damaged};
+          const verify=()=>{
+            assertCurrentJournal(row);
+            assertIdentity(info.archive,verified);
+            assertIdentity(file(info.manifestSha256),repaired.damagedIdentity);
+          };
+          verify();
+          durableJson(pending,repaired,{previous,verify});
+          return finishPublication(repaired);
+        }
+        return finishPublication(row,prior?.duplicate);
+      }
       return finishPublication(row);
     }finally{recovering=false;}
   }
@@ -490,6 +605,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
   // Reads remain available; no new expensive writer can start behind an
   // unresolved journal. The host must authenticate it before resuming.
   function ensureWritable(){
+    checkRoots();
     if(journals().length||recovering)fail("研究档登记恢复失败，请保留原档与恢复记录");
   }
   function ownsPublication(id:string){
@@ -593,6 +709,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     library,
     revision: () => revision,
     list,
+    registeredReceipt,
     publish,
     ensureWritable,
     ownsPublication,
@@ -611,9 +728,13 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       if(regular(temp)!==receipt.archiveBytes)fail("档案大小不符");
       flushArchive(temp,identity);
       const row=journal.parse({format:"asksolver-publication/2",id,receipt,title,identity});
+      const prior=receipt.publicationOrigin==="policy-import/1"?inspectImport(row,temp):undefined;
+      if(prior?.damaged)row.damagedIdentity=prior.damaged;
+      if(prior?.duplicate)assertIdentity(file(receipt.manifestSha256),prior.duplicate);
+      assertIdentity(temp,identity);
       durableJson(pending,row,"exclusive");
       options.checkpoint?.("after-journal");
-      return finishPublication(row);
+      return finishPublication(row,prior?.duplicate);
     },
     manage,
     exportAuthenticated,

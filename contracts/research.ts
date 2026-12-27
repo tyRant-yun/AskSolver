@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { lockLimitDetail } from "./solver/lock-budget.ts";
+import { matchesPolicyLimit, policyLimitDetail } from "./solver/policy-evaluation.ts";
 import { rangeAnalyzeQuery,rangeContrastQuery } from "./research-matrix.ts";
 import { lineageQuery } from "./research-lineage.ts";
 import {equityQuery} from "./research-numeric.ts";
@@ -6,6 +8,7 @@ import {actionResponseQuery} from "./research-action-response.ts";
 import { knowledgeSearch, theoryTopic } from "./research-knowledge.ts";
 export type { TheoryTopic } from "./research-knowledge.ts";
 import { spot, solvePlan } from "./research-solve.ts";
+import { experimentPlan, type ExperimentPlan } from "./research-opponent.ts";
 import { pairedRequest, validatePaired } from "./research-paired.ts";
 
 export const researchVersion = "riverline-research/1";
@@ -70,10 +73,18 @@ export const lockPlan = z
   .superRefine(validatePaired);
 export type LockPlan = z.infer<typeof lockPlan>;
 
+// The original lock plan remains the contract for a derived window and node-lock/2.
+// Opponent studies are self-contained experiment receipts and never create a Study.
+export const constraintPlan = z.union([lockPlan, experimentPlan]);
+export type ConstraintPlan = z.infer<typeof constraintPlan>;
+export function isExperiment(plan: ConstraintPlan): plan is ExperimentPlan {
+  return plan.rule.kind === "opponent";
+}
+
 export const operations = {
   "theory.lookup":z.strictObject({topic:theoryTopic}),
   "theory.search": knowledgeSearch,
-  "capabilities.get": z.object({}).strict(),
+  "capabilities.get": z.strictObject({ studyId: digest.optional() }),
   "study.list": z
     .object({
       offset: z.number().int().nonnegative().optional(),
@@ -97,7 +108,7 @@ export const operations = {
   "action.response": actionResponseQuery,
   "range.analyze": rangeAnalyzeQuery,
   "range.contrast": rangeContrastQuery,
-  "range.report": z.object({ ...node, seat,includeValues:z.boolean().optional(), hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
+  "range.report": z.object({ ...node, seat,includeValues:z.boolean().optional(), includeContributions:z.boolean().optional(), hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
   "node.compare": z
     .object({
       ...node, otherStudyId: digest, otherPath: path,
@@ -121,6 +132,14 @@ export const operations = {
   "job.cancel": z.object({ jobId: id }).strict(),
   "job.list": z.object({}).strict(),
 };
+// Bridge consumers must opt in after reviewing the experiment confirmation and
+// evidence UI. Existing manual-lock agents cannot describe a multi-rule plan.
+export const experimentSubmit = operations["experiment.submit"].extend({plan:experimentPlan});
+export const researchOperations = {
+  ...operations,
+  "constraint.preview": constraintPlan,
+  "experiment.submit": z.union([operations["experiment.submit"], experimentSubmit]),
+};
 export type ResearchOperation = keyof typeof operations;
 export const readOperations = new Set<ResearchOperation>([
   "theory.lookup",
@@ -143,6 +162,31 @@ export const readOperations = new Set<ResearchOperation>([
   "range.preview",
   "node.compare",
 ]);
+// Preserve the worker's narrow, non-sensitive classification across MCP.
+// Unrecognized native text and path fragments are never a reason code.
+export const researchValueReason = z.enum([
+  "VALUE_RESOURCE_LIMIT", "VALUE_LIMIT_WORKSPACE", "VALUE_LIMIT_GROUP_CELLS",
+  "VALUE_LIMIT_TOTAL_CELLS", "VALUE_LIMIT_FRONTIER", "VALUE_LIMIT_HOST",
+  "VALUE_LIMIT_RESULT", "VALUE_ALLOCATION_FAILED", "VALUE_HOST_SAMPLE_FAILED",
+  "VALUE_READ_FAILED", "VALUE_LIMIT_ATTRIBUTION_NODES",
+]);
+// Only the paired / lock service issues limitDetail. A fixed-policy
+// reader authenticates a separate quantity, even when both use bytes.
+export const researchFailure = z.object({
+  ok: z.literal(false),
+  code: z.string(),
+  message: z.string(),
+  reason: researchValueReason.optional(),
+  valueLimitDetail: policyLimitDetail.optional(),
+  limitDetail: lockLimitDetail.optional(),
+}).refine(({code,reason,valueLimitDetail,limitDetail}) => {
+  if (limitDetail) return code==="RESOURCE_LIMIT" && !reason && !valueLimitDetail;
+  if (!reason) return !valueLimitDetail;
+  if (reason==="VALUE_HOST_SAMPLE_FAILED" || reason==="VALUE_READ_FAILED")
+    return !valueLimitDetail && (code==="POLICY_VALUE_UNAVAILABLE" || code==="POLICY_EQUITY_UNAVAILABLE");
+  return code==="POLICY_VALUE_RESOURCE_LIMIT" &&
+    (!valueLimitDetail || matchesPolicyLimit(reason,valueLimitDetail));
+});
 export type ResearchReply =
   | { ok: true; data: unknown }
-  | { ok: false; code: string; message: string };
+  | z.infer<typeof researchFailure>;

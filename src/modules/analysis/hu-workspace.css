@@ -1,46 +1,18 @@
-/* The desktop research workspace. Keep suit, strategy and range fills owned
-   by their source components. Only the neutral surfaces change per material. */
-.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
-  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+/* Shared workspace geometry. Matrix and range fills belong to their data components. */
+.riverline-study.riverline-hu-product {
+  font-family: var(--workspace-font);
   font-variant-numeric: tabular-nums;
   color: var(--study-text);
-  --rl-ink: #132b41;
-  --rl-light: #94ebcf;
+  --rl-ink: var(--workspace-accent);
+  --rl-light: var(--workspace-accent-text);
   --rl-hair: color-mix(in srgb, var(--hu-soft-line) 62%, var(--study-panel));
   --rl-chrome: color-mix(in srgb, var(--study-panel) 78%, var(--study-bg));
-
-  &[data-hu-skin="glass"][data-hu-visual="day"] {
-    --study-bg: #e9eff4;
-    --study-panel: #fff;
-    --study-text: #152d42;
-    --study-muted: #4e6378;
-    --study-raised: #f2f6fa;
-    --hu-soft-line: #c1cfdb;
-    --hu-empty-cell: #eef3f7;
-    --hu-focus: #00635c;
-    --hu-selected: #d9f3ed;
-    --hu-control-hover: #dfedf3;
-    --hu-primary-bg: #00695d;
-    --hu-primary-fg: #fff;
-    --hu-card-line: #afc0cf;
-    --hu-card-bg: #fff;
-  }
-  &[data-hu-skin="glass"]:not([data-hu-visual="day"]) {
-    --study-bg: #0c1721;
-    --study-panel: #152635;
-    --study-raised: #203343;
-    --hu-empty-cell: #213444;
-    --hu-focus: #88e4cc;
-    --hu-selected: #204944;
-    --hu-primary-bg: #9ce6cd;
-    --hu-primary-fg: #102f31;
-  }
   & :is(button, a, input, select, summary):focus-visible {
     outline: 3px solid var(--hu-focus) !important;
     outline-offset: -3px !important;
   }
 }
-.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+.riverline-study.riverline-hu-product {
   & > header:nth-child(2) {
     min-height: 38px;
     margin-block: 3px;
@@ -325,8 +297,8 @@
       border-radius: 7px !important;
       background: radial-gradient(
         ellipse at 50% 120%,
-        #2b5c64,
-        #16374b
+        var(--table-light),
+        var(--table-shadow)
       ) !important;
       padding: 3px !important;
     }
@@ -337,7 +309,7 @@
       justify-content: center;
     }
     & .hu-community small {
-      color: white !important;
+      color: var(--on-felt) !important;
       font-size: 12px;
       background: transparent !important;
     }
@@ -422,7 +394,7 @@
   }
 }
 
-.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+.riverline-study.riverline-hu-product {
   & .study-drawer[data-surface="study-library"] {
     & header {
       border-bottom: 0 !important;
@@ -433,14 +405,14 @@
       gap: 9px;
       border: 0 !important;
       background: var(--rl-ink) !important;
-      color: white !important;
+      color: var(--workspace-accent-text) !important;
       padding: 18px;
       & strong {
         font-size: 17px;
-        color: white !important;
+        color: var(--workspace-accent-text) !important;
       }
       & small {
-        color: #d7e6ef !important;
+        color: var(--workspace-accent-text) !important;
       }
       & a {
         color: var(--rl-light) !important;
@@ -502,7 +474,7 @@
 }
 /* The range matrix sets the available editing height. Keep the same combo
    order and the tested 4x3 / 3x2 / 2x2 shapes at every desktop size. */
-.riverline-study.riverline-hu-product.hu-editor-mode[data-hu-skin][data-hu-visual]
+.riverline-study.riverline-hu-product.hu-editor-mode
   .study-editor
   .study-range-edit-detail {
   --tile: clamp(82px, calc((100cqh - 241px) / 3), 147px);
@@ -579,7 +551,7 @@
   }
 }
 /* Match the card glyphs without turning a filter into a playing card. */
-.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+.riverline-study.riverline-hu-product {
   &
     .study-editor
     .study-range-edit-detail

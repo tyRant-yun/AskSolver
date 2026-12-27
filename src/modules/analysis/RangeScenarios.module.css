@@ -26,7 +26,7 @@
   --pad: clamp(11px, 1.3vw, 21px);
 }
 .dialog::backdrop {
-  background: rgb(13 18 27 / 53%);
+  background: var(--veil);
 }
 .dialog * {
   box-sizing: border-box;
@@ -119,6 +119,11 @@
 }
 .top > span {
   color: var(--study-muted);
+  min-width: 0;
+  flex: 1 1 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .top > .row {
   margin-left: auto;
@@ -202,6 +207,29 @@
   padding-bottom: 0;
   scroll-padding-bottom: 58px;
   scrollbar-gutter: stable;
+}
+.fees {
+  font-size: 13px;
+  border-block-start: 1px solid var(--hu-soft-line);
+  padding-block-start: 10px;
+}
+.fees summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.fees > :is(p, div) {
+  margin-block-start: 8px;
+}
+.dialog .check input[type="checkbox"] {
+  flex: none;
+}
+.left:has(> .update > .check) {
+  scroll-padding-bottom: 138px;
+}
+.update > .check {
+  margin-bottom: 9px;
+  color: var(--study-text);
+  line-height: 1.45;
 }
 .left > .update {
   position: sticky;

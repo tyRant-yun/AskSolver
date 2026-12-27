@@ -1,0 +1,30 @@
+.as-loading {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  grid-column: 1 / -1;
+}
+.as-loading > span {
+  display: block;
+  height: var(--loading-row, 2.5rem);
+  padding-block: 0;
+  align-content: center;
+}
+.as-loading > span::before {
+  content: "";
+  display: block;
+  width: min(74%, 36rem);
+  height: 0.8em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.as-loading > span:nth-child(even)::before {
+  width: min(58%, 30rem);
+}
+@media (forced-colors: active) {
+  .as-loading > span::before {
+    border: 1px solid GrayText;
+  }
+}

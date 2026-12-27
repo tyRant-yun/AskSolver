@@ -1,8 +1,17 @@
+import {CoachIndex,PastReadings} from "./CoachRecall";
+import type { CoachReading } from "./coach-steps";
 import { StepFacts } from "./CoachReadouts";
 import { CoachSourcePane, type LocalMaterial } from "./CoachSourcePane";
 import type { TeachingTarget } from "./coach-source";
 import type { SourceIntent } from "./coach-source-context";
 import "./coach-panels.css";
+import { CoachDrill, hasDrills } from "./CoachDrill";
+import { CoachSensitivity } from "./CoachSensitivity";
+import { CoachResponseSheet } from "./CoachResponseSheet";
+import { CoachAdjustment } from "./CoachAdjustment";
+import type {LineNote} from "../../../contracts/research-study-note";
+import type {CoachTask} from "./coach-paired";
+import {jobState,locate} from "./agent-client";
 import type { ApprovalScope } from "./coach-authorization";
 import { AgentServiceNotice } from "./AgentServiceNotice";
 import { uiReasoningLabel as reasoningLabel } from "./ui-reasoning-label";
@@ -44,16 +53,20 @@ import {
   AgentResponseError,
   confirmAgent,
   rejectAgent,
+  revokeAgentAccess,
   recoverableAgent, recoverableConversations, cancelAgentAttempt,
   type Display,
 } from "./agent-client";
 import { AgentProposal, JobProgress } from "./AgentProposal";
 import type { Conversation } from "../../../contracts/research-notebook";
+import {currentOnly,type ResearchGrant} from "../../../contracts/research-grant";
+import {CoachAccess} from "./CoachAccess";
 import { AgentNotebook, useAgentNotebook } from "./AgentNotebook";
 import { notebookScope } from "./notebook-client";
 import { canRecover, sameFocus, type RecoverableTurn } from "./agent-recovery";
 import { matchesProofFocus } from "./presentation";
 import { confirmedCoachEvidence } from "../../../contracts/research-coach";
+import {archiveReadings} from "./coach-archive";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
 import type { Focus } from "./research-focus";
 
@@ -149,15 +162,23 @@ export function AgentThread({
   setConfirming,
 }: Props) {
   const { t, locale } = useProductLocale();
+  const coachText=(zh:string,en:string)=>locale==="en"?en:zh;
   const providers = getProviders(),
     prompts = getPrompts();
+  const [drills,showDrills]=useState(false);
+  const [trainingGoal,setTrainingGoal]=useState<string>();
   const [material,setMaterial]=useState<LocalMaterial>();
+  const [study,editStudy]=useState<{anchor:Focus;goal:string;initial?:LineNote}>();
+  const [sourceFailure,setSourceFailure]=useState("");
+  const [openingSource,setOpeningSource]=useState(false);
+  const locating=useRef<AbortController|null>(null);
   const offered=useRef<TeachingTarget|undefined>(undefined);
   function reviewSource(intent:SourceIntent,question=""){
     dismiss();
     pick(false);
     openTools(false);
     manage(false);
+    showDrills(false);
     setMaterial({intent,draft:question});
   }
   const [picking, pick] = useState(false);
@@ -182,12 +203,26 @@ export function AgentThread({
     crypto.randomUUID(),
   );
   const [managing, manage] = useState(false);
+  useLayoutEffect(()=>{
+    if(!active)showDrills(false);
+    if(!managing)setTrainingGoal(undefined);
+  },[active,managing]);
   const [temporaryId, nextTemporaryId] = useState(() => crypto.randomUUID());
   const [reasoningOverrides, setReasoningOverrides] = useState(
     () => new Map<string, ReasoningEffort>(),
   );
   const selected = book?.chats.find((c) => c.id === chatId);
   const temporary = chatId === null;
+  const [accessOpen, showAccess] = useState(false);
+  const [accessPending, changingAccess] = useState(false);
+  const [accessError, setAccessError] = useState("");
+  const [sessionGrant, setSessionGrant] = useState<ResearchGrant>();
+  const remembered = !temporary && !!book?.grant;
+  const grant = sessionGrant ?? (remembered ? book.grant : undefined) ?? currentOnly;
+  const chatOnly = grant.read==="dialogue";
+  const modelFocus = chatOnly ? null : focus;
+  const accessLabel = chatOnly ? coachText("普通对话","Chat only") : grant.read==="library"
+    ? coachText("研究库","Library") : coachText("当前研究","This study");
   const memory = !temporary && book?.useMemory ? book.memory : "";
   const limit =
     selected && selected.turns.length >= 300
@@ -226,6 +261,7 @@ export function AgentThread({
   const liveView = useRef<{
     id: number;
     expected: Focus | null;
+    bound: boolean;
     navigating: boolean;
     navigation: AbortController;
   } | null>(null);
@@ -235,7 +271,7 @@ export function AgentThread({
   const input = useRef<HTMLTextAreaElement>(null);
   const latest = turns.at(-1);
   const waiting = !!latest && !latest.error && !latest.outcome;
-  const busy = revising || waiting || latest?.decision?.type === "submitting";
+  const busy = openingSource || revising || waiting || latest?.decision?.type === "submitting";
   const { provider, model, key } = config;
   const offerTeaching=useEffectEvent((target:TeachingTarget)=>reviewSource({kind:"practice",...target}));
   useEffect(()=>{
@@ -257,8 +293,9 @@ export function AgentThread({
     reasoningChoices(config).includes(savedOverride)
       ? savedOverride
       : undefined;
-  const effectiveConfig =
-    override === undefined ? config : { ...config, reasoning: override };
+  const effectiveConfig: AgentConfig = {
+    ...config, grant, ...(override === undefined ? {} : {reasoning:override}),
+  };
   const transportRequired = requiresExplicitOpenAITransport(effectiveConfig);
   function chooseReasoning(value?: ReasoningEffort) {
     if (
@@ -276,18 +313,17 @@ export function AgentThread({
       return next;
     });
   }
-  const coachText=(zh:string,en:string)=>locale==="en"?en:zh;
   const refreshRecovery=useEffectEvent(async (conversation:string)=>{
     const c={...effectiveConfig,model:model.trim(),key:key.trim(),endpoint:config.endpoint?.trim()};
     try{return await recoverableAgent(conversation,c);}catch{return [];}
   });
   useEffect(()=>{
     setRecoverable([]);
-    if(!active||!chatId||!selected&&!latest?.attempt||busy)return;
+    if(!active||!chatId||!selected&&!latest?.attempt||busy||accessPending||accessError)return;
     let valid=true; void refreshRecovery(chatId).then(rows=>{if(valid)setRecoverable(rows);});
     return ()=>{valid=false;};
-  },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,config.maxOutputTokens,config.maxModelRequests,config.maxToolRounds,busy,latest?.attempt?.state]);
-  useEffect(()=>{discoverySequence.current++;setDiscovered([]);setDiscoveryStatus("");},[scope,reasoningKey,override,config.key,config.researchBudget,config.maxOutputTokens,config.maxModelRequests,config.maxToolRounds,managing]);
+  },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,config.maxOutputTokens,config.maxModelRequests,config.maxToolRounds,config.compatibleStream,grant.read,grant.revision,grant.plans,accessPending,busy,latest?.attempt?.state]);
+  useEffect(()=>{discoverySequence.current++;setDiscovered([]);setDiscoveryStatus("");},[scope,reasoningKey,override,config.key,config.researchBudget,config.maxOutputTokens,config.maxModelRequests,config.maxToolRounds,config.compatibleStream,grant.read,grant.revision,grant.plans,managing]);
   async function discoverRecovery(){
     const n=++discoverySequence.current;setDiscovered([]);setDiscoveryStatus(coachText("正在查找…","Finding unfinished analyses…"));
     try{
@@ -304,9 +340,10 @@ export function AgentThread({
     notebook.change(data=>data.chats.some(c=>c.id===id)?data:{...data,chats:[chat,...data.chats]});
     select(chat);
   }
+  const readingNode=!chatOnly&&!material&&issue==="loading";
   const ready =
-    !!destination &&
-    !transportRequired &&
+    !!destination && !openingSource && !readingNode &&
+    !transportRequired && !accessPending && !accessError &&
     (temporary || (!!book && !storageError && !limit));
   const snapshot = focus
     ? [
@@ -325,7 +362,7 @@ export function AgentThread({
         focus.studyId,
       ].join(" · ")
     : "";
-  const factsVisible = !material && !!focus && (!latest || nodeOnly);
+  const factsVisible = !material && !!modelFocus && (!latest || nodeOnly);
   const suggestionKey = JSON.stringify([
     chatId ?? temporaryId,
     focus,
@@ -338,7 +375,7 @@ export function AgentThread({
     !material &&
     !busy &&
     !managing &&
-    !picking &&
+    !picking && !accessOpen && !chatOnly &&
     !tools &&
     !composing &&
     (!latest || (!!latest.outcome && !latest.outcome.proposal)) &&
@@ -386,6 +423,7 @@ export function AgentThread({
   useLayoutEffect(
     () => () => {
       liveView.current?.navigation.abort();
+      locating.current?.abort();
       pending.current?.abort();
       if (preview.current) release(preview.current.id);
     },
@@ -396,7 +434,7 @@ export function AgentThread({
   useLayoutEffect(() => {
     if(preview.current && !sameFocus(preview.current.scope.focus,focus))dismiss();
     const live = liveView.current;
-    if (live && !live.navigating && !sameFocus(live.expected, focus))
+    if (live?.bound && !live.navigating && !sameFocus(live.expected, focus))
       void stop(true);
   }, [focus, latest?.id]);
   // DOM commit, not a GPU paint timer. A hidden/reset panel is not a visible draft.
@@ -486,7 +524,37 @@ export function AgentThread({
       decision: { type: "closed", text: aiUi("已放弃方案") },
     });
   }
+  async function updateAccess(next:ResearchGrant, keep:boolean) {
+    if(accessPending||submitting.current||revising)return;
+    const changed = grant.read!==next.read || grant.plans!==next.plans || !!accessError;
+    const updated:ResearchGrant=changed ? {...next,revision:crypto.randomUUID()} : grant;
+    if(changed){
+      changingAccess(true);
+      locating.current?.abort();setOpeningSource(false);
+      void stop();
+      dismiss();
+      setRecoverable([]); setDiscovered([]); setContinuing(undefined);
+    }
+    setSessionGrant(updated);
+    if(!temporary&&(keep||remembered))notebook.change(n=>({...n,grant:keep?updated:undefined}));
+    if(!changed)return;
+    try{
+      await revokeAgentAccess(chatId??temporaryId);
+      setAccessError("");
+    }catch{
+      setAccessError(coachText("旧权限撤回未确认。发送已暂停，请重新选择权限。","Revocation not confirmed. Select access again to resume sending."));
+    }finally{changingAccess(false);}
+  }
+  // A preview is specific to the account, model and conversation that requested it.
+  useLayoutEffect(()=>{
+    if(liveView.current)void stop();
+    dismiss();
+  },[scope,provider,model,config.key,config.profileId,config.compatibleStream]);
   function select(chat?: Conversation | null) {
+    setSessionGrant(undefined);
+    showAccess(false);
+    setAccessError("");
+    locating.current?.abort();setOpeningSource(false);setSourceFailure("");editStudy(undefined);
     setMaterial(undefined);
     dismiss();
     attach(undefined);
@@ -548,7 +616,10 @@ export function AgentThread({
     if(review && (!review.ready || resultJobId || selection || recovery)) return;
     const local=review?.ready;
     if (!question || !ready || pending.current || submitting.current) return;
-    if(recovery&&(!chatId||!canRecover(recovery,display.current(),chatId)))return;
+    const bound=!local&&!chatOnly;
+    if(bound&&!sameFocus(focus,display.current()))return;
+    if(resultJobId&&!bound)return;
+    if(recovery&&(!chatId||!canRecover(recovery,chatOnly?null:display.current(),chatId)))return;
     if(recovery)setContinuing(recovery.attempt.attempt);
     // A saved chat begins with an empty v1 shell. If the very first attempt
     // fails, a cold reopen can still discover its separately stored checkpoint.
@@ -565,7 +636,7 @@ export function AgentThread({
     // stream open for the server's explicit cancellation acknowledgement.
     const accepting = () => pending.current === controller && !controller.signal.aborted;
     const id = ++sequence.current;
-    const live = { id, expected: focus, navigating: false, navigation: new AbortController() };
+    const live = { id, bound, expected: bound?focus:null, navigating: false, navigation: new AbortController() };
     liveView.current = live;
     const start = performance.now();
     clientClock.current = { id, start };
@@ -590,19 +661,20 @@ export function AgentThread({
         id,
         question,
         source,
+        originAccess: grant.read,
         localSource: review && local ? {...review.intent,receipt:local.preview.receipt,
           ...(local.preview.packet.kind==="range"?{board:local.preview.packet.board,snapshotId:local.preview.packet.snapshotId}:{})} : undefined,
-        snapshot: local ? (local.source.kind==="practice"?coachText("完局练习","Completed hand"):"Range Studio")+" · "+local.preview.receipt.slice(0,12) : snapshot,
-        suggestionScope: local ? undefined : suggestionScope(
+        snapshot: local ? (local.source.kind==="practice"?coachText("完局练习","Completed hand"):"Range Studio")+" · "+local.preview.receipt.slice(0,12) : chatOnly ? accessLabel : snapshot,
+        suggestionScope: local||chatOnly ? undefined : suggestionScope(
           focus,
           suggestionFacts?.board,
           selection,
         ),
-        location: local?"":location,
+        location: local||chatOnly?"":location,
         steps: [],
         selection,
         startedAt: Date.now(),
-        startedFocus: focus,
+        startedFocus: bound?modelFocus:undefined,
         activity: { phase: "preparing" },
       },
     ]);
@@ -611,11 +683,11 @@ export function AgentThread({
         {
           config: turnConfig,
           ...(fixedReasoning ? { fixedReasoning: true as const } : {}),
-          focus:local?null:focus,
+          focus:local?null:modelFocus,
           selection,
           question,
-          ...(local?{history:[]}:history(turns)),
-          memory:local?undefined:memory || undefined,
+          ...(local||resultJobId?{history:[]}:history(turns,grant)),
+          memory:local||resultJobId?undefined:memory || undefined,
           resultJobId,
         },
         controller.signal,
@@ -626,8 +698,9 @@ export function AgentThread({
         },
         {
           ...display,
+          current:()=>bound?display.current():null,
           show: async (command) => {
-            if (!accepting()) return null;
+            if (!bound || !accepting()) return null;
             live.navigating = true;
             try {
               const shown = await display.show(command, live.navigation.signal);
@@ -667,7 +740,7 @@ export function AgentThread({
       }
       if(outcome.proposal){
         const attempt=lastAttempt();
-        if(!attempt || attempt.state!=="complete" || attempt.turn!==outcome.trace?.turn ||
+        if(!bound || !attempt || attempt.state!=="complete" || attempt.turn!==outcome.trace?.turn ||
             !sameFocus(live.expected,display.current())){
           release(outcome.proposal.id);
           throw Error(aiUi("方案不再有效。"));
@@ -677,7 +750,11 @@ export function AgentThread({
           focus:structuredClone(live.expected),
         }};
       }
-      patch(id, { outcome });
+      setTurns(items=>items.map(t=>{
+        if(t.id!==id)return t;
+        const finished={...t,outcome};
+        return {...finished,archive:archiveReadings(finished)};
+      }));
     } catch (e) {
       if (accepting())
         patch(id, {
@@ -694,6 +771,51 @@ export function AgentThread({
         setContinuing(undefined);
       }
     }
+  }
+  const localGoal=!material&&!attachment&&!!focus&&/(转(牌)?[与和及、到 /→至跟]*河|turn.{0,18}river)/i.test(draft)&&/(诈唬|诈呼|bluff)/i.test(draft)&&/(少|不足|降低|减少|under|less|fewer|reduce)/i.test(draft);
+  function researchLine(initial?:LineNote,priorGoal?:string) {
+    if(!focus||!sameFocus(focus,display.current())||busy||limit||openingSource||material||attachment)return;
+    if(initial&&!sameFocus(initial.focus,focus))return;
+    dismiss();pick(false);openTools(false);manage(false);showNode(false);setSourceFailure("");
+    const goal=priorGoal??(localGoal&&!initial?draft.trim():coachText("对手转河两街少诈唬，我该怎么回应？","How should I respond to turn and river underbluffing?"));
+    editStudy({anchor:structuredClone(focus),goal,initial});
+  }
+  function recordLine(note:LineNote,task:CoachTask,answer:string){
+    if(!study)return;
+    const goal=study.goal;
+    const id=++sequence.current;
+    const item:Turn={id,question:goal.slice(0,2000),startedFocus:study.anchor,source:coachText("本机研究 · 未发送给模型","Local study · not sent to a model"),lineNote:note,
+      snapshot:note.focus.studyId.slice(0,10)+" · "+note.reduction+"%"+(note.contrast?" / "+note.contrast.peer+"%":""),location:JSON.stringify(note.focus.path),
+      steps:[coachText("核对两街原档与候选组合","Checked candidates on each street"),coachText("手动确认配对实验","Paired job approved")],
+      decision:{type:"job",task},outcome:{answer,context:"coach-underbluff/1 "+note.receipt}};
+    setTurns(prev=>[...prev,item]);showNode(false);editStudy(undefined);
+    if(draft.trim()===goal)setDraft("");
+  }
+  function openReading(s:CoachReading) {
+    const {studyId,path,seat,board}=s.ref.identity;
+    void originalStudy({focus:{studyId,path,seat,combo:s.hand?.combo,panel:"strategy"}},board);
+  }
+  function originalStudy(n:Pick<LineNote,"focus">,board?:string[]){
+    return visitSource(signal=>locate({studyId:n.focus.studyId,path:n.focus.path,panel:"strategy",seat:n.focus.seat,combo:n.focus.combo},display,signal,board));
+  }
+  function openResult(jobId:string,studyId:string) {
+    const before=display.current();
+    void visitSource(async signal=>{
+      const checked=await jobState(jobId,signal);
+      signal.throwIfAborted();
+      if(checked.status!=="succeeded"||checked.studyId!==studyId)
+        throw Error(coachText("作业与结果档案不符，已阻止打开。","This study does not match the completed job."));
+      if(!sameFocus(before,display.current()))
+        throw Error(aiUi("画面已切换，请重新定位。"));
+      return locate({studyId,path:[],panel:"strategy"},display,signal);
+    });
+  }
+  async function visitSource(show:(signal:AbortSignal)=>Promise<unknown>){
+    if(busy||openingSource)return;
+    const c=new AbortController();locating.current=c;setOpeningSource(true);setSourceFailure("");
+    try{await show(c.signal);}
+    catch(e){if(!c.signal.aborted)setSourceFailure(e instanceof Error?e.message:coachText("不能定位原档。","Could not locate the source."));}
+    finally{if(!c.signal.aborted){locating.current=null;setOpeningSource(false)}}
   }
   function submit() {
     if(material){
@@ -747,7 +869,7 @@ export function AgentThread({
   }
 
   function recoveryCard(row:RecoverableTurn){
-            const available=!!chatId&&canRecover(row,focus,chatId);
+            const available=!!chatId&&canRecover(row,modelFocus,chatId);
             return <div key={row.attempt.attempt} className="rl-answer-support" data-recoverable-turn>
               <div className="rl-tutor-row"><b>{coachText("继续分析","Continue analysis")}</b>
                 <button type="button" disabled={!available||!ready||busy||!!continuing}
@@ -761,15 +883,22 @@ export function AgentThread({
                 coachText("请先回到原来的节点、席位与选牌。","Return to the original node, seat and selection first.")}</small>
             </div>;
   }
-  const orderedRecovery=[...recoverable].sort((a,b)=>Number(!!chatId&&canRecover(b,focus,chatId))-Number(!!chatId&&canRecover(a,focus,chatId))||b.createdAtMs-a.createdAtMs);
+  if(drills&&active)return <CoachDrill close={()=>showDrills(false)}
+    review={target=>reviewSource({kind:"practice",...target})}
+    goal={!temporary&&book&&!storageError?goal=>{
+      showDrills(false);setTrainingGoal(goal);manage(true);
+    }:undefined}/>;
+  if(study)return <CoachAdjustment active={active} {...study} display={display} focus={focus}
+    close={()=>editStudy(undefined)} freeze={setConfirming} record={recordLine}/>;
+  const orderedRecovery=[...recoverable].sort((a,b)=>Number(!!chatId&&canRecover(b,modelFocus,chatId))-Number(!!chatId&&canRecover(a,modelFocus,chatId))||b.createdAtMs-a.createdAtMs);
   return (
     <div className="rl-tutor-thread" hidden={!active}>
       <div className="rl-tutor-row rl-tutor-session">
         <button
-          disabled={busy}
+          disabled={busy||accessPending}
           aria-expanded={managing}
           onClick={() => {
-            manage(!managing);
+            manage(!managing);showAccess(false);
             openTools(false);
           }}
         >
@@ -778,6 +907,11 @@ export function AgentThread({
         <span role="status" title={storageError || status}>
           {status}
         </span>
+        <button type="button" data-open-access data-library={grant.read==="library"}
+          title={coachText("模型权限","Model access")} aria-expanded={accessOpen}
+          onClick={()=>{manage(false);showAccess(!accessOpen);openTools(false);}}>
+          {accessLabel}{grant.plans?" +":""}
+        </button>
         <button
           aria-pressed={sharing}
           onClick={toggle}
@@ -791,6 +925,7 @@ export function AgentThread({
         <AgentNotebook
           key={book ? "loaded" : "loading"}
           data={notebook}
+          trainingGoal={trainingGoal}
           scope={scope}
           selected={selected}
           select={select}
@@ -812,16 +947,21 @@ export function AgentThread({
         />
       )}
       <div hidden={managing} className="rl-tutor-context">
+        {accessOpen&&<CoachAccess grant={grant} remember={remembered} canSave={!temporary&&!!book&&!storageError}
+          busy={accessPending||revising||latest?.decision?.type==="submitting"}
+          update={(next,keep)=>void updateAccess(next,keep)} close={()=>showAccess(false)}/>}
+        {accessError&&<span role="alert">{accessError}</span>}
+        {chatOnly&&!accessOpen&&!material&&<small>{coachText("仅对话，不读取当前节点。","Chat only. No node access.")}</small>}
         {material&&<div className="rl-tutor-row">
           <strong>{material.intent.kind==="practice"?coachText("完局练习","Completed hand"):"Range Studio"}</strong>
           <button type="button" onClick={()=>setMaterial(undefined)}>{coachText("取消材料","Close source")}</button>
         </div>}
-        {!material && !focus && (
+        {!material && !accessOpen && !chatOnly && !focus && (
           <div className="rl-tutor-muted" role="status">
             {focusReasons[issue][locale === "en" ? 1 : 0]}
           </div>
         )}
-        {!material && focus && (
+        {!material && !accessOpen && !chatOnly && focus && (
           <div className="rl-tutor-row">
             <div>
               <strong>
@@ -844,6 +984,11 @@ export function AgentThread({
             )}
           </div>
         )}
+        {!accessOpen&&!material&&!factsVisible&&<CoachIndex turns={turns} jump={id=>{
+          const target=log.current?.querySelector<HTMLElement>(`article[data-turn="${id}"]`);
+          target?.focus({preventScroll:true});
+          target?.scrollIntoView({block:"start"});
+        }}/>}
         {notice && (
           <div className="rl-tutor-muted" role="status">
             <AgentServiceNotice message={notice} />
@@ -885,13 +1030,13 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
-            attempt,coachEvidence,presentationAcks,localSource,verifiedSteps,
+            attempt,coachEvidence,presentationAcks,localSource,verifiedSteps,lineNote,archive,
             decision,
             activity,
             startedAt, startedFocus,
             draft: draftText,
           }) => (
-            <article className="rl-tutor-turn" key={id}>
+            <article className="rl-tutor-turn" key={id} data-turn={id} tabIndex={-1}>
               <div className="rl-tutor-question">
                 {selection && (
                   <div>
@@ -966,7 +1111,7 @@ export function AgentThread({
               ) : (
                 <AgentResult
                   outcome={outcome}
-                  coachEvidence={confirmedCoachEvidence(coachEvidence??[],attempt)}
+                  coachEvidence={attempt?confirmedCoachEvidence(coachEvidence??[],attempt):archive?.groups}
                   question={question}
                   error={error}
                   waiting={!steps.length && !outcome}
@@ -976,6 +1121,7 @@ export function AgentThread({
                   edit={edit}
                 />
               )}
+              {archive&&outcome&&<PastReadings archive={archive} locate={openReading} disabled={busy||openingSource}/>}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
                   <details>
@@ -1018,17 +1164,35 @@ export function AgentThread({
               )}
               {!outcome?.proposal && decision?.type === "job" && (
                 <JobProgress
+                  activeStudy={focus?.studyId}
                   task={decision.task}
                   onUpdate={(task) =>
                     patch(id, { decision: { type: "job", task } })
                   }
-                  canAsk={ready && !busy}
+                  canAsk={ready && !busy && !chatOnly}
+                  libraryAccess={grant.read==="library"}
+                  openResult={busy || !!attachment || !!material ? undefined : openResult}
                   explain={send}
                 />
               )}
+              {lineNote&&decision?.type==="job"&&<div className="rl-tutor-row">
+                <button type="button" disabled={busy||openingSource||!!attachment||!!limit}
+                 onClick={()=>sameFocus(lineNote.focus,focus)?researchLine(lineNote,question):void originalStudy(lineNote)}>
+                 {sameFocus(lineNote.focus,focus)?coachText("修改假设","Adjust hypothesis"):coachText("回原研究","Open original study")}
+                </button>
+                <small>{lineNote.reduction}%{lineNote.contrast?" / "+lineNote.contrast.peer+"%":""} · {lineNote.receipt.slice(0,10)}</small>
+              </div>}
+              {lineNote?.contrast&&decision?.type==="job"&&decision.task.sensitivity&&
+                <CoachSensitivity key={decision.task.sensitivity.evidenceSha256} note={lineNote} report={decision.task.sensitivity}
+                  activeStudy={focus?.studyId} open={originalStudy} disabled={busy||openingSource||!!attachment||!!limit}
+                  explain={ready&&!busy&&!chatOnly?send:undefined}/>}
+              {lineNote&&!lineNote.contrast&&decision?.type==="job"&&decision.task.status==="succeeded"&&lineNote.focus.studyId===focus?.studyId&&
+                <CoachResponseSheet key={decision.task.jobId} id={id} turns={turns} note={lineNote} task={decision.task}
+                 open={originalStudy} disabled={busy||openingSource||!!attachment||!!limit}/>}
               {outcome?.proposal && (
                 <AgentProposal
                   key={outcome.proposal.id}
+                  activeStudy={focus?.studyId}
                   proposal={outcome.proposal}
                   revising={revising}
                   onPreview={async (plan) => {
@@ -1062,7 +1226,9 @@ export function AgentThread({
                   onUpdate={(task) =>
                     patch(id, { decision: { type: "job", task } })
                   }
-                  canAsk={ready && !busy}
+                  canAsk={ready && !busy && !chatOnly}
+                  libraryAccess={grant.read==="library"}
+                  openResult={busy || !!attachment || !!material ? undefined : openResult}
                   explain={send}
                 />
               )}
@@ -1103,6 +1269,15 @@ export function AgentThread({
               <button onClick={() => openTools(false)}>{aiUi("关闭")}</button>
             </div>
             <div>
+              <button type="button" data-underbluff disabled={busy||!!limit||!!attachment||!focus}
+                title={!focus?coachText("请先打开研究","Open a study first"):coachText("只读本机数据，计算需确认","Read local data. Confirmation required to compute.")}
+                onClick={()=>researchLine()}>
+                {coachText("转河少诈唬 · 本机","Underbluff · local")}
+              </button>
+              {hasDrills&&<button type="button" data-open-drills disabled={busy||accessPending}
+                onClick={()=>{dismiss();openTools(false);showAccess(false);showDrills(true);}}>
+                {coachText("下一步练什么 · 本机","Practice focus · local")}
+              </button>}
               <button type="button" disabled={busy} data-range-source
                 onClick={()=>reviewSource({kind:"range"})}>
                 {coachText("核对范围快照","Review range snapshot")}
@@ -1147,6 +1322,9 @@ export function AgentThread({
           </div>
         )}
         {!starterInScreen && suggestionChips}
+        {sourceFailure&&<span role="alert">{sourceFailure}</span>}
+        {localGoal&&!busy&&!tools&&!composing&&<button type="button" data-local-question disabled={!!limit} onClick={()=>researchLine()}>
+          {coachText("在本机研究两街 · 不发给模型","Investigate both streets locally · no model")}</button>}
         <AgentComposer input={input} draft={material?.draft??draft} active={active&&!managing}
           material={!!material}
           changeDraft={text=>material?setMaterial({...material,draft:text}):setDraft(text)}
@@ -1156,6 +1334,7 @@ export function AgentThread({
           suggestionsAvailable={!!candidates.length}
           dismissSuggestions={dismissPromptSuggestions}
           placeholder={
+            readingNode && destination ? focusReasons.loading[locale==="en"?1:0] :
             material && ready ? coachText("就本次材料提问…","Ask about this source…") : ready
               ? t("askPrompt")
               : transportRequired
@@ -1173,7 +1352,8 @@ export function AgentThread({
             destination+" · "+coachText("仅发送本次问题和材料摘要。","Only the question and selected facts are sent.") :
             (destination ? destination+" "+aiUi("· 推理选择")+" "+reasoningLabel(effectiveConfig)+"\n" : "")+
             aiUi("会发送对话、摘要")+(memory?aiUi("、偏好记忆"):"")+
-            aiUi("和工具数据。可多次调用并切换画面，计算需确认。")
+            (chatOnly?coachText("及手动附件，不含当前研究。"," and explicit attachments. No current study."):
+              aiUi("和工具数据。可多次调用并切换画面，计算需确认。"))
           }
         />
       </div>

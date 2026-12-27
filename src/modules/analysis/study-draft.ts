@@ -10,6 +10,8 @@ import {
 } from "./range-text.ts";
 import { readPreflopTableContext } from "./preflop-table-context.ts";
 import { centibb, parseRiverTree } from "./river-tree-draft.ts";
+export const retiredTemplateNotice = "该研究模板已下线。请填写新局面或打开已保存的研究。";
+export type StudyDraft = typeof initialStudyDraft;
 export const initialStudyDraft = {
   name: "HU 河牌研究",
   preflopSource: "",

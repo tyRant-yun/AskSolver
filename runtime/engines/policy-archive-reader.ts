@@ -11,7 +11,8 @@ import {
 } from "../../contracts/solver/offline-study.ts";
 import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
 import { StudyReader, OfflineReaderDeadline, type ManagedReaders } from "./offline-study-reader.ts";
-import {HybridReader,idleRoot} from "./policy-hybrid-reader.ts";
+import {HybridReader,idleRoot,standaloneMetricError} from "./policy-hybrid-reader.ts";
+import {attributionProtocol,policyAttribution,projectAttribution} from "./policy-attribution.ts";
 import type {RootAction,RootState} from "../../contracts/solver/policy-evaluation.ts";
 
 const profile = "fixed-policy-lazy/1";
@@ -21,6 +22,7 @@ const physicalMetaSchema = studyMeta
     strategyEncoding: z.literal("raw-average-fp32"),
     storageMode: z.literal("compact"),
     metricsState: z.literal("not-materialized"),
+    policyAttributionProtocol:z.literal(attributionProtocol).optional(),
     policyGeometry:z.literal("current-street-physical/1").optional(),
     sourceKind: z.enum(["cpu-physical-average/2", "resident-policy/1"]),
     qualityBasis: z.enum(["training-source", "gpu-checkpoint-not-evaluated"]),
@@ -90,7 +92,7 @@ const metricSchema = rangeSchema.extend({
       evaluatorSha256: studyDigest,
       archiveSha256: studyDigest,
       cacheHit: z.boolean(),
-      route:z.enum(["local","bulk-bank","river-frontiers","turn-frontiers"] ).optional(),
+      route:z.enum(["local","bulk-bank","partitioned-bank","river-frontiers","turn-frontiers"] ).optional(),
       estimatedBytes:z.number().int().positive().optional(),
     })
     .strict(),
@@ -394,6 +396,21 @@ export class PolicyArchiveReader {
     await worker?.close();
   }
   supportsHybrid(){return !this.window&&this.host.evaluationProtocol==="fixed-policy-hybrid/1";}
+  supportsAttribution(){
+    return this.supportsHybrid() && "policyAttributionProtocol" in this.meta &&
+      this.meta.policyAttributionProtocol===attributionProtocol;
+  }
+  async attribution(path:Path,seat:0|1,op:string,combo:string|null,signal?:AbortSignal){
+    if(!this.supportsAttribution())throw Object.assign(Error("Attribution unavailable"),{code:"INVALID_PATH"});
+    const snapshot=[...path];
+    signal?.throwIfAborted();
+    const strategy=await this.range(snapshot,seat);
+    if(strategy.node.actor!==seat||strategy.node.board.length<4||strategy.jointMass<=0||
+      (combo!==null&&!strategy.rows.some(r=>r.combo===combo&&r.jointMass>0)))
+      throw Object.assign(Error("Invalid attribution selection"),{code:"INVALID_PATH"});
+    const result=await this.hybridRange(policyAttribution,snapshot,seat,"attribution",signal);
+    return projectAttribution(result,strategy,op,combo);
+  }
   private clearIdle() {
     clearTimeout(this.idle);
     this.idle = undefined;
@@ -441,8 +458,8 @@ export class PolicyArchiveReader {
     metricTail=acquire.catch(()=>{});
     return acquire;
   }
-  private async hybridRange<T extends z.infer<typeof metricSchema>|z.infer<typeof equitySchema>>(
-    schema:z.ZodType<T>,path:Path,seat:0|1,lane:"values"|"equity",signal?:AbortSignal
+  private async hybridRange<T extends z.infer<typeof metricSchema>|z.infer<typeof equitySchema>|z.infer<typeof policyAttribution>>(
+    schema:z.ZodType<T>,path:Path,seat:0|1,lane:"values"|"equity"|"attribution",signal?:AbortSignal
   ):Promise<T>{
     this.check();signal?.throwIfAborted();
     if(this.hybridForeground>=4||pendingGlobal>=8)throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"BUSY"});
@@ -451,7 +468,14 @@ export class PolicyArchiveReader {
     try{
       hybrid=await this.acquireHybrid(signal);
       const r=await hybrid.read(schema,[...path],seat,lane,signal);
-      exactPath(r.node,this.meta,path);checkRange(r,seat,lane==="equity"?"equity-ready":"ready");
+      if("visitedNodes" in r){
+        if(lane!=="attribution"||r.node.valueStatus!=="ready"||r.seat!==seat||
+          r.visitedNodes>this.meta.provenance.nodes)invalid();
+        exactPath(nodeSchema.parse(r.node),this.meta,path);
+      } else {
+        exactPath(r.node,this.meta,path);
+        checkRange(r,seat,lane==="equity"?"equity-ready":"ready");
+      }
       this.check();
       return r;
     }catch(e){
@@ -552,7 +576,10 @@ export class PolicyArchiveReader {
         .catch(async (e) => {
           await this.stopMetrics();
           if(e instanceof OfflineReaderDeadline)throw Object.assign(Error("Fixed-policy value deadline"),{code:"POLICY_VALUE_TIMEOUT"});
-          if(e instanceof Error&&/resource budget|memory cannot be sampled|streaming limit|frontier exceeds/i.test(e.message))throw Object.assign(Error("Fixed-policy value budget"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+          if(e instanceof Error&&/memory cannot be sampled/i.test(e.message))
+            throw standaloneMetricError({error:"sample failed",reason:"VALUE_HOST_SAMPLE_FAILED"},this.window);
+          if(e instanceof Error&&/resource budget|streaming limit|frontier exceeds/i.test(e.message))
+            throw standaloneMetricError({error:"budget",reason:"VALUE_RESOURCE_LIMIT"},false);
           throw e;
         })
         .finally(() => {

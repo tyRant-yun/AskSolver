@@ -1,7 +1,6 @@
-import { formatProbability } from "./probability-display";
 import {useEffect,useRef,useState} from "react";
 import {useProductLocale} from "../../i18n/product-locale";
-import type {CoachEvidenceEvent} from "../../../contracts/research-coach";
+import type {CoachGroupReading} from "../../../contracts/research-coach";
 import type {MetricNumber} from "../../../contracts/research-harness";
 import type {RangeFilter} from "../../../contracts/research-matrix";
 import {CardText} from "./AgentCards";
@@ -9,7 +8,7 @@ import {isGroupSource} from "./agent-recovery";
 import {locate,type Display} from "./agent-client";
 import type {Focus} from "./research-focus";
 import {agentActionLabel} from "./agent-action-label";
-import {resultFrequency,resultEv} from "./result-display";
+import {resultFrequency,resultEv,formatProbability} from "./coach-display";
 import {useProbabilityUnit} from "./probability-display";
 
 function combineFilter(filter:RangeFilter,en:boolean){
@@ -35,7 +34,7 @@ function metric(v:MetricNumber,en:boolean,kind:"frequency"|"ev"|"share"){
     v.state==="absent"?(en?"Unavailable":"无可用值"):(en?"Read failed":"读取失败");
 }
 export function CoachGroupEvidence({evidence,focus,display,disabled}:{
-  evidence:CoachEvidenceEvent;focus:Focus|null;display:Display;disabled:boolean;
+  evidence:CoachGroupReading;focus:Focus|null;display:Display;disabled:boolean;
 }){
   const {locale}=useProductLocale(),en=locale==="en",t=(zh:string,en:string)=>locale==="en"?en:zh;
   useProbabilityUnit(); // render existing raw fractions whenever global %/‰ preference changes

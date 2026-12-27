@@ -50,3 +50,13 @@ export function rawProbability(p:number|null|undefined,unit:ProbabilityUnit=getP
 export function formatStrategyProbability(p:number|null|undefined,options:{locale?:ProductLocale;digits?:number;allowAboveOne?:boolean}={}){
   return formatProbability(p,{...options,unit:"%"});
 }
+
+/** EQR is EV / (pot × equity). Its sign follows EV and its unit stays %. */
+export function formatEquityRealization(
+  ratio: number | null | undefined,
+  options: { locale?: ProductLocale; digits?: number } = {},
+) {
+  if (typeof ratio !== "number" || !Number.isFinite(ratio)) return "—";
+  const magnitude = formatStrategyProbability(Math.abs(ratio), { ...options, allowAboveOne: true });
+  return ratio < 0 ? "-" + magnitude : magnitude;
+}

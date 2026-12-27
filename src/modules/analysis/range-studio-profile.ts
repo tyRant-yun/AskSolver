@@ -3,11 +3,14 @@ import {
   handByCombo,
   type RangeWeights,
 } from "../study/domain.ts";
+import { defaultGenerator, generatorDecision, generatorCurves, priceForNode, generatorVersion } from "./studio-generator.ts";
+import { priceResponse, type ResponsePrice } from "./studio-response-price.ts";
+import { allocateLocked, type DecisionLocks } from "./studio-decision-locks.ts";
 import { jointCurves, jointModelVersion, jointStage } from "./studio-joint-model.ts";
 import { tableSeats, type TableFormat, type TableSeat } from "./preflop-table-context.ts";
 import { allocateScoreMass, splitScoredMass, type RingSeat } from "./range-studio-calibration.ts";
 import { allocateStudioReaction, studioModelContext, type StudioProfilePreferences } from "./studio-profile-settings.ts";
-import { orderedHandClasses, weightedCombos } from "./range-builder-model.ts";
+import { orderedHandClasses, sameMass, weightedCombos } from "./range-builder-model.ts";
 import {
   capacity,
   editSlot,
@@ -27,6 +30,9 @@ export type ProfileContext = Pick<StudioData, "sizes"> & {
   pair?: [RingSeat, RingSeat];
   table?: TableFormat;
   coldCaller?: TableSeat;
+  price?: ResponsePrice;
+  feeResponse?: "ranked/1";
+  legacyCurves?: boolean;
   slot: Slot;
 };
 type Entry = HandActivation & {
@@ -220,9 +226,9 @@ export function profileAllocation(input: {
       }, 0) / 10000,
   }));
   const maximum = entries.reduce((m, p) => m + p.mass, 0);
-  if (maximum > input.parentMass + 1e-8)
+  if (maximum > input.parentMass && !sameMass(maximum,input.parentMass))
     throw Error("profile-capacity-invalid");
-  if (target > maximum + 1e-10) throw Error("profile-target-capacity");
+  if (target > maximum && !sameMass(target,maximum)) throw Error("profile-target-capacity");
   if (input.percent === 0) return { weights: {}, target, achieved: 0, maximum };
   if (!denom || !maximum) throw Error("profile-target-capacity");
   const at = (p: Entry, t: number) => activation((t - p.onset) / p.width);
@@ -230,7 +236,7 @@ export function profileAllocation(input: {
     entries.reduce((m, p) => m + p.mass * at(p, t), 0);
   let low = 0;
   let high = Math.max(...entries.map((p) => p.onset + p.width));
-  const exhausted = target >= maximum - 1e-10;
+  const exhausted = target >= maximum || (input.percent === 100 && sameMass(target, maximum));
   if (!exhausted) {
     for (let round = 0; round < 60; round++) {
       const mid = (low + high) / 2;
@@ -247,7 +253,7 @@ export function profileAllocation(input: {
     }
   }
   const achieved = weightedCombos(weights);
-  if (Math.abs(achieved - target) > 1e-8) throw Error("profile-mass-invariant");
+  if (!sameMass(achieved, target, maximum)) throw Error("profile-mass-invariant");
   return { weights, target, achieved, maximum };
 }
 export type AutomaticTarget = {
@@ -265,7 +271,29 @@ export function automaticDecision(
   context: ProfileContext,
   targets: { call: AutomaticTarget; raise: AutomaticTarget },
   preferences: StudioProfilePreferences = {},
-): ReactionSplit & { method: "direct" | "profile" | typeof jointModelVersion } {
+  locks?: DecisionLocks,
+): ReactionSplit & { method: "direct" | "profile" | typeof jointModelVersion | typeof generatorVersion } {
+  if (locks && Object.keys(locks).length) {
+    return allocateLocked(parent, targets, locks, (free, remaining) =>
+      automaticDecision(free, context, remaining, preferences));
+  }
+  if (preferences.generator) {
+    const slots = reactionSlots(context.slot);
+    if (!context.price && !slots) throw Error("reaction-node-unsupported");
+    const price = context.price ?? priceForNode(
+      studioModelContext({ ...context, slot: slots!.call }, targets.raise.percent > 0),
+      context,
+    );
+    return generatorDecision(parent,price,targets,preferences);
+  }
+  if (context.price) {
+    // Cubic rank in the old price profile made almost every weak hand tie
+    // at wide targets. Keep the deck percentile continuous through the tail.
+    const curves = context.feeResponse === "ranked/1"
+      ? generatorCurves(context.price, defaultGenerator(targets.raise.shape === "polar" ? "polar" : "linear"))
+      : undefined;
+    return priceResponse(parent,context.price,targets,preferences,curves);
+  }
   const slots = reactionSlots(context.slot);
   if (!slots) throw Error("reaction-node-unsupported");
   const parentMass = weightedCombos(parent);
@@ -280,7 +308,7 @@ export function automaticDecision(
   const call = nominate("call");
   const raise = nominate("raise");
   const total = call.target + raise.target;
-  if (total > parentMass + 1e-9) throw Error("profile-target-capacity");
+  if (total > parentMass && !sameMass(total, parentMass)) throw Error("profile-target-capacity");
   const callContext = { ...context, slot: slots.call };
   const stage =
     call.target && raise.target && !context.coldCaller
@@ -312,7 +340,7 @@ export function automaticDecision(
           reserve > 0 &&
           combos.some(
             (c) =>
-              (call.weights[c] ?? 0) + 1e-9 <
+              (call.weights[c] ?? 0) <
               ((source[c] ?? 0) * reserve) / 100,
           )
         );
@@ -354,10 +382,12 @@ export function automaticDecision(
       stage,
       shape,
       profileEntries("linear", callContext),
+      context.legacyCurves,
     );
-    const combined = allocateScoreMass(parent, onward, total);
+    const combined = allocateScoreMass(parent, onward, total, {}, context.legacyCurves);
     split = splitScoredMass({
       ...options,
+      legacyCurves: context.legacyCurves,
       source: combined.weights,
       curves: response,
       slowplayPct: slowplay,
@@ -385,8 +415,8 @@ export function automaticDecision(
     method = "profile";
   }
   if (
-    Math.abs(split.callMass - call.target) > 1e-8 ||
-    Math.abs(split.raiseMass - raise.target) > 1e-8
+    !sameMass(split.callMass, call.target, parentMass) ||
+    !sameMass(split.raiseMass, raise.target, parentMass)
   )
     throw Error("profile-mass-invariant");
   return { ...split, method };
@@ -606,7 +636,7 @@ export function reactionAllocation(input: {
         100,
   }));
   const maximumRaise = entries.reduce((sum, p) => sum + p.mass * p.ceiling, 0);
-  if (target > maximumRaise + 1e-10) throw Error("reaction-target-capacity");
+  if (target > maximumRaise && !sameMass(target,maximumRaise)) throw Error("reaction-target-capacity");
   if (target === 0)
     return {
       source,
@@ -618,7 +648,7 @@ export function reactionAllocation(input: {
       maximumRaise,
       target,
     };
-  const exhausted = target >= maximumRaise - 1e-10;
+  const exhausted = target >= maximumRaise || sameMass(target,maximumRaise);
   const fraction = (p: (typeof entries)[number], t: number) =>
     p.ceiling * -Math.expm1(-t * p.rate);
   const mass = (t: number) =>
@@ -650,8 +680,8 @@ export function reactionAllocation(input: {
   const callMass = weightedCombos(call),
     raiseMass = weightedCombos(raise);
   if (
-    Math.abs(raiseMass - target) > 1e-8 ||
-    Math.abs(callMass + raiseMass - sourceMass) > 1e-8
+    !sameMass(raiseMass, target, sourceMass) ||
+    !sameMass(callMass + raiseMass, sourceMass)
   )
     throw Error("reaction-mass-invariant");
   return {
@@ -716,7 +746,7 @@ export function commitReactionSplit(
       source > 10000 ||
       call > source ||
       raise > source ||
-      Math.abs(call + raise - source) > Math.max(1e-10, source * 1e-13)
+      !sameMass(call + raise, source)
     )
       throw Error("reaction-mass-invariant");
   }

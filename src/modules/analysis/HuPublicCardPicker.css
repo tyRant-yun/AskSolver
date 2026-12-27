@@ -12,10 +12,10 @@ dialog:has(> .hu-public-card-picker) { width:min(675px,calc(100vw - 28px)); max-
 .hu-picker-empty { display:grid; place-items:center; width:36px; height:45px; border:1px dashed currentColor; opacity:.5; border-radius:6px; }
 .hu-picker-deck { display:grid; gap:5px; }
 .hu-picker-suit-row { display:grid; grid-template-columns:minmax(12px,.64fr) repeat(13,minmax(0,1fr)); align-items:center; gap:3px; }
-.hu-picker-suit-row[data-picker-suit="s"] { --picker-color:#40536e; --picker-bg:#edf2f8; }
-.hu-picker-suit-row[data-picker-suit="h"] { --picker-color:#a52942; --picker-bg:#fff1f1; }
-.hu-picker-suit-row[data-picker-suit="d"] { --picker-color:#2a59ad; --picker-bg:#edf4ff; }
-.hu-picker-suit-row[data-picker-suit="c"] { --picker-color:#247050; --picker-bg:#eaf9f1; }
+.hu-picker-suit-row[data-picker-suit="s"] { --picker-color:var(--hu-spade); --picker-bg:color-mix(in srgb, var(--picker-color) 7%, var(--card-stock)); }
+.hu-picker-suit-row[data-picker-suit="h"] { --picker-color:var(--hu-heart); --picker-bg:color-mix(in srgb, var(--picker-color) 7%, var(--card-stock)); }
+.hu-picker-suit-row[data-picker-suit="d"] { --picker-color:var(--hu-diamond); --picker-bg:color-mix(in srgb, var(--picker-color) 7%, var(--card-stock)); }
+.hu-picker-suit-row[data-picker-suit="c"] { --picker-color:var(--hu-club); --picker-bg:color-mix(in srgb, var(--picker-color) 7%, var(--card-stock)); }
 .hu-picker-suit-row > b { color:var(--picker-color); text-align:center; }
 .hu-public-card-picker .hu-picker-suit-row > button {
   min-width:0;

@@ -1,3 +1,6 @@
+import {history,restore,savedTurns,type Turn} from "../../src/modules/analysis/agent-history.ts";
+import {savedTurn} from "../../contracts/research-notebook.ts";
+import {coachStepEvent} from "../../src/modules/analysis/coach-steps.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {randomUUID} from "node:crypto";
@@ -85,4 +88,48 @@ test("a frequency-contribution numeric follow-up does not initiate unnecessary t
   const q=knowledgeContext("那两类牌总共贡献了多少大注？不是只看每类下注比例。",{history,focus,verifiedSolver:true});
   await q.prefetch(async()=>{throw Error("direct contribution question does not need theory prefetch");});
   assert.equal(q.requested,false);
+});
+
+test("a notebook reopens exact bounded readings, not turn permissions or pending approvals",()=>{
+ const fact=coachStepEvent.parse({type:"coach-step",turn,attempt:attemptId,ref:{...ref,operation:"range.report",receiptSha256:sha("3")},
+   potBb:7.25,absoluteReach:0.00321,frequencies:[0.75,0.25],quality:"unmet",range:{positiveClasses:3,jointMass:1.7567}});
+ const end=turnAttempt.parse({...partial,coverage:{...partial.coverage,verified:[ref.receiptSha256,fact.ref.receiptSha256]},evidence:[event.ref,fact.ref]});
+ const record: Turn={
+  id:9,question:"为什么下注？转牌少诈唬一半只是我的假设。",snapshot:"9s",steps:[],source:"test",location:"",attempt:end,
+  verifiedSteps:[fact,{...fact,attempt:randomUUID(),potBb:12}],coachEvidence:[event],
+  outcome:{answer:"No conclusion yet",context:"提问时 "+JSON.stringify(focus)+"\n最后定位 "+JSON.stringify(focus)}
+ };
+ const first=savedTurn.parse(savedTurns([record])[0]);
+ const stored=JSON.stringify(first);
+ assert.ok(!stored.includes(attemptId)&&!stored.includes(end.authorizationScopeSha256)&&!stored.includes(conversation));
+ const copy=restore(first,1);
+ assert.equal(copy.attempt,undefined);
+ assert.equal(copy.archive?.facts.length,1);
+ assert.equal(copy.archive?.facts[0].range?.jointMass,1.7567);
+ assert.deepEqual(copy.archive?.facts[0].frequencies,[0.75,0.25]);
+ assert.equal(copy.archive?.groups[0].data.proof.denominators.ev,"display-bb");
+ assert.equal(copy.archive?.groups[0].data.proof.sourceQuality,"unmet");
+ assert.deepEqual(copy.archive?.missing,["ANSWER"]);
+ assert.deepEqual(savedTurn.parse(savedTurns([copy])[0]),first);
+ const turns=Array.from({length:99},(_,i)=>({...record,id:i+2,question:"追问"+i,attempt:undefined,verifiedSteps:[],coachEvidence:[]}));
+ const compact=history([copy,...turns]);
+ assert.equal(compact.history.length,8);
+ assert.ok(compact.digest&&compact.digest.length<=5500);
+ assert.match(compact.digest,/少诈唬一半/);
+ assert.match(compact.digest,/ANSWER/);
+ assert.ok(compact.digest.includes(fact.ref.receiptSha256));
+ assert.doesNotMatch(compact.digest,/1\.7567|7\.25|No conclusion/);
+ for(const attempt of [running,{...end,failure:"revoked" as const},{...end,coverage:{...end.coverage,verified:[]}}]){
+   const invalid=savedTurns([{...record,attempt}])[0];
+   assert(!invalid.archive?.facts.length&&!invalid.archive?.groups.length);
+ }
+});
+test("library research cannot become current-study history when both endpoints stayed on the same node",()=>{
+ const current:Turn={id:1,question:"safe",snapshot:"9s",steps:[],source:"test",location:"",originAccess:"current",
+  outcome:{answer:"safe",context:"提问时 "+JSON.stringify(focus)+"\n最后定位 "+JSON.stringify(focus)}};
+ const other:Turn={...current,id:2,originAccess:"library",question:"CROSS_STUDY",outcome:{...current.outcome!,answer:"OTHER_PRIVATE"}};
+ const full=savedTurns([current,other,current]).map((t,i)=>restore(savedTurn.parse(t),i));
+ assert.doesNotMatch(JSON.stringify(history(full,{read:"current",plans:false})),/CROSS_STUDY|OTHER_PRIVATE/);
+ assert.equal(history(full,{read:"current",plans:false}).history.length,1);
+ assert.match(JSON.stringify(history(full,{read:"library",plans:false})),/CROSS_STUDY/);
 });

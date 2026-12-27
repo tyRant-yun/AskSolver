@@ -1,0 +1,69 @@
+.root {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  align-content: start;
+}
+.root .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.root .row button {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.28;
+}
+.root .row button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--rl-accent);
+  color: var(--hot);
+}
+.root textarea {
+  min-width: 0;
+  max-height: 150px;
+  resize: vertical;
+}
+.root label.operation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.root label.operation select {
+  margin: 0;
+}
+.preview {
+  background: var(--tint);
+  border-radius: 6px;
+  padding: 7px;
+  display: grid;
+  gap: 3px;
+  font-size: 0.96em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.preview span[role="alert"] {
+  color: var(--hot);
+}
+.root label.confirm {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.root label.confirm input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+  accent-color: var(--rl-accent);
+}
+.root small {
+  line-height: 1.48;
+}
+.root .row button.apply:not(:disabled) {
+  background: var(--cta, var(--rl-accent));
+  color: var(--on-cta, white);
+}

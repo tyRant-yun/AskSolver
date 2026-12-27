@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { handClasses } from "../study/domain.ts";
+import { fractionWeight } from "./range-text.ts";
 
 // A Studio export describes one action's absolute reach, not a conditional
 // strategy or a complete job. Never consume the editor's settings as input.
@@ -45,10 +46,7 @@ export function readRangeStudio(text: string) {
     const probability = data.weights[label];
     if (probability === 0) continue;
     combos += probability * cards.length;
-    // Move the decimal point once on the exported decimal, so e.g.
-    // 0.37125 becomes the same draft value as typing 37.125%.
-    const [mantissa, exponent = "0"] = String(probability).split("e");
-    const weight = Number(mantissa + "e" + (Number(exponent) + 4));
+    const weight = fractionWeight(probability);
     for (const hand of cards) weights[hand] = weight;
   }
   if (!combos) throw Error("导入范围为空");

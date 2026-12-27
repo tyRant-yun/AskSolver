@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
-import { HybridReader, policyFailureDetail } from "../../runtime/engines/policy-hybrid-reader.ts";
+import { HybridReader, policyFailureDetail, standaloneMetricError } from "../../runtime/engines/policy-hybrid-reader.ts";
 import type { StudyReader } from "../../runtime/engines/offline-study-reader.ts";
 
 const digest = "d".repeat(64);
+
+test("standalone reader validates byte bounds and keeps host sampling distinct",()=>{
+  const error="private source details";
+  const detail={unit:"bytes",stage:"river",required:130,limit:129};
+  const low=standaloneMetricError({error,reason:"VALUE_LIMIT_HOST",limitDetail:detail},true);
+  assert.equal(low.code,"POLICY_VALUE_RESOURCE_LIMIT");
+  assert.deepEqual(policyFailureDetail(low),{reason:"VALUE_LIMIT_HOST",limitDetail:detail});
+  const sample=standaloneMetricError({error,reason:"VALUE_HOST_SAMPLE_FAILED"},true);
+  assert.equal(sample.code,"POLICY_VALUE_UNAVAILABLE");
+  assert.deepEqual(policyFailureDetail(sample),{reason:"VALUE_HOST_SAMPLE_FAILED"});
+  for(const item of [low,sample])assert(!item.message.includes(error));
+  for(const limitDetail of [{...detail,required:129},{...detail,stage:"equity"},{...detail,group:1},detail]){
+    const bad=standaloneMetricError({error,reason:limitDetail===detail?"VALUE_HOST_SAMPLE_FAILED":"VALUE_LIMIT_HOST",limitDetail},true);
+    assert.equal(bad.code,"POLICY_VALUE_IDENTITY");
+  }
+});
 
 // One root subscription on a scheduler that retains its pause flag after
 // cancellation, as fixed-policy-hybrid/1 does. No simulated values.
@@ -13,7 +29,7 @@ class ControlStream {
   cancelled = false;
   subscriptions = 0;
   evict: "state" | "result" | undefined;
-  failure?: {status: "failed" | "resource-limit"; error: string};
+  failure?: {status: "failed" | "resource-limit"; error: string; limitDetail?: unknown};
   available() { return true; }
   async request<T>(schema: z.ZodType<T>, command: Parameters<StudyReader["request"]>[1]) {
     switch (command.op) {
@@ -64,6 +80,27 @@ for (const step of ["state", "result"] as const) {
     assert.equal(control.subscriptions, 1);
   });
 }
+
+test("a native work limit carries verified numbers independently for foreground and background", async () => {
+  const limitDetail = {stage:"flop-trunk",unit:"cells",required:139,limit:138,
+    nodes:12,widths:[3,5],actionSlots:43,visits:1};
+  const control = new ControlStream();
+  control.failure = {status:"resource-limit",error:"VALUE_LIMIT_GROUP_CELLS",limitDetail};
+  const reader = new HybridReader(control,digest,1000);
+  const state = await reader.rootCommand("start-root");
+  assert.deepEqual(state.limitDetail,limitDetail);
+  await assert.rejects(reader.read(z.never(),[],0,"values"), error => {
+    assert.deepEqual(policyFailureDetail(error),{reason:control.failure!.error,limitDetail});
+    return true;
+  });
+  for (const invalid of [{required:138},{visits:2},{widths:[-1,5]},{note:"private"}]) {
+    control.failure.limitDetail = {...limitDetail,...invalid};
+    await assert.rejects(reader.read(z.never(),[],0,"values"),error => {
+      assert.deepEqual(policyFailureDetail(error),{});
+      return true;
+    });
+  }
+});
 
 test("legacy and specific evaluator denials keep their categories without leaking arbitrary text", async () => {
   const known = [
