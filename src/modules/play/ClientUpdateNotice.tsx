@@ -38,10 +38,10 @@ export function ClientUpdateNotice() {
         alignItems: "center",
         gap: 12,
         padding: "10px 14px",
-        background: "#e8f2eb",
-        border: "1px solid #84ac92",
+        background: "var(--success-bg)",
+        border: "1px solid var(--edge-control)",
         borderRadius: 8,
-        color: "#204a32",
+        color: "var(--ok)",
       }}
     >
       界面已更新，刷新后使用最新功能。

@@ -1,3 +1,4 @@
+const { chooseAppearance } = require("./product-appearance.cjs");
 const assert = require("node:assert/strict");
 const { fork } = require("node:child_process");
 const fs = require("node:fs");
@@ -156,13 +157,13 @@ const ready = new Promise((resolve, reject) => {
       [1920, 912],
       [1280, 720],
     ]) {
-      const page = await browser.newPage({ viewport: { width, height } });
+      const page = await browser.newPage({ locale: "zh-CN", viewport: { width, height } });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(
         url + "/solver/real?case=" + a.caseId + "&job=" + a.jobId,
       );
-      const shell = page.locator(".fisher-hu-workbench");
+      const shell = page.locator(".hu-research-workbench");
       // The 1920 run intentionally leaves a saved action path; each width
       // must explicitly go to the same root before its baseline assertions.
       const toRoot = shell.getByRole("button", {
@@ -792,12 +793,13 @@ const ready = new Promise((resolve, reject) => {
       JSON.stringify(exact),
     );
     const page = await browser.newPage({
+      locale: "zh-CN",
       viewport: { width: 1280, height: 720 },
     });
     await page.goto(
       url + "/solver/real?case=" + mixedA.caseId + "&job=" + mixedA.jobId,
     );
-    const shell = page.locator(".fisher-hu-workbench");
+    const shell = page.locator(".hu-research-workbench");
     await shell
       .locator(".hu-active-node")
       .getByRole("button", { name: "过牌", exact: true })
@@ -841,11 +843,7 @@ const ready = new Promise((resolve, reject) => {
         " EV=" +
         ev.toFixed(2),
     );
-    await page.getByRole("button", { name: "夜间", exact: true }).click();
-    await expect(page.locator("main[data-hu-visual]")).toHaveAttribute(
-      "data-hu-visual",
-      "matte",
-    );
+    await chooseAppearance(page, "obsidian");
     await expect(
       panel
         .getByRole("table", { name: "跨翻牌策略表" })
@@ -962,12 +960,13 @@ const ready = new Promise((resolve, reject) => {
     }
     assert.equal(anchorJob.status, "completed", anchorJob.error);
     const cp = await browser.newPage({
+      locale: "zh-CN",
       viewport: { width: 1280, height: 720 },
     });
     await cp.goto(
       url + "/solver/real?case=" + wideCase.ref.id + "&job=" + wideStart.ref.id,
     );
-    const cs = cp.locator(".fisher-hu-workbench");
+    const cs = cp.locator(".hu-research-workbench");
     const openBatch = async () => {
       await cs
         .getByRole("button", { name: "公共牌报告", exact: true })

@@ -5,7 +5,7 @@ import type {ResultRow} from "../../../src/modules/analysis/ResultViews";
 import {setProductLocale} from "../../../src/i18n/product-locale";
 import "../../../src/styles/global.css";
 import "../../../src/styles/product-workspace.css";
-import "../../../src/styles/coral-theme.css";
+import "../../../src/styles/appearance.css";
 const row=(combo:string,hand:string,p:number,allocation=[.99999912,.00000088]):ResultRow=>({combo,hand,conditionalProbability:p,ownReachWeight:p,compatibleMass:p*10,allocation,equity:.6516,evBb:1,actionEvBb:[1,0],availability:"available"});
 const ids=["AsKs","AhKh","AcKc","AdKd"],values=[.00000289,.00000321,.00000298,.01346];
 const deck='23456789TJQ'.split('').flatMap(r=>'cdhs'.split('').map(s=>r+s));
@@ -14,7 +14,7 @@ function App(){
  const [capExhausted,setCapExhausted]=useState(false),[hero,setHero]=useState("AdKd"),[metric,setMetric]=useState<"strategy"|"weight"|"equity"|"ev">("strategy");
  const inputs=[...(capExhausted?filler:[]),...ids.map((c,i)=>row(c,"AKs",values[i]))];
  inputs.push(row("AhAd","AA",1-inputs.reduce((n,r)=>n+r.conditionalProbability!,0),[.5,.5]));
- return <div className="riverline-study riverline-hu-product hu-compact-mode" data-hu-skin="coral" data-hu-visual="day">
+ return <div className="riverline-study riverline-hu-product hu-compact-mode">
   <button data-fixture-locale="en" onClick={()=>void setProductLocale("en")}>English</button>
   <button data-fixture-locale="zh-CN" onClick={()=>void setProductLocale("zh-CN")}>中文</button>
   <button data-fixture-cap={capExhausted} onClick={()=>setCapExhausted(x=>!x)}>Toggle cap pressure</button>

@@ -11,7 +11,7 @@
   max-height: 96dvh;
 }
 .dialog::backdrop {
-  background: #06162175;
+  background: var(--veil);
 }
 .sheet {
   display: grid;

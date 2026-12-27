@@ -17,6 +17,21 @@
 .rl-study-reader .hu-compact-identity > b {
   flex-shrink: 0;
 }
+.rl-study-reader .study-command-row .hu-compact-identity > b[data-policy-archive] {
+  color: var(--study-text);
+  background: transparent;
+  padding-inline: 0;
+}
+.rl-study-reader .study-command-row .hu-compact-actions {
+  gap: 4px;
+}
+.rl-study-reader .study-command-row .rl-node-readings > span > b {
+  color: var(--oop);
+  padding: 2px;
+}
+.rl-study-reader .study-command-row .rl-node-readings > span:nth-child(2) > b {
+  color: var(--ip);
+}
 .rl-study-reader .rl-source-status {
   flex: 0 1 auto;
   font-size: 12px;
@@ -26,7 +41,7 @@
   gap: 0;
 }
 .rl-study-reader .rl-node-readings > span {
-  padding-inline: 8px;
+  padding-inline: 6px;
   gap: 4px;
 }
 @container (width < 525px) {

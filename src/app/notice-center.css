@@ -39,7 +39,7 @@
   background: var(--workspace-panel);
   color: var(--workspace-text);
   border: 1px solid var(--workspace-line);
-  box-shadow: 0 15px 40px #0003;
+  box-shadow: var(--elevation);
   border-radius: 12px;
   z-index: 16;
   font: 13px/1.4 var(--workspace-font);

@@ -23,7 +23,7 @@
   margin-bottom: 8px;
 }
 .spot small {
-  color: #d6c89a;
+  color: var(--caution);
   margin-left: auto;
 }
 .grid {
@@ -56,8 +56,8 @@
   border-radius: 0 !important;
 }
 .tabs button[aria-selected="true"] {
-  border-bottom: 2px solid #79d8b6 !important;
-  color: #79d8b6 !important;
+  border-bottom: 2px solid var(--workspace-accent) !important;
+  color: var(--workspace-accent) !important;
 }
 .tools {
   display: flex;

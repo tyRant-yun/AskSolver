@@ -237,7 +237,7 @@
 .rl-lock [role="status"] b { color: var(--hu-focus); }
 .rl-lock [role="alert"] {
   display: block;
-  color: color-mix(in srgb, #d66341 70%, var(--study-text));
+  color: var(--critical);
 }
 .rl-lock-progress small {
   display: block;

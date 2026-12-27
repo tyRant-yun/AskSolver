@@ -1,44 +1,10 @@
 .product-shell {
-  --product-header-height: 42px;
+  --product-header-height: 48px;
   --product-workspace-height: calc(100dvh - var(--product-header-height));
-  --workspace-bg: #f3f5f8;
-  --workspace-panel: #fff;
-  --workspace-text: #202c40;
-  --workspace-muted: #536477;
-  --workspace-line: #dce3eb;
-  --workspace-wash: #f1f4f7;
-  --workspace-accent: #c74726;
-  --workspace-accent-text: #fff;
-  --workspace-selected: #fff0e9;
-  --workspace-felt: #1d393a;
-  --workspace-felt-line: #416765;
-  --workspace-font:
-    "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   min-height: 100dvh;
   background: var(--workspace-bg);
   color: var(--workspace-text);
 }
-
-.product-shell:has(
-  .product-workspace
-    > :is(
-      [data-tone="night"],
-      [data-hu-visual="matte"],
-      [data-hu-visual="glass"]
-    )
-),
-:root[data-product-appearance="graphite"] .product-shell {
-  --workspace-bg: #171c22;
-  --workspace-panel: #222a33;
-  --workspace-text: #eef2f6;
-  --workspace-muted: #bbc8d4;
-  --workspace-line: #435364;
-  --workspace-wash: #28333f;
-  --workspace-accent: #ff9476;
-  --workspace-accent-text: #1b201e;
-  --workspace-selected: #413332;
-}
-
 .product-header {
   position: sticky;
   top: 0;
@@ -46,104 +12,100 @@
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: 24px;
   height: var(--product-header-height);
-  padding-inline: 20px;
+  padding-inline: 18px 14px;
   border-bottom: 1px solid var(--workspace-line);
   background: var(--workspace-panel);
   color: var(--workspace-text);
   font: 14px/1 var(--workspace-font);
+  box-shadow: inset 0 1px var(--glint);
 }
-
+/* The floating research assistant lives outside the header stacking context. */
+.product-header:has(.appearance-menu, .as-compute-panel, .as-notice-panel) {
+  z-index: 30;
+}
 .product-brand {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 20px;
-  font-weight: 750;
-  letter-spacing: -0.6px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.55px;
 }
-
-.product-brand img {
-  width: 32px;
-  height: 32px;
-}
-
-.product-header nav {
-  display: flex;
-  align-items: stretch;
-  height: 100%;
-}
-
+.product-brand img { width: 31px; height: 31px; }
+.product-header nav { display: flex; align-items: center; gap: 3px; }
 .product-header nav a {
-  display: grid;
-  place-items: center;
-  width: 54px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-width: 78px;
+  padding: 0 12px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--workspace-muted);
   font-weight: 600;
 }
-
 .product-header nav a[aria-current="page"] {
-  box-shadow: inset 0 -3px var(--workspace-accent);
+  background: var(--workspace-selected);
+  color: var(--workspace-accent);
 }
-
 .product-header-appearance {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 7px;
 }
-
-.product-header-appearance button {
-  height: 30px;
-  padding: 3px 8px;
+.product-header-appearance :where(button, select) {
+  height: 31px;
+  padding: 3px 9px;
   border: 1px solid var(--workspace-line);
-  border-radius: 5px;
+  border-radius: 8px;
   background: var(--workspace-panel);
   color: var(--workspace-text);
   font-size: 12px;
 }
-
-.product-header :is(a, button):hover {
-  background: var(--workspace-wash);
+.product-header :where(nav a, button, select):enabled:hover,
+.product-header nav a:not([aria-current]):hover {
+  background: var(--interaction);
+  color: var(--workspace-text);
 }
-
-.product-header :is(a, button):focus-visible {
-  outline: 2px solid var(--workspace-accent);
+.product-header :is(a, button, select):focus-visible {
+  outline: 2px solid var(--indicator);
   outline-offset: -2px;
 }
-
-@media (max-width: 520px) {
-  .product-header {
-    gap: 5px;
-    padding-inline: 8px;
-  }
-  .product-header nav a {
-    width: 43px;
-  }
-  .product-brand {
-    gap: 5px;
-    font-size: 18px;
-  }
-  .product-brand img {
-    width: 28px;
-    height: 28px;
-  }
+.product-header .product-language-select {
+  font: 12px/1 var(--workspace-font);
+  color: var(--workspace-muted);
+  background: transparent;
+  border-color: transparent;
+  max-width: 8rem;
+  padding-inline: 6px;
 }
-
+.product-header .product-language-select option { color: CanvasText; background: Canvas; }
+@media (max-width: 840px) {
+  .product-header { gap: 10px; padding-inline: 10px; }
+  .product-header nav a { min-width: 55px; padding-inline: 8px; }
+  .product-header nav svg { display: none; }
+  .product-header-appearance { gap: 4px; }
+  .product-header .product-language-select { max-width: 6rem; }
+}
+@media (max-width: 620px) {
+  .product-brand { font-size: 0; gap: 0; }
+  .product-header { gap: 4px; padding-inline: 5px; }
+  .product-header nav { gap: 0; }
+  .product-header nav a { min-width: 42px; font-size: 12px; padding-inline: 5px; }
+  .product-header .product-language-select { max-width: 4.5rem; }
+}
+@media (max-width: 440px) {
+  .product-shell { --product-header-height: 79px; }
+  .product-header { grid-template-columns: auto 1fr; grid-template-rows: 38px 35px; justify-items: start; }
+  .product-header-appearance { grid-column: 1 / -1; justify-self: stretch; }
+  .product-header .product-language-select { max-width: 8rem; margin-inline-end: auto; }
+  .product-header nav a { min-width: 76px; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .product-workspace {
-    animation: product-workspace-enter 140ms ease-out;
-  }
-  @keyframes product-workspace-enter {
-    from {
-      opacity: 0.94;
-    }
-    to {
-      opacity: 1;
-    }
-  }
+  .product-workspace { animation: product-workspace-enter 120ms ease-out; }
+  @keyframes product-workspace-enter { from { opacity: .95; } to { opacity: 1; } }
 }
-
-.product-header .product-language-select { font:inherit; font-size:.76rem; color:inherit; background:transparent; border:1px solid currentColor; border-radius:.5rem; padding:.22rem .35rem; max-width:8rem; }
-.product-header .product-language-select option { color:CanvasText; background:Canvas; }
-@media (max-width: 600px) { .product-header .product-language-select { max-width:4.8rem; } }

@@ -1,5 +1,5 @@
 @layer study-layout {
-  .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
+  .riverline-study.riverline-hu-product.hu-compact-mode
     .hu-research-workbench.hu-horizontal[data-line="left"]:has(.spot-line) {
     --rail-width: clamp(174px, 15vw, 226px);
     --detail-width: clamp(284px, 25vw, 448px);

@@ -7,7 +7,6 @@ import { useWorkspaceFit } from "./studio-workspace-fit";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useProductAppearance } from "../../app/product-appearance";
 import type { RangeWeights } from "../study/domain";
 import type { StudyDraft } from "./study-templates";
 import { RangeScenarios } from "./RangeScenarios";
@@ -201,7 +200,6 @@ function LineWorkspace({ configuration, initial, warning }: {
 }) {
   // setupLabel reads the shared locale; subscribe this standalone workspace.
   useProductLocale();
-  const { coral, night } = useProductAppearance();
   const picker = useRef<HTMLInputElement>(null);
   const fitGuide = useRef<HTMLDialogElement>(null);
   const [fitRequest, setFitRequest] = useState(0);
@@ -540,7 +538,6 @@ function LineWorkspace({ configuration, initial, warning }: {
   return (
     <div
       className={configuration ? `${s.root} ${s.embedded}` : s.root}
-      data-hu-visual={coral && !night ? "day" : "matte"}
       data-four-color
     >
       {joint && node && (

@@ -3,14 +3,9 @@
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   font-variant-numeric: tabular-nums;
   --oop: var(--rl-accent);
-  --ip: #3978ac;
-  --blue-text: #286b9d;
-  --red-text: color-mix(in srgb, var(--study-text) 34%, var(--oop));
-}
-:global([data-hu-visual="matte"]) .dialog.dialog[open] {
-  --blue-text: #8bc6f7;
-  --red-text: #ff9c81;
-  --ip: #569cdc;
+  --ip: var(--info);
+  --blue-text: var(--info);
+  --red-text: var(--workspace-accent);
 }
 .dialog [data-side="oop"] {
   --ink: var(--red-text);

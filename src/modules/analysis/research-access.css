@@ -21,9 +21,9 @@
   min-height: 34px;
 }
 .rl-research-access button[aria-pressed="true"] {
-  background: #146655;
-  color: white;
-  border-color: #28947f;
+  background: var(--workspace-accent);
+  color: var(--workspace-accent-text);
+  border-color: var(--workspace-accent);
 }
 .rl-research-access textarea {
   font:
@@ -33,10 +33,10 @@
   width: 100%;
   box-sizing: border-box;
   padding: 12px;
-  border: 1px solid #72869166;
+  border: 1px solid var(--workspace-line);
   border-radius: 8px;
   color: inherit;
-  background: #75889c12;
+  background: var(--workspace-wash);
   resize: vertical;
   overflow-wrap: anywhere;
 }
@@ -51,7 +51,7 @@
   align-items: center;
   gap: 16px;
   padding-block: 12px;
-  border-block: 1px solid #72869144;
+  border-block: 1px solid var(--workspace-line);
 }
 .rl-present-entry button {
   flex: none;

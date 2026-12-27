@@ -1,3 +1,4 @@
+import { ToolIcon } from "../../shared/ToolIcon";
 import { useProductLocale } from "../../i18n/product-locale";
 import type { ReactNode } from "react";
 import s from "./StudyToolbar.module.css";
@@ -13,7 +14,6 @@ export function StudyToolbar({
   canArchive = false,
   children,
   tools,
-  appearance,
 }: {
   name: string;
   phase: "preflop" | "postflop";
@@ -26,13 +26,13 @@ export function StudyToolbar({
   canArchive?: boolean;
   children?: ReactNode;
   tools?: ReactNode;
-  appearance?: ReactNode;
 }) {
-  const { t } = useProductLocale();
+  const { t, locale } = useProductLocale();
+  const title = name.replace(/^HU\s+/, "") || name || (locale === "en" ? "Untitled study" : "未命名研究");
   const actions = (
     <>
-      <button onClick={onLibrary}>{t("openStudy")}</button>
-      <a href="/solver/real?new=1">{t("new")}</a>
+      <button onClick={onLibrary}><ToolIcon name="open" />{t("openStudy")}</button>
+      <a href="/solver/real?new=1"><ToolIcon name="add" />{t("new")}</a>
       {!configuring && (
         <button disabled={!inputAvailable} onClick={onConfig}>
           {t("editSpot")}
@@ -56,7 +56,7 @@ export function StudyToolbar({
         <header className="hu-compact-bar" aria-label={t("spotTools")}>
           <div className="hu-compact-identity">
             <b>HU</b>
-            <span title={name}>{name.replace(/^HU\s+/, "") || name}</span>
+            <span title={title}>{title}</span>
           </div>
           <div className="hu-compact-actions">{actions}</div>
         </header>
@@ -75,7 +75,6 @@ export function StudyToolbar({
         )}
       </div>
       {actions}
-      {appearance && <div className={s.appearance}>{appearance}</div>}
     </header>
   );
 }

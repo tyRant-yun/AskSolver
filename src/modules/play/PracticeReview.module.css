@@ -19,7 +19,7 @@
   flex-direction: column;
 }
 .dialog::backdrop {
-  background: #07121f80;
+  background: var(--veil);
 }
 .dialog > header,
 .footer,

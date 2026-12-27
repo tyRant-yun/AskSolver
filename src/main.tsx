@@ -13,15 +13,17 @@ import { PlayPage } from "./modules/play/PlayPage";
 import { RangeStudio } from "./modules/analysis/RangeStudio";
 import { RealAnalysisPage } from "./modules/analysis/RealAnalysisPage";
 
-import { ProductAppearanceProvider } from "./app/product-appearance";
+import { initializeAppearance } from "./app/appearance-state";
 import { ProductShell } from "./app/ProductShell";
 
 import "./styles/global.css";
 import "./modules/analysis/hu-workspace.css";
-import "./styles/coral-theme.css";
+import "./styles/appearance.css";
 import "./modules/analysis/research-studio.css";
 import "./modules/analysis/study-input.css";
 import "./styles/product-workspace.css";
+
+initializeAppearance();
 
 const router = createBrowserRouter([
   {
@@ -61,9 +63,7 @@ function LegacyHandRoute() {
 }
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <ProductAppearanceProvider>
-      <RouterProvider router={router} />
-      <DesktopUpdates />
-    </ProductAppearanceProvider>
+    <RouterProvider router={router} />
+    <DesktopUpdates />
   </React.StrictMode>,
 );

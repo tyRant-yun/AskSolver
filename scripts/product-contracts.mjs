@@ -192,8 +192,8 @@ export function desktopImpact(paths) {
 // checks the worker boundary separately, without a browser or a CUDA device.
 export function computeOptionsImpact(paths) {
   return paths.some((p) =>
-    /^src\/modules\/analysis\/(?:ResidentFlopPanel|CompactTrial|StudyEditor|StudyCompute|StudySetup|RealAnalysisPage|storage-selection|gpu-adapter|cpu-adapter|study-input|study-theme|study-experience|hu-workspace|hu-skins|hu-semantic-themes|research-studio)\./.test(p) ||
-    /^src\/(?:styles\/.*\.css|i18n\/study-setup\.ts|app\/ProductShell\.[^/]+)$/.test(p) ||
+    /^src\/modules\/analysis\/(?:ResidentFlopPanel|CompactTrial|StudyEditor|StudyCompute|StudySetup|RealAnalysisPage|storage-selection|gpu-adapter|cpu-adapter|study-input|study-theme|study-experience|hu-workspace|hu-skins|hu-semantic-themes|hu-controls|hu-data|research-studio)\./.test(p) ||
+    /^src\/(?:styles\/.*\.css|i18n\/study-setup\.ts|app\/(?:ProductShell|appearance-state|appearance-menu|product-appearance)\.[^/]+)$/.test(p) ||
     /^tests\/helpers\/(?:study-compute-options|study-layout|ui-layout)\.ts$/.test(p) ||
     [
       "contracts/solver/storage-target.ts",

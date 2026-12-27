@@ -1,3 +1,4 @@
+import { ToolIcon } from "../../shared/ToolIcon";
 import { setupCatalogLabel, setupDiagnostic, setupLabel, isSetupEnglish } from "../../i18n/study-setup";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studySpotIssues } from "./study-input-validation";
@@ -250,7 +251,7 @@ export function StudyEditor({
             open={pickerOpen}
             onToggle={(e) => setPickerOpen(e.currentTarget.open)}
           >
-            <summary>{setupLabel("研究模板")}</summary>
+            <summary><ToolIcon name="template" />{setupLabel("研究模板")}</summary>
             <div className="study-template-cards">
               {studyTemplates.map((t) => (
                 <button
@@ -269,7 +270,7 @@ export function StudyEditor({
               ))}
             </div>
           </details>
-          <button disabled={runBusy} onClick={onClose}>{setupLabel("返回工作台")}</button>
+          <button disabled={runBusy} onClick={onClose}><ToolIcon name="back" />{setupLabel("返回工作台")}</button>
         </div>
       </header>
       <fieldset
@@ -402,6 +403,7 @@ export function StudyEditor({
               {(["oop", "ip"] as const).map((key) => (
                 <button
                   key={key}
+                  data-range-seat={key}
                   aria-pressed={player === key}
                   onClick={() => setPlayer(key)}
                 >
@@ -417,11 +419,12 @@ export function StudyEditor({
                 </button>
               ))}
               <button
+                title={setupLabel("交换双方范围")}
                 onClick={() => {
                   update("oop", draft.ip);
                   update("ip", draft.oop);
                 }}
-              >{setupLabel("交换双方范围")}</button>
+              ><ToolIcon name="swap" /><span>{setupLabel("交换双方范围")}</span></button>
             </div>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
@@ -703,7 +706,7 @@ export function StudyEditor({
             <div>{recent}</div>
           </details>
         )}
-        <button disabled={runBusy || showingLine} onClick={onSave}>{setupLabel("保存研究草稿")}</button>
+        <button disabled={runBusy || showingLine} onClick={onSave}><ToolIcon name="save" />{setupLabel("保存研究草稿")}</button>
         {tab !== "situation" && (
           <button
             disabled={runBusy}

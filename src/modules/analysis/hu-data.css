@@ -1,0 +1,109 @@
+/* Strategy bars remain vivid in charts. Fill behind text has a contrast
+   budget, including any interpolated intermediate betting sizes. */
+:is([data-matrix-role], [data-matrix-metric], [data-combo-layout]) {
+  --hu-action-check: var(--cell-check);
+  --hu-action-call: var(--cell-check);
+  --hu-action-fold: var(--cell-fold);
+  --hu-action-wager-small: var(--cell-small);
+  --hu-action-wager-large: var(--cell-large);
+  --hu-action-allin: var(--cell-allin);
+  --hu-action-unknown: var(--cell-unknown);
+}
+/* Suit ink, action stripes and EV states use product-wide semantic tokens. */
+.riverline-study.riverline-hu-product [data-suit] {
+  --hu-suit-fg: var(--hu-spade);
+  background: var(--hu-card-bg) !important;
+  border-color: var(--hu-card-line) !important;
+  color: var(--hu-suit-fg) !important;
+}
+.riverline-study.riverline-hu-product
+  [data-suit]
+  > :is(span, b) {
+  color: var(--hu-suit-fg) !important;
+}
+.riverline-study.riverline-hu-product [data-suit="h"] {
+  --hu-suit-fg: var(--hu-heart);
+}
+.riverline-study.riverline-hu-product [data-suit="d"] {
+  --hu-suit-fg: var(--hu-diamond);
+}
+.riverline-study.riverline-hu-product [data-suit="c"] {
+  --hu-suit-fg: var(--hu-club);
+}
+.riverline-study
+  :is(.hu-ev-positive, .hu-profit, .hu-positive) {
+  color: var(--hu-positive);
+}
+.riverline-study :is(.hu-ev-negative, .hu-loss, .hu-negative) {
+  color: var(--hu-negative);
+}
+.riverline-study.riverline-hu-product
+  button:not([aria-pressed="true"]):not([aria-selected="true"]):not(
+    [aria-current="step"]
+  ):not(:disabled):not(.hu-group-cell):hover {
+  background-color: var(--hu-control-hover) !important;
+}
+.riverline-study.riverline-hu-product
+  button:not([aria-pressed="true"]):not([aria-selected="true"]):not(
+    :disabled
+  ):not(.hu-group-cell):active {
+  background-color: var(--hu-control-press) !important;
+}
+.riverline-study.riverline-hu-product
+  :is(.study-editor-footer > button:last-child:not(.back-step), [data-hu-primary]):not(
+    :disabled
+  ) {
+  background: var(--hu-primary-bg) !important;
+  color: var(--hu-primary-fg) !important;
+}
+.riverline-study.riverline-hu-product
+  :is(.study-editor-footer, .hu-compact-actions)
+  button:disabled {
+  background: var(--hu-disabled-bg) !important;
+  color: var(--hu-disabled-fg) !important;
+}
+.riverline-study .hu-nav-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-self: end;
+  white-space: nowrap;
+}
+.riverline-study .hu-nav-controls > button {
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .riverline-study .hu-nav-controls {
+    gap: 2px;
+  }
+}
+
+.riverline-study.riverline-hu-product
+  .hu-research-workbench
+  button.hu-action-card {
+  border-block-start: 4px solid var(--hu-action-color) !important;
+  background: color-mix(
+    in srgb,
+    var(--hu-action-color) 16%,
+    var(--study-raised)
+  ) !important;
+}
+.riverline-study.riverline-hu-product
+  .hu-research-workbench
+  button.hu-action-card[aria-pressed="true"] {
+  outline: 2px solid var(--hu-focus) !important;
+  outline-offset: -2px !important;
+}
+.riverline-hu-product .hu-group-combos [data-hu-suit-text="s"] {
+  color: var(--hu-spade);
+}
+.riverline-hu-product .hu-group-combos [data-hu-suit-text="h"] {
+  color: var(--hu-heart);
+}
+.riverline-hu-product .hu-group-combos [data-hu-suit-text="d"] {
+  color: var(--hu-diamond);
+}
+.riverline-hu-product .hu-group-combos [data-hu-suit-text="c"] {
+  color: var(--hu-club);
+}

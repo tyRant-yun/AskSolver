@@ -26,7 +26,7 @@
   --pad: clamp(11px, 1.3vw, 21px);
 }
 .dialog::backdrop {
-  background: rgb(13 18 27 / 53%);
+  background: var(--veil);
 }
 .dialog * {
   box-sizing: border-box;

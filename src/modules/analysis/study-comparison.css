@@ -2,7 +2,7 @@
 @layer study-chart {
   :is(.hu-equity-buckets, .hu-strength-compare) {
     --comparison-rule: var(--hu-soft-line, var(--study-line));
-    --comparison-focus: var(--coral-accent, var(--hu-focus, #c95434));
+    --comparison-focus: var(--workspace-accent, var(--hu-focus, #c95434));
     --bucket-axis: 52px;
     display: grid;
     grid-template-columns: minmax(0, 1fr);

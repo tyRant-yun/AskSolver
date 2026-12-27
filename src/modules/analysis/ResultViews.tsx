@@ -7,7 +7,7 @@ import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct, resultEv, resultFrequency } from "./result-display";
 import type { CSSProperties } from "react";
 import { useStudyPreference } from "./use-study-preference";
-import { rangeWeightStyle } from "../../shared/range-heat";
+import { rangeWeightPaint } from "../../shared/range-heat";
 import { handClasses } from "../study/domain";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 export { actionLabel } from "./action-label";
@@ -259,12 +259,12 @@ export function ResultMatrix({
               )
             : 0;
           if (heightView) background = "var(--hu-empty-cell,#f3f6fa)";
-          const weightPaint=metric==="weight"&&intensity!==null?rangeWeightStyle(intensity*intensity):undefined;
+          const weightPaint=metric==="weight"&&intensity!==null?rangeWeightPaint(intensity*intensity):undefined;
           if (metric === "weight"&&weightPaint)background=weightPaint.background;
           if (metric === "equity" && equity !== null)
-            background = `rgba(32,146,116,${0.06 + equity * 0.75})`;
+            background = `color-mix(in srgb, var(--matrix-weight) ${6 + equity * 75}%, var(--matrix-blank))`;
           if (metric === "ev" && ev !== null)
-            background = `rgba(${ev < 0 ? "191,65,65" : "32,146,116"},${0.06 + (Math.abs(ev) / maxEv) * 0.75})`;
+            background = `color-mix(in srgb, var(${ev < 0 ? "--mix-raise" : "--matrix-weight"}) ${6 + (Math.abs(ev) / maxEv) * 75}%, var(--matrix-blank))`;
           const matrixStyle: CSSProperties & {
             "--matrix-fill"?: string;
             "--hu-weight-lightness"?: string;

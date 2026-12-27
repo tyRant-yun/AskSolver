@@ -338,6 +338,7 @@ const HandCell = memo(function HandCell({
       data-range-cell={index}
       tabIndex={selected ? 0 : -1}
       data-pair={row === col || undefined}
+      data-suited={row < col || undefined}
       data-full-block={removed === combos.length || undefined}
       data-removed={removedWeight || undefined}
       data-trail={trail || undefined}
@@ -359,7 +360,7 @@ const HandCell = memo(function HandCell({
       )}
       <span>{code}</span>
       {!mix && mean > 0 && mean < 100 && (
-        <small aria-hidden="true">{amount(mean, 1)}%</small>
+        <small aria-hidden="true">{mean > 99.9 ? ">99.9" : amount(mean, 1)}%</small>
       )}
     </button>
   );

@@ -177,7 +177,7 @@ export function StudyTreeEditor({
             (["bet", "raise"] as const).map((kind) => (
               <div className="size-editor" key={`${player}:${kind}`}>
                 <label>
-                  {player === 0 ? "OOP" : "IP"}
+                  {player === 0 ? "OOP" : "IP"}{" "}
                   {kind === "bet" ? setupLabel("下注 · 底池 %") : setupLabel("加注")}
                   <input
                     aria-describedby={kind === "raise" ? raiseHelpId : undefined}

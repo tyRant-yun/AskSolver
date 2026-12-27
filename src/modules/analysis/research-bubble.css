@@ -15,9 +15,9 @@
   --tone: var(--hu-focus);
   --wash: color-mix(in srgb, var(--study-panel), var(--study-raised) 48%);
   --line: color-mix(in srgb, var(--study-text) 14%, var(--study-panel));
-  --coach-bg: light-dark(#fff2ed, #412b2a);
-  --coach-fg: light-dark(#b84430, #ff9b86);
-  --coach-border: light-dark(#e7b3a9, #80564f);
+  --coach-bg: var(--workspace-selected);
+  --coach-fg: var(--workspace-accent);
+  --coach-border: color-mix(in srgb, var(--workspace-accent) 32%, var(--workspace-panel));
   font-family: "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
   color: var(--study-text);
   font-size: 13px;
@@ -224,7 +224,7 @@
     border: 1px solid var(--coach-border) !important;
     box-shadow: 0 3px 10px light-dark(#6d302323, #0005);
     &:hover {
-      background: light-dark(#f9e2da, #54332f) !important;
+      background: var(--interaction) !important;
       border-color: currentColor !important;
     }
     & .rl-coach-mark {
@@ -626,7 +626,7 @@
       color: var(--study-text);
     }
     & [data-status="ok"] {
-      color: light-dark(#27674c, #9ed0b7);
+      color: var(--ok);
     }
     & [data-status="error"],
     & [data-status="denied"],
@@ -884,7 +884,7 @@
     max-height: calc(100dvh - 16px);
     font: inherit;
     &::backdrop {
-      background: #0d253b59;
+      background: var(--veil);
     }
     &[open] {
       display: grid;

@@ -1,23 +1,12 @@
 .as-update {
-  --up-bg: #fffdf9;
-  --up-ink: #322c28;
-  --up-muted: #675e56;
-  --up-line: #e5dbd1;
-  --up-accent: #b44323;
-  --up-tint: #ffe9dc;
+  --up-bg: var(--workspace-panel);
+  --up-ink: var(--workspace-text);
+  --up-muted: var(--workspace-muted);
+  --up-line: var(--workspace-line);
+  --up-accent: var(--workspace-accent);
+  --up-tint: var(--workspace-selected);
   color: var(--up-ink);
-  font:
-    500 14px/1.5 system-ui,
-    "Microsoft YaHei UI",
-    sans-serif;
-}
-:root[data-product-appearance="graphite"] .as-update {
-  --up-bg: #2b2928;
-  --up-ink: #fffaf5;
-  --up-muted: #c8bbb0;
-  --up-line: #514942;
-  --up-accent: #feae8d;
-  --up-tint: #533428;
+  font: 500 14px/1.5 var(--workspace-font);
 }
 .as-update-card,
 .as-update-entry {
@@ -27,9 +16,7 @@
   color: var(--up-ink);
   background: var(--up-bg);
   border: 1px solid var(--up-line);
-  box-shadow:
-    0 14px 64px #25180f35,
-    0 2px 10px #25180f12;
+  box-shadow: var(--elevation);
 }
 .as-update-card {
   top: 50%;

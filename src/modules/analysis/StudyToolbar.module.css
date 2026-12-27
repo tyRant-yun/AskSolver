@@ -41,10 +41,3 @@
 .configuring strong {
   font-size: 14px;
 }
-
-.root > .appearance {
-  flex: none;
-  width: auto;
-  margin-inline-start: auto;
-  margin-inline-end: 0;
-}

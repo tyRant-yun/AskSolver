@@ -37,8 +37,8 @@
   background: linear-gradient(
     90deg,
     transparent 49.4%,
-    #859bad 49.4%,
-    #859bad 50.6%,
+    var(--edge-active) 49.4%,
+    var(--edge-active) 50.6%,
     transparent 50.6%
   );
 }

@@ -68,9 +68,9 @@
   overflow-wrap: anywhere;
 }
 .study-editor-footer > button:last-child:not(.back-step) {
-  background: #267f69 !important;
-  color: #fff !important;
-  border-color: #58bc97 !important;
+  background: var(--workspace-accent) !important;
+  color: var(--workspace-accent-text) !important;
+  border-color: var(--workspace-accent) !important;
   font-size: 15px;
   font-weight: 700;
   padding: 10px 24px;
@@ -798,7 +798,7 @@
   overflow: auto;
 }
 .study-config-help::backdrop {
-  background: #121a2980;
+  background: var(--veil);
 }
 .study-config-help header {
   display: flex;

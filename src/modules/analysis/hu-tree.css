@@ -38,7 +38,7 @@
     font-size:14px; display:grid; gap:6px; line-height:1.35;
   }
   .hu-editor-mode .study-tree-editor .study-tree-streets .study-field-grid {grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);gap:var(--tree-gap) 12px}
-  .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode .study-tree-editor fieldset :is(input,select) {
+  .riverline-study.riverline-hu-product.hu-editor-mode .study-tree-editor fieldset :is(input,select) {
     font-size:15px;min-width:0; width:100%;min-height:38px;
     padding-inline:9px !important; font-variant-numeric:tabular-nums;
   }
@@ -50,7 +50,7 @@
   @media (max-height:810px) {
     .hu-editor-mode .study-tree-panel { --tree-gap: 10px; --tree-gutter: 16px; }
     .hu-editor-mode .study-tree-editor .study-tree-streets .study-tree-cap {padding-bottom:7px;margin-bottom:7px}
-    .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode .study-tree-editor fieldset :is(input,select) {min-height:32px;font-size:14px}
+    .riverline-study.riverline-hu-product.hu-editor-mode .study-tree-editor fieldset :is(input,select) {min-height:32px;font-size:14px}
     .hu-editor-mode .study-tree-editor fieldset label {gap:3px;font-size:13px}
   }
 }
@@ -85,5 +85,31 @@
   }
   .hu-editor-mode .study-tree-editor .study-tree-budget .study-tree-quick button {
     padding-inline: 3px;
+  }
+}
+
+/* Keep a compact four-size menu readable without giving the fieldset a new row. */
+@media (min-width: 1000px) {
+  .hu-editor-mode .study-tree-streets .study-field-grid {
+    grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+  }
+  .riverline-study.riverline-hu-product.hu-editor-mode
+    .study-tree-streets
+    .study-field-grid
+    input {
+    padding-inline: 5px !important;
+    font-size: 13px;
+  }
+}
+@media (1000px <= width < 1120px) {
+  .hu-editor-mode .study-tree-streets .study-field-grid {
+    grid-template-columns: minmax(0, 2.9fr) minmax(0, 1fr);
+  }
+  .riverline-study.riverline-hu-product.hu-editor-mode
+    .study-tree-streets
+    .study-field-grid
+    input {
+    padding-inline: 3px !important;
+    font-size: 11px;
   }
 }

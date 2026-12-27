@@ -3,12 +3,12 @@ import { resultEv, resultFrequency } from "./result-display";
 import "./HuAttributionView.css";
 
 export const evOutcomes = [
-  { label: "本方弃牌", color: "#a4b0bc" },
-  { label: "对手首次决定弃牌", color: "#3864c5" },
-  { label: "对手随后弃牌", color: "#63bad8" },
-  { label: "未新增投入摊牌", color: "#61ae86" },
-  { label: "被动投入摊牌", color: "#9c83bf" },
-  { label: "主动投入摊牌", color: "#d67f8c" },
+  { label: "本方弃牌", color: "var(--outcome-fold)" },
+  { label: "对手首次决定弃牌", color: "var(--outcome-first)" },
+  { label: "对手随后弃牌", color: "var(--outcome-later)" },
+  { label: "未新增投入摊牌", color: "var(--outcome-uninvested)" },
+  { label: "被动投入摊牌", color: "var(--outcome-passive)" },
+  { label: "主动投入摊牌", color: "var(--outcome-active)" },
 ];
 
 export const evPercent = (value: number) => resultFrequency(value, 2);

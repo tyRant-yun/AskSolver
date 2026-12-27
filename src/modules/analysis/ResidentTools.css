@@ -26,7 +26,7 @@ dialog:has(.resident-tools) {
   border: 1px solid var(--rl-rule, #bbb);
 }
 .resident-tools > button[aria-current="true"] {
-  border-color: #e57150;
+  border-color: var(--workspace-accent);
 }
 .resident-tools input,
 .resident-tools textarea {

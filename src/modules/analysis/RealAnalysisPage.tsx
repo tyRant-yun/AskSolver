@@ -1,3 +1,4 @@
+import { ToolIcon } from "../../shared/ToolIcon";
 import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
@@ -31,12 +32,10 @@ import { WorkbenchGuide } from "./WorkbenchGuide";
 import { StudyDrawer } from "./StudyDrawer";
 import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
-import { HuMaterialPicker } from "./HuMaterialPicker";
 import "./study-theme.css";
 import "./study-experience.css";
-import "./hu-visual-motion.css";
-import "./hu-semantic-themes.css";
-import "./hu-skins.css";
+import "./hu-controls.css";
+import "./hu-data.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
@@ -106,7 +105,6 @@ import type {
   ResearchView,
 } from "./real-domain";
 import s from "./RealAnalysisPage.module.css";
-import { useProductAppearance } from "../../app/product-appearance";
 import { gameCall } from "../play/client";
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { referenceRanges, rangeNotice } from "../play/review";
@@ -364,120 +362,6 @@ function ResearchPage() {
     mountedReference ||
     document.documentElement.dataset.riverlineReference === "true";
   const fisherLayout = true;
-  const { coral, night } = useProductAppearance();
-  const huThemeKey = "riverline.hu.theme.v1";
-  const skinKey = "riverline.hu.skin.v1";
-  const skinNames = {
-    glass: "蓝灰微玻璃",
-    silver: "雾银工作站",
-    felt: "纸牌与墨绿",
-  } as const;
-  type Skin = keyof typeof skinNames;
-  const isSkin = (id: string | null): id is Skin =>
-    id === "glass" || id === "silver" || id === "felt";
-  const [skin, setSkin] = useState<Skin>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get("huSkin");
-    if (isSkin(requested)) return requested;
-    const legacy = params.get("huVisual");
-    if (legacy === "glass") return "glass";
-    if (legacy === "matte" || legacy === "classic") return "silver";
-    try {
-      const saved = window.localStorage.getItem(skinKey);
-      if (isSkin(saved)) return saved;
-    } catch {
-      /* storage may be unavailable */
-    }
-    return "glass";
-  });
-  const chooseSkin = (value: string) => {
-    if (!isSkin(value)) return;
-    setSkin(value);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("huSkin") || url.searchParams.has("huVisual")) {
-      url.searchParams.delete("huSkin");
-      url.searchParams.delete("huVisual");
-      window.history.replaceState(window.history.state, "", url);
-    }
-    try {
-      window.localStorage.setItem(skinKey, value);
-      window.localStorage.setItem(
-        huThemeKey,
-        huVisual === "day" ? "day" : "matte",
-      );
-    } catch {
-      /* available for this visit */
-    }
-  };
-  const [huVisual, setHuVisual] = useState<"day" | "matte" | "glass">(() => {
-    const url = new URLSearchParams(window.location.search).get("huVisual");
-    if (url === "day" || url === "classic") return "day";
-    if (url === "night" || url === "matte") return "matte";
-    if (url === "glass") return "glass";
-    try {
-      const saved = window.localStorage.getItem(huThemeKey);
-      if (saved === "day" || saved === "matte") return saved;
-    } catch {
-      /* storage may be unavailable */
-    }
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "matte"
-      : "day";
-  });
-  const changeHuTheme = (value: "day" | "matte") => {
-    setHuVisual(value);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("huVisual")) {
-      url.searchParams.delete("huVisual");
-      window.history.replaceState(window.history.state, "", url);
-    }
-    try {
-      window.localStorage.setItem(huThemeKey, value);
-    } catch {
-      /* available for this visit */
-    }
-  };
-  const day = huVisual === "day";
-  const themeTarget = day ? "切换到夜间" : "切换到日间";
-  const themeSwitch = coral ? null : (
-    <div className="hu-theme-switch" role="group" aria-label="工作台外观">
-      <HuMaterialPicker
-        selected={skin}
-        options={skinNames}
-        onSelect={chooseSkin}
-      />
-      <button
-        type="button"
-        className="hu-theme-toggle"
-        aria-label={themeTarget}
-        title={(day ? "当前日间" : "当前夜间") + " · " + themeTarget}
-        onClick={() => changeHuTheme(day ? "matte" : "day")}
-      >
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.65"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {day ? (
-            <>
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4m11.2-11.2L19 5" />
-            </>
-          ) : (
-            <path d="M20.9 13.34A8.5 8.5 0 0 1 10.66 3.1 8.5 8.5 0 1 0 20.9 13.34Z" />
-          )}
-        </svg>
-      </button>
-    </div>
-  );
-
   const handStudy = useHandStudy();
   const [huToolsOpen, setHuToolsOpen] = useState(false);
   const huToolsTrigger = useRef<HTMLButtonElement>(null);
@@ -2599,28 +2483,17 @@ function ResearchPage() {
   if (residentSession && residentFlop === true && !practiceSource && !handStudy.handId)
     return (
       <main className={`${s.page} riverline-study riverline-hu-product hu-compact-mode`}
-        data-hu-visual={coral ? (night ? "matte" : "day") : huVisual}
-        data-hu-skin={coral ? "coral" : skin} data-four-color>
+        data-four-color>
         <ResidentStudy key={residentSession.id + ":" + residentSession.manifest} session={residentSession} onExit={() => showResident()}
           onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
           onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage(studyText("navGPUSpotLoadedResolvingYourChangesWillPreserveTheOriginalStudy"))}}
-          appearance={<><button onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>{themeSwitch}</>} />
+          navigation={<button onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>} />
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
   return (
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
-      data-hu-visual={
-        fisherLayout
-          ? coral
-            ? night
-              ? "matte"
-              : "day"
-            : huVisual
-          : undefined
-      }
-      data-hu-skin={fisherLayout ? (coral ? "coral" : skin) : undefined}
       data-solve-active={busy || workspace?.jobs.some((j) => ["queued", "running", "cancel_requested"].includes(j.status)) || undefined}
       data-four-color={fisherLayout || undefined}
     >
@@ -2628,7 +2501,6 @@ function ResearchPage() {
         <div className="study-command-row">
           <div className="hu-nav-controls">
             <button type="button" onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
-            {themeSwitch}
           </div>
           <header className="hu-compact-bar" aria-label={studyText("navHUStudyTools")}>
             <div className="hu-compact-identity">
@@ -2727,8 +2599,7 @@ function ResearchPage() {
             configuring={fixedEditor}
             canArchive={false}
             tools={fixedEditor && <div className="hu-nav-controls">
-              <button onClick={() => setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
-              {themeSwitch}
+              <button onClick={() => setRecordsOpen(true)}><ToolIcon name="history" />{studyText("navHandHistory")}</button>
             </div>}
             name={
               handStudy.hand
@@ -2755,7 +2626,6 @@ function ResearchPage() {
               })
             }
             busy={busy}
-            appearance={themeSwitch}
           >
             {referenceEntry &&
               !dirty.current &&

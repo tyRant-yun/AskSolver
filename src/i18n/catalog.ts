@@ -120,8 +120,6 @@ export const catalog = {
   backChat: { "zh-CN": "返回问答", en: "Back to chat" },
   backTable: { "zh-CN": "返回牌桌", en: "Back to table" },
   rootAccess: { "zh-CN": "预计算固定参考", en: "Precomputed reference" },
-  themeLight: { "zh-CN": "日间", en: "Light" },
-  themeDark: { "zh-CN": "夜间", en: "Dark" },
   strategy: { "zh-CN": "策略", en: "Strategy" },
   ranges: { "zh-CN": "详情", en: "Range details" },
   composition: { "zh-CN": "策略分组", en: "Strategy groups" },

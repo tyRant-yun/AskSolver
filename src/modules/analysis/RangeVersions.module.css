@@ -4,12 +4,8 @@
   font-variant-numeric: tabular-nums;
   --pale: color-mix(in srgb, var(--study-text) 3.5%, var(--study-panel));
   --tinted: color-mix(in srgb, var(--rl-accent) 6%, var(--study-panel));
-  --up: #137354;
-  --down: #ac462d;
-}
-:global([data-hu-visual="matte"]) .dialog.dialog[open] {
-  --up: #76dbae;
-  --down: #ffa18b;
+  --up: var(--ok);
+  --down: var(--critical);
 }
 .dialog .body {
   display: grid;

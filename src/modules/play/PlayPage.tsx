@@ -29,7 +29,6 @@ import type {
 } from "./domain";
 import { optimisticAction } from "./optimistic-action";
 import { usePlayback } from "./presentation";
-import { useProductAppearance } from "../../app/product-appearance";
 import { canRetrySolverPause, solverPauseDescription } from "./solver-pause";
 import { trainingDepths } from "./stack-profile";
 import type { TrainingDepth } from "./stack-profile";
@@ -63,13 +62,6 @@ function parseAmount(text: string) {
   const value = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   if (!Number.isSafeInteger(value)) throw Error(practiceUi("下注额无效。"));
   return value;
-}
-function readsPreference(key: string) {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
 }
 function playFrameLabel(frame?: PublicFrame) {
   if (!frame) return practiceUi("正在准备下一步");
@@ -281,19 +273,6 @@ export function PlayPage() {
   const reviewCache = useRef(new Map<string, HandView>());
   const [snap, setSnap] = useState<{ key: string; view: HandView }>();
   const [snapshotError, setSnapshotError] = useState("");
-  const { coral, night } = useProductAppearance();
-  const [tone, setTone] = useState<"day" | "night">(() => {
-    const key = readsPreference("riverline.hu.theme.v1");
-    return key === "day"
-      ? "day"
-      : key === "matte" ||
-          window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "night"
-        : "day";
-  });
-  const [skin] = useState(
-    () => readsPreference("riverline.hu.skin.v1") ?? "glass",
-  );
   const playback = usePlayback(setError);
   const mounted = useRef(false),
     inFlight = useRef(false),
@@ -707,18 +686,6 @@ export function PlayPage() {
     );
     setRefresh((value) => value + 1);
   }
-  function chooseTone(value: "day" | "night") {
-    setTone(value);
-    try {
-      window.localStorage.setItem(
-        "riverline.hu.theme.v1",
-        value === "day" ? "day" : "matte",
-      );
-    } catch {
-      /* available for this visit */
-    }
-  }
-
   const hasSnapshot = !!snapKey && snap?.key === snapKey;
   const table = snapKey
     ? hasSnapshot
@@ -744,9 +711,6 @@ export function PlayPage() {
   return (
     <main
       className={s.page}
-      data-tone={coral ? (night ? "night" : "day") : tone}
-      data-skin={coral && !night ? "coral" : skin}
-      data-brand={coral ? "coral" : undefined}
       data-four-color
     >
       <header className={s.toolbar}>
@@ -824,26 +788,6 @@ export function PlayPage() {
           >
             {locale === "en" ? "Practice a spot" : "指定局面"}
           </button>
-          {!coral && (
-            <div
-              className={s.tones}
-              role="group"
-              aria-label={practiceUi("练习配色")}
-            >
-              <button
-                aria-pressed={tone === "day"}
-                onClick={() => chooseTone("day")}
-              >
-                {practiceUi("日间")}
-              </button>
-              <button
-                aria-pressed={tone === "night"}
-                onClick={() => chooseTone("night")}
-              >
-                {practiceUi("夜间")}
-              </button>
-            </div>
-          )}
         </div>
       </header>
       {error && (

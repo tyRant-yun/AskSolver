@@ -1,7 +1,7 @@
+import { ToolIcon } from "../../shared/ToolIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useProductAppearance } from "../../app/product-appearance";
 import shell from "./RangeStudio.module.css";
 import { useProductLocale } from "../../i18n/product-locale";
 import type { StudyDraft } from "./study-templates";
@@ -62,6 +62,7 @@ export function RangeScenarios(props: Props) {
         disabled={props.disabled}
         onClick={() => setOpen(true)}
       >
+        <ToolIcon name="bookmark" />
         {props.currentLine && props.draft
           ? tr("预览本线双方", "Preview pair")
           : tr("场景与收藏", "Scenes & favorites")}
@@ -112,7 +113,6 @@ type History = { past: SceneStep[]; current: SceneStep; future: SceneStep[] };
 function SceneDialog(props: Props & { close: () => void; versions:Version[]; remember:(items:Version[])=>void }) {
   const [comparing,showVersions]=useState(false);
   const { close, draft, currentLine, onApply, onLeave } = props;
-  const { coral, night } = useProductAppearance();
   const modal = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
   const [start] = useState(() => initialStep(props));
@@ -308,7 +308,6 @@ function SceneDialog(props: Props & { close: () => void; versions:Version[]; rem
     <dialog
       ref={modal}
       className={shell.root + " " + styles.dialog}
-      data-hu-visual={coral && !night ? "day" : "matte"}
       aria-label={tr("双方范围场景", "Range scenes")}
       onCancel={(e) => {
         e.preventDefault();

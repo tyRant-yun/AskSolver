@@ -1,3 +1,4 @@
+const { chooseAppearance } = require("./product-appearance.cjs");
 const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path");
@@ -63,11 +64,12 @@ const selected = process.argv[2] || "all";
       [1280, 720],
     ];
     for (const [width, height] of viewports) {
-      const p = await browser.newPage({ viewport: { width, height } });
+      const p = await browser.newPage({ locale: "zh-CN", viewport: { width, height } });
       const errors = [];
       p.on("pageerror", (e) => errors.push(e.message));
-      await p.goto(url + (selected === "visual" ? "&huVisual=matte" : ""));
-      const shell = p.locator(".fisher-hu-workbench");
+      await p.goto(url);
+      if (selected === "visual") await chooseAppearance(p, "obsidian");
+      const shell = p.locator(".hu-research-workbench");
       await expect(shell).toBeVisible({ timeout: 24000 });
       const btn = (n) =>
         p.getByRole("button", { name: n, exact: true }).first();
@@ -117,18 +119,19 @@ const selected = process.argv[2] || "all";
           });
         }
 
-        await shot("visual-A-matte-popup");
+        await shot("visual-A-obsidian-popup");
         await p.keyboard.press("Escape");
         await expect(popup).toBeHidden();
         await expect(btn("更多")).toBeFocused();
-        await p.goto(url + "&huVisual=glass");
+        await p.goto(url);
+        await chooseAppearance(p, "porcelain");
         await expect(btn("更多")).toBeVisible();
         await btn("策略分组").click();
         await btn("更多").click();
         await expect(popup).toBeVisible();
         assert.equal(
           await popup.evaluate((e) => getComputedStyle(e).backdropFilter),
-          "blur(10px)",
+          "none",
         );
         assert.equal(
           await shell.evaluate((e) => getComputedStyle(e).backdropFilter),
@@ -139,9 +142,9 @@ const selected = process.argv[2] || "all";
         ).toBeVisible({ timeout: 25000 });
         assert.match(
           await popup.evaluate((e) => getComputedStyle(e).backgroundColor),
-          /rgba\(/,
+          /^rgb\(/,
         );
-        await shot("visual-B-glass-popup");
+        await shot("visual-B-porcelain-popup");
         await p.emulateMedia({ reducedMotion: "reduce" });
         assert.equal(
           await popup.evaluate((e) => getComputedStyle(e).animationName),
@@ -149,7 +152,8 @@ const selected = process.argv[2] || "all";
         );
         await p.keyboard.press("Escape");
         await expect(popup).toBeHidden();
-        await p.goto(url + "&huVisual=matte");
+        await p.goto(url);
+        await chooseAppearance(p, "obsidian");
         await expect(shell).toBeVisible();
       }
 
@@ -425,7 +429,7 @@ const selected = process.argv[2] || "all";
           {
             await expect(table).toHaveCount(0);
             await expect(out).toContainText("未显示不完整归因");
-            await btn("夜间").click();
+            await chooseAppearance(p, "obsidian");
             await shot("ev-all-budget-night");
             const callsBefore = queryLog.length;
             await raised.click();
@@ -540,11 +544,10 @@ const selected = process.argv[2] || "all";
         );
         await launch.click();
         for (const [name, label] of [
-          ["day", "日间"],
-          ["night", "夜间"],
+          ["day", "porcelain"],
+          ["night", "obsidian"],
         ]) {
-          await btn(label).click();
-          await expect(btn(label)).toHaveAttribute("aria-pressed", "true");
+          await chooseAppearance(p, label);
           assert.deepEqual(await row.locator("td").allTextContents(), snapshot);
           assert.equal(await shell.locator(".hu-path").innerText(), pathText);
           await shot("ev-turn-" + name + "-real-two-rivers");
@@ -672,24 +675,16 @@ const selected = process.argv[2] || "all";
         });
       }
       if (selected === "theme" || compact) {
-        const theme = async (which, mode) => {
-          await btn(which).click();
-          await expect(p.locator("main[data-hu-visual]")).toHaveAttribute(
-            "data-hu-visual",
-            mode,
-          );
-          await expect(btn(which)).toHaveAttribute("aria-pressed", "true");
-        };
         const css = () =>
           p.evaluate(() => {
-            const root = document.querySelector("main[data-hu-visual]");
+            const root = document.querySelector(".riverline-study");
             const values = getComputedStyle(root);
             const color = (name) =>
               values.getPropertyValue("--hu-" + name).trim();
             return {
-              mode: root.dataset.huVisual,
+              mode: document.documentElement.dataset.productAppearance,
               scheme: values.colorScheme,
-              canvas: values.backgroundColor,
+              canvas: values.getPropertyValue("--workspace-bg"),
               check: color("action-check"),
               small: color("action-wager-small"),
               large: color("action-wager-large"),
@@ -705,7 +700,7 @@ const selected = process.argv[2] || "all";
                 root.querySelector(".hu-active-node button i"),
               ).backgroundColor,
               gradient: getComputedStyle(
-                root.querySelector('.hu-main-matrix button[title^="AA "]'),
+                root.querySelector('.hu-main-matrix button[title^="AA "] [data-strategy-fill]') ?? root.querySelector('.hu-main-matrix button[title^="AA "]'),
               ).backgroundImage,
             };
           });
@@ -718,10 +713,10 @@ const selected = process.argv[2] || "all";
         const cardFacts = await shell
           .locator(".hu-rollup .hu-action-card b")
           .allTextContents();
-        const settings = { day: ["日间", "day"], night: ["夜间", "matte"] };
+        const settings = { day: "porcelain", night: "obsidian" };
         let day, night;
-        for (const [name, [label, expected]] of Object.entries(settings)) {
-          await theme(label, expected);
+        for (const [name, expected] of Object.entries(settings)) {
+          await chooseAppearance(p, expected);
           await expect(
             shell.locator(".hu-main-matrix button").first(),
           ).toBeVisible({ timeout: 30000 });
@@ -994,10 +989,10 @@ const selected = process.argv[2] || "all";
         ])
           assert.notEqual(day[key], night[key], key);
         await p.reload();
-        await expect(btn("夜间")).toHaveAttribute("aria-pressed", "true");
-        await theme("日间", "day");
+        await expect(p.locator("html")).toHaveAttribute("data-product-appearance", "obsidian");
+        await chooseAppearance(p, "porcelain");
         await p.reload();
-        await expect(btn("日间")).toHaveAttribute("aria-pressed", "true");
+        await expect(p.locator("html")).toHaveAttribute("data-product-appearance", "porcelain");
         fs.writeFileSync(
           path.join(output, `theme-palette-${width}x${height}.json`),
           JSON.stringify({ day, night }, null, 2),

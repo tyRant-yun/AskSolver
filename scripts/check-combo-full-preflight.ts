@@ -112,9 +112,11 @@ try {
     return source;
   };
   const daySource = await checkAssistantMark();
-  await page.getByRole("button", { name: "切换到夜间", exact: true }).click();
+  await page.locator(".product-appearance-toggle").click();
+  await page.getByRole("menuitemradio", { name: "黑曜" }).click();
   expect(await checkAssistantMark()).toBe(daySource);
-  await page.getByRole("button", { name: "切换到日间", exact: true }).click();
+  await page.locator(".product-appearance-toggle").click();
+  await page.getByRole("menuitemradio", { name: "暖珊瑚" }).click();
   await page.setViewportSize({ width: 420, height: 640 });
   await checkAssistantMark();
   await page.setViewportSize({ width: 1480, height: 740 });

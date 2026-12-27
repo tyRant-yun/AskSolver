@@ -1,8 +1,8 @@
 .panel {
   margin: 0 0 20px;
   padding: 18px;
-  background: #fff;
-  border: 1px solid #cbd3dd;
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-line);
   border-radius: 12px;
 }
 .targetControl {
@@ -25,8 +25,8 @@
   gap: 5px;
   padding: 12px 14px;
   margin: 14px 0;
-  background: #edf5f0;
-  border: 1px solid #d4e6da;
+  background: var(--success-bg);
+  border: 1px solid var(--workspace-line);
   border-radius: 10px;
   font-size: 13px;
 }
@@ -55,8 +55,8 @@
 }
 .rangeFlow > button:hover,
 .rangeFlow > button[aria-pressed="true"] {
-  background: #dbece2;
-  border-color: #70a38a;
+  background: var(--success-bg);
+  border-color: var(--ok);
 }
 .rangeFlow {
   max-height: 340px;
@@ -66,7 +66,7 @@
   display: block;
   width: var(--range-width);
   height: 8px;
-  background: #4e8c74;
+  background: var(--ok);
   border-radius: 4px;
 }
 .rangeFlow b {
@@ -76,7 +76,7 @@
 .rangeFlow .stepMetrics {
   grid-column: 1 / -1;
   line-height: 1.5;
-  color: #466858;
+  color: var(--workspace-muted);
   overflow-wrap: anywhere;
 }
 .rangeFlow > button > span {
@@ -85,7 +85,7 @@
 .stepReason {
   padding: 8px 10px;
   margin: 4px 0;
-  background: #e3eee7;
+  background: var(--success-bg);
   border-radius: 6px;
   line-height: 1.6;
 }
@@ -100,15 +100,15 @@
 }
 .summary > span {
   display: grid;
-  color: #526478;
+  color: var(--workspace-muted);
   font-size: 12px;
 }
 .summary strong {
-  color: #172638;
+  color: var(--workspace-text);
   font-size: 16px;
 }
 .boundary {
-  color: #526478;
+  color: var(--workspace-muted);
   font-size: 12px;
 }
 .timeline {
@@ -132,12 +132,12 @@
   display: grid;
   gap: 5px;
   padding: 12px;
-  background: #faf4e9;
+  background: var(--warning-bg);
   border-radius: 8px;
   font-size: 12px;
 }
 .advice {
-  border-left: 3px solid #24977b;
+  border-left: 3px solid var(--ok);
   padding: 8px 12px;
   margin: 12px 0;
 }
@@ -154,7 +154,7 @@
 }
 .panel small,
 .heading span {
-  color: #526478;
+  color: var(--workspace-muted);
   font-size: 13px;
 }
 .heading {
@@ -175,7 +175,7 @@
 }
 .streets span {
   font-size: 12px;
-  color: #526478;
+  color: var(--workspace-muted);
 }
 .nodes,
 .facts {
@@ -185,7 +185,7 @@
   margin: 12px 0;
 }
 .detail {
-  border-top: 1px solid #d8e0e7;
+  border-top: 1px solid var(--workspace-line);
   padding-top: 8px;
 }
 .chart {
@@ -205,12 +205,12 @@
 }
 .action b {
   font-size: 12px;
-  color: #17604e;
+  color: var(--workspace-accent);
 }
 .track {
   position: relative;
   height: 10px;
-  background: #edf1f4;
+  background: var(--workspace-wash);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -220,24 +220,24 @@
   left: 50%;
   top: 0;
   bottom: 0;
-  border-left: 1px solid #6e7c89;
+  border-left: 1px solid var(--edge-active);
 }
 .track i {
   display: block;
   height: 100%;
-  background: #24977b;
+  background: var(--ok);
 }
 .track i[data-negative="true"] {
-  background: #b4593d;
+  background: var(--critical);
 }
 .gap {
-  background: #edf5f1;
+  background: var(--success-bg);
   padding: 10px;
   border-radius: 8px;
 }
 .panel details {
   margin-top: 16px;
-  color: #526478;
+  color: var(--workspace-muted);
   font-size: 13px;
 }
 .panel label {
@@ -260,12 +260,12 @@
   font-size: 11px;
   text-align: center;
   padding: 5px 0;
-  background: #eef1f4;
-  color: #66788a;
+  background: var(--matrix-blank);
+  color: var(--workspace-muted);
 }
 .matrix span[data-in-range="true"] {
-  background: #d8ede2;
-  color: #15513f;
+  background: var(--success-bg);
+  color: var(--ok);
 }
 @media (max-width: 760px) {
   .summary {
@@ -307,11 +307,11 @@
 .detailTabs {
   display: flex;
   gap: 6px;
-  border-bottom: 1px solid #abc3b5;
+  border-bottom: 1px solid var(--edge-control);
   margin: 18px 0 14px;
   position: sticky;
   top: 0;
-  background: #fff;
+  background: var(--workspace-panel);
   z-index: 2;
   padding-top: 6px;
 }
@@ -322,12 +322,12 @@
   border-radius: 0;
   padding: 12px 8px;
   background: transparent;
-  color: #294c3b;
+  color: var(--workspace-text);
 }
 .detailTabs button[aria-selected="true"] {
-  border-bottom-color: #146d47;
-  background: #edf6f0;
-  color: #124e32;
+  border-bottom-color: var(--ok);
+  background: var(--success-bg);
+  color: var(--ok);
   font-weight: 700;
 }
 .detail [role="tabpanel"][hidden] {
@@ -335,7 +335,7 @@
 }
 .curveEmpty {
   padding: 22px;
-  background: #f4f8f5;
-  border: 1px solid #c5d8cc;
+  background: var(--workspace-wash);
+  border: 1px solid var(--edge-control);
   border-radius: 8px;
 }

@@ -8,7 +8,6 @@ import {
 } from "./range-selection";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useProductAppearance } from "../../app/product-appearance";
 import { handClasses, type RangeWeights } from "../study/domain";
 import { amount } from "./RangeBuilderControls";
 import matrix from "./RangeInput.module.css";
@@ -136,7 +135,6 @@ type Props = {
 
 export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
   const modal = useRef<HTMLDialogElement>(null);
-  const { coral, night } = useProductAppearance();
   const [request, setRequest] = useState(plan.request);
   const parent = weightedCombos(plan.parent);
   const [call, setCall] = useState(displayMass(request.call.percent, true));
@@ -305,7 +303,6 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
       className={shell.root + " " + s.dialog}
       ref={modal}
       aria-label={launch}
-      data-hu-visual={coral && !night ? "day" : "matte"}
       onCancel={(e) => {
         e.stopPropagation();
         e.preventDefault();

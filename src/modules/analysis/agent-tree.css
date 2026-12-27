@@ -21,10 +21,10 @@
     box-shadow: none;
   }
   & .rl-tree-board [data-suit="c"] {
-    color: #16754b;
+    color: var(--hu-club);
   }
   & .rl-tree-board [data-suit="d"] {
-    color: #2369bd;
+    color: var(--hu-diamond);
   }
   & .rl-tree-tiers {
     display: grid;
@@ -82,7 +82,7 @@
   & .rl-tree-warnings,
   & [role="alert"],
   & [role="status"] {
-    border-left: 2px solid #ce9636;
+    border-left: 2px solid var(--caution);
     padding-left: 7px;
   }
   & ul {

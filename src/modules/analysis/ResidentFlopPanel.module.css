@@ -4,12 +4,12 @@
   max-height: 90vh;
   overflow: auto;
   padding: 24px;
-  --panel: #fffefc;
-  --ink: #252729;
-  --muted: #62666b;
-  --soft: #f4f4f2;
-  --edge: #dedfdf;
-  --accent: #b53e1d;
+  --panel: var(--workspace-panel);
+  --ink: var(--workspace-text);
+  --muted: var(--workspace-muted);
+  --soft: var(--workspace-wash);
+  --edge: var(--workspace-line);
+  --accent: var(--workspace-accent);
   background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--edge);
@@ -20,17 +20,8 @@
   box-shadow: 0 22px 80px #17292833;
   font-variant-numeric: tabular-nums;
 }
-.sheet[data-night] {
-  color-scheme: dark;
-  --panel: #222427;
-  --ink: #f2f3f5;
-  --muted: #b5b8bf;
-  --soft: #303236;
-  --edge: #44464a;
-  --accent: #ff987b;
-}
 .sheet::backdrop {
-  background: #0a202771;
+  background: var(--veil);
 }
 .sheet header,
 .actions,
@@ -62,7 +53,7 @@
   padding: 6px 12px;
 }
 .sheet button:hover:enabled {
-  border-color: #c4471d;
+  border-color: var(--accent-hover);
   color: var(--accent);
 }
 .sheet button:disabled {
@@ -70,13 +61,13 @@
   opacity: 0.45;
 }
 .sheet button.primary {
-  background: #c64522;
-  color: white;
+  background: var(--workspace-accent);
+  color: var(--workspace-accent-text);
   border: none;
 }
 .sheet button.primary:hover:enabled {
-  background: #933312;
-  color: white;
+  background: var(--accent-hover);
+  color: var(--workspace-accent-text);
 }
 .sheet select,
 .sheet input {
@@ -186,16 +177,16 @@
   }
 }
 .sheet [data-suit="c"] {
-  color: #167254 !important;
+  color: var(--hu-club) !important;
 }
 .sheet [data-suit="d"] {
-  color: #265eb7 !important;
+  color: var(--hu-diamond) !important;
 }
 .sheet [data-suit="s"] {
-  color: #24384a !important;
+  color: var(--hu-spade) !important;
 }
 .sheet [data-suit="h"] {
-  color: #bd3538 !important;
+  color: var(--hu-heart) !important;
 }
 
 .archives {
