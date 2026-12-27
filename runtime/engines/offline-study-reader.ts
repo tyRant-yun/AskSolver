@@ -34,6 +34,8 @@ type Entry = Settings["archives"][number];
  * Empty capacity permits direct launch. A bound stream is never replayed. */
 export interface ManagedReaders {
   prepare(): void;
+  canReuseStrategy?(): boolean;
+  onPressure?(discardIdle: () => void): () => void;
   take(archive: string, digest: string, mode: "strategy" | "hybrid"): Duplex | undefined;
 }
 
@@ -72,6 +74,7 @@ export class StudyReader {
   private readonly lines;
   private readonly exited;
   private readonly original;
+  private readonly watchRead?: (wake?: () => void) => void;
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
   private stderrTail = "";
@@ -88,7 +91,8 @@ export class StudyReader {
   constructor(
     config:
       | Settings
-      | { python: string; evaluationRoot: string; compact?: true; readers?: ManagedReaders },
+      | { python: string; evaluationRoot: string; compact?: true; readers?: ManagedReaders;
+          transfer?: {signal?:AbortSignal;track?:(pid:number|undefined)=>void;watchRead?:(wake?:()=>void)=>void} },
     readonly entry: Entry,
     private readonly deadlineMs = 30_000,
     private readonly protocol:
@@ -157,7 +161,11 @@ export class StudyReader {
       ],
       {
         windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
-        ...(managed ? {env: {...process.env, OPENBLAS_NUM_THREADS: "1"}} : {}),
+        // Import, publication checks and river windows intentionally bypass the
+        // managed pool. Their read-only strategy process still imports NumPy.
+        ...(managed || protocol.endsWith("-strategy")
+          ? { env: { ...process.env, OPENBLAS_NUM_THREADS: "1" } }
+          : {}),
       },
     );
     this.input = child.stdin;
@@ -177,6 +185,17 @@ export class StudyReader {
     })[Symbol.asyncIterator]();
     child.once("error", () => this.close());
     child.stdin.on("error", () => this.close());
+    if ("transfer" in config && config.transfer) {
+      const {signal,track}=config.transfer;
+      this.watchRead = config.transfer.watchRead;
+      track?.(child.pid);
+      const stop=()=>{void this.close();};
+      if(signal?.aborted)stop();
+      else if(signal){
+        signal.addEventListener("abort",stop,{once:true});
+        child.once("close",()=>signal.removeEventListener("abort",stop));
+      }
+    }
   }
 
   async start() {
@@ -208,16 +227,22 @@ export class StudyReader {
   }
 
   // The JSONL protocol has no request IDs. Never reuse a timed-out stream.
-  private async receive(): Promise<unknown> {
+  private async receive(verifying = false): Promise<unknown> {
+    // A single JSONL verify reply can represent tens of GB. The dedicated
+    // verifier can refresh its idle deadline, never a pooled reader, a
+    // startup handshake, an ordinary query or an unmeasured child.
+    const watch = verifying ? this.watchRead : undefined;
     let timer: NodeJS.Timeout | undefined;
     try {
       const line = await Promise.race([
         this.lines.next(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new OfflineReaderDeadline()),
-            this.deadlineMs,
-          );
+          const reset = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => reject(new OfflineReaderDeadline()), this.deadlineMs);
+          };
+          reset();
+          watch?.(reset);
         }),
       ]);
       if (line.done || !this.available())
@@ -240,6 +265,7 @@ export class StudyReader {
       await this.close();
       throw error;
     } finally {
+      watch?.();
       clearTimeout(timer);
     }
   }
@@ -311,7 +337,7 @@ export class StudyReader {
         }
       }
       this.input.write(line + "\n");
-      const raw = await this.receive();
+      const raw = await this.receive(op === "verify");
       if (op === "meta") {
         this.readerProtocol = z.object({readerProtocol:z.literal("chance-menu/1")}).safeParse(raw).success;
         this.storedProtocol = z.object({valueReaderProtocol:z.literal("stored-values/1")}).safeParse(raw).success;

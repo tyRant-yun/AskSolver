@@ -2,9 +2,17 @@
 
 The local workbench has a single bell for two **separate trust domains**:
 - Product / compatibility / security notices are signed static content fetched only when the configured desktop is open. No user account, remote job data, push service or telemetry.
-- Local notifications project terminal receipts from the real Solver job state and research job journal. They do not schedule work, publish a new result, or interpret a failed job as a solved archive. The direct resident GPU worker's transient training/export states are not a durable job journal, so this first slice does not fabricate completion notifications for those routes.
+- 本机通知只投影业务终态。原求解与研究日志保留各自身份。统一策略 CPU/GPU 取 desktop-compute-jobs 的已保存、保留冻源、失败、中断与取消，不依靠调度成功判断落盘或收敛。Go 任务中心的校验、更新、锁定及读取失败共用原有收据与已读操作，下载更新成功只代表包已校验。
 
 The bell never opens itself, steals focus, emits sound or blocks solve. Important notices change the visible badge; opening the panel is always user-triggered. Read is explicit and persists across restarts. The automatic-announcement preference is independent from the desktop **update** preference, and when off blocks even manual remote checks. Local tasks remain available. An old product build that lacks this protocol cannot see remote notices; the website's stable bilingual known-issues pages and existing offline rollback instructions remain the recovery channel.
+
+## 有条件的公开提示
+
+所有人都可以读取公开内容。版本范围、操作系统和已安装版本通道仍由已签名字段决定。新版还可按当前语言、已连接桌面提供的显示适配器厂商及有记录的近期引擎，在本机过滤显示和角标。未知设备不命中指定厂商。GPU 品牌无法证明 CUDA、显存、驱动健康或当前进程使用该设备。
+
+现有客户端严格校验通知对象，添加属性将使整份信息无法使用。使用 [noticeIdFor](../contracts/notice-audience.ts) 生成可选的固定签名 ID，示例 `aud1-nvidia-gpu-zh-issue-driver`。字段依次为 aud1、显示厂商 nvidia/amd/intel、近期引擎 cpu/gpu/policy/lock、语言 zh/en、主题 notice/issue/release/recall、普通小写标识。前三项条件可用 any。总长仍不超过 64。旧客户端将它当作普通公开通知，请同时在中英文正文写明适用人群。条件改变需撤回旧 ID 并选择新 ID。普通 ID 沿用原语义。
+
+recall 为重要版本撤回，必须使用 important，配合受影响版本范围与明确恢复建议。它仅提示用户去已有更新面板，不执行下载、回退或撤销本地授权。withdrawn 单独表示公告本身已经撤下。普通已读项默认收起，重要公告在标记已读后仍可见，撤回即从活动列表移除。公开请求不携带本地语言、厂商或作业信息。
 
 ## Trust and publication boundary
 
@@ -51,10 +59,4 @@ Run targeted deterministic tests:
 
 The HTTP test exercises the actual authenticated service route, durable read and withdrawal after cold runtime restart; it is not a renderer proof. The browser harness serves the actual built ProductShell from isolated local runtime state and uses an ephemeral signed local HTTP fixture. The busy witness sets a synthetic busy marker and observes real keyboard focus, not a running solver. It exercises bilingual rendering, read/disable/reload behavior, unauthorized request rejection, and narrow panel bounds; no native WebView2 host, production endpoint/key, paid provider or GPU solve is exercised.
 
-The native exact-URL dispatch test can be run with the pinned WebView2 SDK:
-
-    ./desktop/test-official-site.ps1 -WebViewFiles <pinned-sdk>
-
-For a clean committed candidate, use `ASKSOLVER_NATIVE_NOTICE_PROBE=1` and the existing `-Click` probe to exercise the actual bilingual footer in WebView2. It intercepts native handoff for evidence and will not open the system browser.
-
-Production private key / public feed deployment, packaged full upgrade/restart, and a genuine running CPU or GPU solve during notice arrival remain release-acceptance boundaries. No new package dependencies.
+当前 Windows 产品使用自有 EXE 和嵌入式 CEF。官网入口由 [CEF 窗口](../desktop/go/host/native/window.cc) 和[固定链接清单](../desktop/go/host/native/actions.h)处理，测试不要触发真实外发。实窗复验应分开检查首条未读、手动已读、重开、撤回，以及关闭远端后本机计算、保留源与更新包通知。合成环境先关闭自动联网，使用隔离测试身份。官方私钥、网站读取和实际部署依赖独立授权。

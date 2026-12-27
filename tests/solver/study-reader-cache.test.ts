@@ -11,7 +11,7 @@ import { z } from "zod";
 import { StudyReader } from "../../runtime/engines/offline-study-reader.ts";
 
 // Keep the reader's real JSONL queue, validation, and archive stamp checks.
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, watchRead?: (wake?: () => void) => void) {
   const directory = mkdtempSync(join(tmpdir(), "study-reader-cache-"));
   const archive = join(directory, "sample.rls");
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -33,14 +33,14 @@ async function fixture(t: TestContext) {
   });
   let reads = 0;
   stdin.on("data", () => {
-    stdout.write(JSON.stringify({ reads: ++reads, rows: [1] }) + "\n");
+    if (!watchRead) stdout.write(JSON.stringify({ reads: ++reads, rows: [1] }) + "\n");
   });
   let reader: StudyReader;
   try {
     t.mock.method(childProcess, "spawn", () => child);
     syncBuiltinESMExports();
     reader = new StudyReader(
-      { python: process.execPath, evaluationRoot: directory },
+      { python: process.execPath, evaluationRoot: directory, transfer: {watchRead} },
       { label: "test", archive, manifestSha256: "a".repeat(64) },
     );
   } finally {
@@ -50,8 +50,30 @@ async function fixture(t: TestContext) {
   t.after(() => reader.close());
   stdout.write('{"ready":true}\n');
   await reader.start();
-  return { reader, archive };
+  return { reader, archive, stdout };
 }
+
+test("only active verification reads extend the deadline and never acknowledge a stalled reader", async (t) => {
+  let pulse: (() => void) | undefined;
+  const { reader, stdout } = await fixture(t, (wake) => { pulse = wake; });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const response = reader.request(z.object({ verified: z.literal(true) }), { op: "verify" });
+  await Promise.resolve();
+  const reset = pulse;
+  assert(reset);
+  t.mock.timers.tick(29_000);
+  reset();
+  t.mock.timers.tick(29_000);
+  stdout.write('{"verified":true}\n');
+  assert.equal((await response).verified, true);
+  assert.equal(pulse, undefined);
+  const stuck = reader.request(z.object({}), { op: "node", path: [] });
+  await Promise.resolve();
+  assert.equal(pulse, undefined);
+  t.mock.timers.tick(30_000);
+  await assert.rejects(stuck, /deadline/);
+  assert.equal(reader.available(), false);
+});
 
 const summary = z.object({ reads: z.number() });
 const report = summary.extend({ rows: z.array(z.number()) });

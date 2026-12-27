@@ -117,6 +117,7 @@ func handshake(ctx context.Context, cmd *exec.Cmd, host string, p paths) (*backe
 	init := map[string]string{"pipe": b.id, "key": b.key, "host": host}
 	if p.explicit {
 		init["dataDirectory"] = p.data
+		init["scheduler"] = schedulingProtocol
 	}
 	ready := make(chan bool, 1)
 	cmd.Stdout = &readyWriter{ready: ready}

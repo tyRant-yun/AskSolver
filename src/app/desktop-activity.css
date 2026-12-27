@@ -1,0 +1,98 @@
+.as-activity-tabs {
+  display: flex;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--workspace-line);
+}
+@media (max-width: 420px) {
+  .as-activity-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.as-activity-tabs button {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+}
+.as-activity-tabs button[aria-pressed="true"] {
+  border-color: var(--workspace-line);
+  color: var(--workspace-accent);
+  background: color-mix(in srgb, var(--workspace-accent) 8%, transparent);
+  font-weight: 650;
+}
+.as-activity-tabs button:hover {
+  border-color: var(--workspace-line);
+}
+.as-activity-memory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--workspace-line);
+  font-variant-numeric: tabular-nums;
+}
+.as-activity-memory span,
+.as-activity-memory strong {
+  display: block;
+}
+.as-activity-memory span,
+.as-diagnostics-note,
+.as-diagnostics dt {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.as-activity-view {
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.as-activity-view > p {
+  margin: 12px 14px;
+}
+.as-activity-view > .as-compute-actions {
+  margin: 10px 14px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.as-activity-view button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.as-activity-view button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.as-activity-view button:hover:enabled {
+  color: var(--workspace-accent);
+}
+.as-diagnostics dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 12px;
+  margin: 12px 14px;
+  padding: 12px 0;
+  border-block: 1px solid var(--workspace-line);
+}
+.as-diagnostics dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.as-diagnostics dd[data-ok="false"],
+.as-activity-view [data-status="failed"] b {
+  color: var(--workspace-danger, #b95234);
+}
+.as-diagnostics code {
+  font-size: 12px;
+}
+.as-compute-panel:has(.as-activity-tabs) {
+  width: min(445px, calc(100vw - 24px));
+}

@@ -1,7 +1,7 @@
 //go:build windows && amd64
 
-// Package storage owns a new, private Windows prototype workspace.
-// It never opens an AskSolver production workspace or its databases.
+// Package storage owns the Windows desktop activity database. The separate
+// experimental Store uses private workspaces and never reads user archives.
 package storage
 
 import (

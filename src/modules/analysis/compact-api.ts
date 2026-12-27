@@ -6,20 +6,22 @@ export const trial =
 export async function call(
   action: string,
   args: Record<string, unknown> = {},
-  file?: File,
+  file?: File | { native: "zh-CN" | "en" },
 ) {
   const { token } = await connectAnalysis();
+  const native = file && "native" in file ? file.native : undefined;
   const res = await fetch(
     file
       ? "/api/compact/import?" +
-          new URLSearchParams(args as Record<string, string>)
+          new URLSearchParams(native ? { native } : (args as Record<string, string>))
       : "/api/compact",
     {
       method: "POST",
       headers: { "x-riverline-session": token },
-      body: file ?? JSON.stringify({ action, ...args }),
+      body: file && "native" in file ? undefined : file ?? JSON.stringify({ action, ...args }),
     },
   );
+  if (native && res.status === 204) return undefined;
   const data = await res.json();
   return readCompactReply(action, res.ok, data);
 }

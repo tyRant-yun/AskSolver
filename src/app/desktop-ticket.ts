@@ -1,5 +1,18 @@
 const channel = "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1";
-const tag = /^v(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
+const tag =
+  /^v(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})(?:-preview\.([1-9]\d{0,7}))?$/;
+const channelFor = (value: string) =>
+  value.includes("-preview.") ? channel + "/preview/1" : channel;
+function parts(value: string) {
+  const match = tag.exec(value);
+  if (!match) throw Error("version");
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    Number(match[4] ?? Infinity),
+  ];
+}
 const sequence = /^[1-9]\d{0,8}$/;
 const hash = /^[0-9a-f]{64}$/;
 
@@ -24,8 +37,9 @@ export function desktopIdentity(): Promise<DesktopIdentity | undefined> {
       if (!response.ok) return;
       const info: DesktopIdentity = await response.json();
       if (
-        info.channel === channel &&
+        typeof info.tag === "string" &&
         tag.test(info.tag) &&
+        info.channel === channelFor(info.tag) &&
         sequence.test(info.serial) &&
         typeof info.pin === "string" &&
         info.pin.length <= 2048
@@ -62,7 +76,7 @@ export async function verifyInstallerTicket(info: DesktopIdentity, file: Blob) {
   ] = lines;
   if (
     lines.length !== 9 ||
-    protocol !== channel + "/installers/1" ||
+    protocol !== channelFor(version) + "/installers/1" ||
     !sequence.test(serial) ||
     !tag.test(version) ||
     !/^[0-9a-f]{40}$/.test(commit) ||
@@ -84,11 +98,16 @@ export async function verifyInstallerTicket(info: DesktopIdentity, file: Blob) {
   const body = new TextEncoder().encode(lines.slice(0, 8).join("\n"));
   if (!(await crypto.subtle.verify(algorithm, key, decode(signature), body)))
     throw Error("signature");
-  const parts = (value: string) => value.slice(1).split(".").map(Number);
   const a = parts(version),
     b = parts(info.tag);
   const first = a.findIndex((value, i) => value !== b[i]);
   const newer =
     Number(serial) > Number(info.serial) && first >= 0 && a[first] > b[first];
-  return { name, bytes: Number(length), hash: digest, newer };
+  return {
+    name,
+    bytes: Number(length),
+    hash: digest,
+    newer,
+    preview: channelFor(version) !== channel,
+  };
 }

@@ -12,6 +12,11 @@ import {
   type NoticeResponse,
 } from "../../contracts/notices";
 import { useProductLocale } from "../i18n/product-locale";
+import { noticeTopic } from "../../contracts/notice-audience";
+import { taskLabel, useDesktopActivity } from "./DesktopActivity";
+import { showComputations, useDesktopComputeJobs } from "./ComputeJobs";
+import { UpdateActions } from "./DesktopUpdates";
+import { notificationView } from "./notification-view";
 import "./notice-center.css";
 
 async function request(command: NoticeCommand) {
@@ -21,7 +26,8 @@ async function request(command: NoticeCommand) {
     redirect: "error",
     signal: AbortSignal.timeout(5000),
   });
-  if (!connection.ok) throw Error();
+  if (!connection.ok)
+    throw Object.assign(Error(), { status: connection.status });
   const { token } = await connection.json();
   const response = await fetch(noticePath, {
     method: "POST",
@@ -45,6 +51,7 @@ const wording = {
     tasks: "Local tasks",
     history: "Expired or historical",
     read: "Mark read",
+    seen: "Read",
     refresh: "Check now",
     enabled: "Automatic announcements",
     disabled: "Announcements off",
@@ -62,6 +69,17 @@ const wording = {
     product: "Product",
     security: "Security",
     compatibility: "Compatibility",
+    cpu: "CPU solver",
+    gpu: "GPU solver",
+    saved: "Saved",
+    recovery: "Save incomplete · source retained",
+    issue: "Known issue",
+    recall: "Release recalled",
+    release: "What's new",
+    showRead: "Show read",
+    allRead: "All caught up.",
+    computations: "View computations",
+    downloaded: "Update package verified",
     solver: "Solver",
     research: "Research",
     completed: "Completed",
@@ -78,6 +96,7 @@ const wording = {
     tasks: "本机任务",
     history: "已过期或历史公告",
     read: "标为已读",
+    seen: "已读",
     refresh: "检查公告",
     enabled: "自动获取公告",
     disabled: "公告已关闭",
@@ -94,6 +113,17 @@ const wording = {
     product: "产品",
     security: "安全",
     compatibility: "兼容性",
+    cpu: "CPU 求解",
+    gpu: "GPU 求解",
+    saved: "已保存",
+    recovery: "未完成保存，已保留源策略",
+    issue: "已知问题",
+    recall: "版本撤回",
+    release: "新版功能",
+    showRead: "显示已读",
+    allRead: "已全部读完。",
+    computations: "查看计算任务",
+    downloaded: "更新包已校验",
     solver: "求解",
     research: "研究",
     completed: "已完成",
@@ -108,8 +138,30 @@ const wording = {
 export function NoticeCenter() {
   const { locale } = useProductLocale(),
     w = wording[locale];
-  const [data, setData] = useState<NoticeResponse>(),
-    [open, setOpen] = useState(false),
+  const [raw, setData] = useState<NoticeResponse>();
+  const [showRead, setShowRead] = useState(false);
+  const desktop = useDesktopActivity();
+  const jobs = useDesktopComputeJobs();
+  const { data, activity, unread, important } = notificationView(
+    raw,
+    locale,
+    jobs?.online ? jobs.jobs : [],
+    desktop?.online ? desktop.snapshot : undefined,
+  );
+  const [ack, setAck] = useState(false);
+  async function acknowledge(id: string) {
+    if (!desktop?.online || ack) return;
+    setAck(true);
+    try {
+      await desktop.command("read", id);
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setAck(false);
+    }
+  }
+  const [open, setOpen] = useState(false),
     [error, setError] = useState(false);
   const [available, setAvailable] = useState(true),
     [saving, setSaving] = useState(false);
@@ -204,12 +256,13 @@ export function NoticeCenter() {
   }, [open]);
   // No autofocus, modal, sound or OS toast. Busy/playing users are never interrupted.
   if (!available) return null;
-  const unread =
-    (data?.remote.filter((n) => !n.read).length ?? 0) +
-    (data?.local.filter((n) => !n.read).length ?? 0);
-  const important = !!data?.remote.some(
-    (n) => !n.read && n.severity === "important",
-  );
+  const show = (item: { read: boolean; severity?: string }) =>
+    showRead || !item.read || item.severity === "important";
+  const hasLocal = !!data?.local.length || activity.length > 0;
+  const hasRead =
+    activity.some((n) => n.read) ||
+    data?.local.some((n) => n.read) ||
+    data?.remote.some((n) => n.read && n.severity !== "important");
   const knownUrl =
     locale === "en"
       ? "https://tyrant-yun.github.io/AskSolver/en/known-issues/"
@@ -276,6 +329,16 @@ export function NoticeCenter() {
             </button>
           </header>
           <div className="as-notice-body">
+            {(hasRead || showRead) && (
+              <label className="as-notice-preference">
+                <input
+                  type="checkbox"
+                  checked={showRead}
+                  onChange={(e) => setShowRead(e.currentTarget.checked)}
+                />
+                {w.showRead}
+              </label>
+            )}
             <div className="as-notice-sectionhead">
               <h3>{w.announcements}</h3>
               <button
@@ -336,7 +399,7 @@ export function NoticeCenter() {
                 {w.error}
               </p>
             )}
-            {data?.remote.map((n) => (
+            {data?.remote.filter(show).map((n) => (
               <article
                 className="as-notice-item"
                 key={n.id}
@@ -346,14 +409,24 @@ export function NoticeCenter() {
                 <div className="as-notice-meta">
                   <span>
                     {n.severity === "important" ? w.important + " · " : ""}
-                    {w[n.category]}
+                    {noticeTopic(n.id) === "recall"
+                      ? w.recall
+                      : noticeTopic(n.id) === "release"
+                        ? w.release
+                        : noticeTopic(n.id) === "issue"
+                          ? w.issue
+                          : w[n.category]}
                   </span>
+                  {n.read && <span>{w.seen}</span>}
                   <time dateTime={n.publishedAt}>
                     {n.publishedAt.slice(0, 10)}
                   </time>
                 </div>
                 <h4>{n.text[locale].title}</h4>
                 <p>{n.text[locale].summary}</p>
+                {noticeTopic(n.id) === "recall" && (
+                  <UpdateActions onOpen={() => setOpen(false)} />
+                )}
                 {!n.read && (
                   <button
                     type="button"
@@ -373,9 +446,11 @@ export function NoticeCenter() {
             ))}
             {data?.configured &&
               data.enabled &&
-              !data.remote.length &&
+              !data.remote.some(show) &&
               data.status === "fresh" && (
-                <p className="as-notice-empty">{w.empty}</p>
+                <p className="as-notice-empty">
+                  {data.remote.length ? w.allRead : w.empty}
+                </p>
               )}
             {!!data?.history.length && (
               <details className="as-notice-history">
@@ -390,11 +465,23 @@ export function NoticeCenter() {
             )}
             <div className="as-notice-sectionhead">
               <h3>{w.tasks}</h3>
+              {jobs?.available && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    showComputations();
+                  }}
+                >
+                  {w.computations}
+                </button>
+              )}
             </div>
-            {!data?.local.length && (
-              <p className="as-notice-empty">{w.noJobs}</p>
+            {!hasLocal && <p className="as-notice-empty">{w.noJobs}</p>}
+            {hasLocal && !data?.local.some(show) && !activity.some(show) && (
+              <p className="as-notice-empty">{w.allRead}</p>
             )}
-            {data?.local.map((j) => (
+            {data?.local.filter(show).map((j) => (
               <article className="as-notice-task" key={j.source + ":" + j.id}>
                 <span data-unread={!j.read}>
                   {w[j.source]} · {w[j.status]}
@@ -412,6 +499,29 @@ export function NoticeCenter() {
                         status: j.status,
                       })
                     }
+                  >
+                    {w.read}
+                  </button>
+                )}
+              </article>
+            ))}
+            {activity.filter(show).map((j) => (
+              <article className="as-notice-task" key={j.id}>
+                <span data-unread={!j.read}>
+                  {j.kind === "update" && j.status === "succeeded"
+                    ? w.downloaded
+                    : taskLabel(j, locale)}
+                </span>
+                {j.kind === "update" ? (
+                  <UpdateActions onOpen={() => setOpen(false)} />
+                ) : (
+                  <small>{j.id.slice(-8)}</small>
+                )}
+                {!j.read && (
+                  <button
+                    type="button"
+                    disabled={ack}
+                    onClick={() => void acknowledge(j.id)}
                   >
                     {w.read}
                   </button>

@@ -4,6 +4,7 @@ import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, symlin
 import {dirname, isAbsolute, join, resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {solverNotices} from "./solver-notices.mjs";
+import {productVersion} from "../launcher/identity.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const root=resolve(here,"../../..");
@@ -16,8 +17,9 @@ if(extra.length || (product ? !core || !isAbsolute(core) : core!==undefined) || 
 if(full && (!payload || !isAbsolute(out) || !isAbsolute(modules) || !isAbsolute(payload)))
   throw Error("Product builds require absolute paths and the reviewed engine seed");
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8",maxBuffer:4<<20,windowsHide:true});
-if(product && (git("status","--porcelain").trim() || JSON.parse(readFileSync("package.json","utf8")).version!=="0.4.0"))
-  throw Error("Use a clean 0.4.0 product revision");
+const version=product?productVersion(JSON.parse(git("show","HEAD:package.json")).version):undefined;
+if(product && (git("status","--porcelain").trim() || JSON.parse(readFileSync("package.json","utf8")).version!==version))
+  throw Error("Use a clean DesktopV1 product revision");
 const stage=payload?await import("./stage-policy.mjs"):null;
 const solver=full?await stage.stageProductSolver(root,out,payload,pin):null;
 if (product) {
@@ -99,7 +101,7 @@ if(full){
   if(!inputs.includes("runtime/go-solver.ts")||inputs.some(name=>name.includes("engines/postflop/")))
     throw Error("Missing product solver integration or unexpected legacy implementation");
   if(buildInfo.productCommit!==git("rev-parse","HEAD").trim() || buildInfo.uiTree!==git("rev-parse","HEAD:src").trim() ||
-     product && (buildInfo.dirty!==false||buildInfo.productVersion!=="0.4.0"))
+     product && (buildInfo.dirty!==false||buildInfo.productVersion!==version))
     throw Error("Product UI build identity mismatch");
   const dependencies=notices.finish(root,out,node,buildInfo,solver);
   const receipt={mode:product?"product":"solver-check",build:buildInfo,solver,dependencies};

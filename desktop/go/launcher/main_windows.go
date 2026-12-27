@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,20 +144,24 @@ func run(ctx context.Context, ui *progress, self, local string, args []string, r
 				}
 				if p.Wire == s.Active {
 					if _, er = s.checked(ctx, s.Active); er == nil {
+						proof, err := s.installStarter(p)
+						if err != nil {
+							return err
+						}
+						if proof != s.Starter {
+							next := s.state
+							next.Starter = proof
+							if err = s.save(next); err != nil {
+								return err
+							}
+						}
 						checkQueue = true
 						break
 					}
 				}
 			}
 		}
-		if e = s.stage(ctx, ui, p); e != nil {
-			return e
-		}
-		if _, e = os.Lstat(starter); errors.Is(e, os.ErrNotExist) {
-			if e = replace(starter, io.NewSectionReader(f, 0, p.StarterSize), false); e != nil {
-				return e
-			}
-		} else if e != nil {
+		if e = s.stagePackage(ctx, ui, p, true); e != nil {
 			return e
 		}
 		wire = p.Wire

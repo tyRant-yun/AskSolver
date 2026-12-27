@@ -12,7 +12,7 @@ const eventName = "asksolver:desktop-update-help";
 const installed = String.raw`%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`;
 const releases = "https://github.com/tyRant-yun/AskSolver/releases";
 
-export function UpdateActions() {
+export function UpdateActions({ onOpen }: { onOpen?: () => void }) {
   const { locale } = useProductLocale();
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -26,7 +26,13 @@ export function UpdateActions() {
   }, []);
   if (!enabled) return null;
   return (
-    <button onClick={() => window.dispatchEvent(new Event(eventName))}>
+    <button
+      type="button"
+      onClick={() => {
+        onOpen?.();
+        window.dispatchEvent(new Event(eventName));
+      }}
+    >
       {locale === "en" ? "Updates and recovery" : "更新与恢复"}
     </button>
   );
@@ -42,19 +48,40 @@ type Action =
   | "cancel"
   | "rollback"
   | "unqueue"
-  | "shortcut";
+  | "shortcut"
+  | "preview"
+  | "stable"
+  | "skip"
+  | "unskip"
+  | "later"
+  | "now"
+  | "reset";
 type Snapshot = {
   phase: string;
   automatic: boolean;
+  preview: boolean;
+  previewReady: boolean;
+  skipped?: boolean;
+  later?: number;
+  settingsIssue?: boolean;
   rollback: boolean;
   offer?: string;
   tag?: string;
   bytes?: number;
+  delta?: boolean;
+  fallback?: boolean;
+  fullBytes?: number;
+  rebuilt?: number;
+  need?: number;
+  available?: number;
   received?: number;
   pending?: "update" | "rollback";
 };
 const running = (state?: Snapshot) =>
-  !!state && ["checking", "downloading", "canceling"].includes(state.phase);
+  !!state &&
+  ["checking", "waiting", "downloading", "rebuilding", "canceling"].includes(
+    state.phase,
+  );
 type Send = (action: Action, offer?: string) => void;
 function Controls({
   state,
@@ -67,6 +94,15 @@ function Controls({
 }) {
   const en = useProductLocale().locale === "en";
   const busy = running(state);
+  const locked = busy || !!state.pending;
+  const resumeTime =
+    state.later &&
+    new Date(state.later).toLocaleString(en ? "en" : "zh-CN", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
   const status: Record<string, string> = {
     checking: en ? "Checking GitHub Releases…" : "正在检查 GitHub Releases…",
     available: en ? "A signed update is available." : "发现已签名的更新。",
@@ -84,23 +120,92 @@ function Controls({
     storage: en
       ? "Cannot save the update. Check free space and retry."
       : "更新未能保存，请检查磁盘空间后重试。",
+    waiting: en
+      ? "Waiting for local resources. You can keep working."
+      : "等待本机资源，可继续使用工作台。",
+    rebuilding: en
+      ? "Rebuilding and verifying the signed package…"
+      : "正在利用本机文件还原并核对完整包…",
+    resources: en
+      ? "Local resources are in use. Check Activity and retry."
+      : "本机资源不足，请查看任务与内存后重试。",
+    space: en
+      ? "Not enough free space on the installation drive."
+      : "安装盘可用空间不足。",
     downloading: en
       ? "Downloading… Keep AskSolver open."
       : "正在下载，请保持应用打开。",
   };
-  const mib = (n = 0) => (n / 1048576).toFixed(1);
+  const mib = (n = 0) =>
+    n > 0 && n < 104858 ? "<0.1" : (n / 1048576).toFixed(1);
   return (
     <>
       <label>
         <input
           type="checkbox"
-          checked={state.automatic}
+          checked={state.automatic && !state.settingsIssue}
+          disabled={state.settingsIssue}
           onChange={(e) => send(e.currentTarget.checked ? "enable" : "disable")}
         />
         {en
           ? " Check GitHub Releases at startup"
           : " 启动时自动检查 GitHub Releases"}
       </label>
+      {state.settingsIssue ? (
+        <div role="alert">
+          <p>
+            {en
+              ? "Update preferences are unreadable. Automatic checks have paused. Resetting keeps the damaged file."
+              : "更新偏好无法读取，已暂停自动检查。重置会保留损坏的文件。"}
+          </p>
+          <button disabled={locked} onClick={() => send("reset")}>
+            {en ? "Reset to stable" : "重置为稳定版"}
+          </button>
+        </div>
+      ) : (
+        <>
+          <label className="as-update-channel">
+            {en ? "Channel" : "更新通道"}
+            <select
+              value={state.preview ? "preview" : "stable"}
+              disabled={locked || !state.previewReady}
+              onChange={(e) =>
+                send(e.currentTarget.value === "preview" ? "preview" : "stable")
+              }
+            >
+              <option value="stable">{en ? "Stable" : "稳定版"}</option>
+              <option value="preview">
+                {en ? "Stable and preview" : "稳定版和预览版"}
+              </option>
+            </select>
+          </label>
+          {!state.previewReady ? (
+            <p>
+              {en
+                ? "Preview requires a compatible launcher. Close the app and open the complete signed installer for the current or a newer stable version."
+                : "启用预览版需要兼容的启动器。请关闭应用，直接打开当前或更新稳定版的已签名完整安装包。"}
+            </p>
+          ) : (
+            state.preview && (
+              <p>
+                {en
+                  ? "Preview builds may be less reliable. Switching back to Stable keeps this version until a newer stable release is available."
+                  : "预览版可能不稳定。切回稳定版通道后，当前安装会保留到有更新的稳定版为止。"}
+              </p>
+            )
+          )}
+          {resumeTime && (
+            <div role="status">
+              {en
+                ? `Reminders paused until ${resumeTime}.`
+                : `已推迟提醒至 ${resumeTime}。`}
+              <button disabled={locked} onClick={() => send("now")}>
+                {en ? "Resume reminders" : "恢复提醒"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
       <p role="status">
         {state.pending === "update"
           ? en
@@ -110,14 +215,56 @@ function Controls({
             ? en
               ? "Rollback scheduled for the next launch."
               : "将在下次启动时回退。"
-            : status[state.phase]}
+            : state.skipped && !busy
+              ? en
+                ? "Reminders for this version are off."
+                : "已跳过这个版本的提醒。"
+              : status[state.phase]}
       </p>
+      {state.phase === "space" && (
+        <p>
+          {en ? "Required" : "需要"} {mib(state.need)} MiB ·{" "}
+          {en ? "Available" : "可用"} {mib(state.available)} MiB
+        </p>
+      )}
       {state.tag && state.offer && (
         <p>
-          {state.tag} · {en ? "Full package" : "完整包"} ·{" "}
-          {state.phase === "downloading" ? mib(state.received) + " / " : ""}
+          {state.tag} ·{" "}
+          {state.delta
+            ? en
+              ? "File delta"
+              : "文件增量"
+            : en
+              ? "Full package"
+              : "完整包"}{" "}
+          ·{" "}
+          {state.received || state.phase === "downloading"
+            ? mib(state.received) + " / "
+            : ""}
           {mib(state.bytes)} MiB
         </p>
+      )}
+      {state.offer && state.delta && (
+        <p>
+          {en
+            ? `If local files cannot be reused, the full ${mib(state.fullBytes)} MiB package will download automatically.`
+            : `本机文件无法复用时会自动下载完整包（${mib(state.fullBytes)} MiB）。`}
+        </p>
+      )}
+      {state.offer && state.fallback && (
+        <p>
+          {en
+            ? "The delta could not be used. Switched to the signed full package."
+            : "增量不可用，已转为下载已签名的完整包。"}
+        </p>
+      )}
+      {state.phase === "rebuilding" && (
+        <progress
+          style={{ width: "100%" }}
+          max={state.fullBytes}
+          value={state.rebuilt ?? 0}
+          aria-label={en ? "Rebuilt bytes" : "已还原字节"}
+        />
       )}
       {state.phase === "downloading" && (
         <progress
@@ -144,15 +291,45 @@ function Controls({
             <button onClick={() => send("check")}>
               {en ? "Check now" : "检查更新"}
             </button>
-            {state.offer && (
+            {state.offer && !state.skipped && (
               <button
                 className="as-update-install"
                 onClick={() => send("download", state.offer)}
               >
-                {en
-                  ? "Download and install next launch"
-                  : "下载并在下次启动时安装"}
+                {state.received && state.received === state.bytes
+                  ? en
+                    ? "Verify and install next launch"
+                    : "校验并在下次启动时安装"
+                  : state.received
+                    ? en
+                      ? "Resume and install next launch"
+                      : "继续下载并在下次启动时安装"
+                    : en
+                      ? "Download and install next launch"
+                      : "下载并在下次启动时安装"}
               </button>
+            )}
+            {state.offer && !state.settingsIssue && (
+              <>
+                <button
+                  onClick={() =>
+                    send(state.skipped ? "unskip" : "skip", state.offer)
+                  }
+                >
+                  {state.skipped
+                    ? en
+                      ? "Undo skip"
+                      : "取消跳过"
+                    : en
+                      ? "Skip this version"
+                      : "跳过此版本"}
+                </button>
+                {!state.skipped && !state.later && (
+                  <button onClick={() => send("later", state.offer)}>
+                    {en ? "Remind me in 24 hours" : "24 小时后提醒"}
+                  </button>
+                )}
+              </>
             )}
             {state.rollback && (
               <button onClick={() => send("rollback")}>
@@ -270,6 +447,7 @@ function UpdateDialog({
             {result && typeof result === "object" && (
               <>
                 <p>
+                  {result.preview && (en ? "Preview · " : "预览版 · ")}
                   {result.name} · {(result.bytes / 1048576).toFixed(1)} MiB
                 </p>
                 <p>
@@ -381,6 +559,14 @@ export function DesktopUpdates() {
     const timer = window.setTimeout(() => void send("status"), 550);
     return () => window.clearTimeout(timer);
   }, [state, send]);
+  useEffect(() => {
+    if (!state?.later || running(state) || state.pending) return;
+    const timer = window.setTimeout(
+      () => void send("auto"),
+      Math.max(100, state.later - Date.now() + 100),
+    );
+    return () => window.clearTimeout(timer);
+  }, [state, send]);
   if (!identity) return null;
   const message =
     note === "exists"
@@ -407,7 +593,12 @@ export function DesktopUpdates() {
         close={() => setOpen(false)}
       />
     );
-  if (!id || id === dismissed) return null;
+  if (
+    !id ||
+    id === dismissed ||
+    (!state?.pending && !running(state) && (state?.skipped || state?.later))
+  )
+    return null;
   const label = state?.pending
     ? state.pending === "update"
       ? en
@@ -416,11 +607,15 @@ export function DesktopUpdates() {
       : en
         ? "Rollback scheduled"
         : "已安排回退"
-    : state?.phase === "downloading"
+    : state?.phase === "rebuilding"
       ? en
-        ? "Downloading"
-        : "正在下载"
-      : (en ? "Update" : "更新") + " " + state?.tag;
+        ? "Verifying update"
+        : "正在核对更新"
+      : state?.phase === "downloading"
+        ? en
+          ? "Downloading"
+          : "正在下载"
+        : (en ? "Update" : "更新") + " " + state?.tag;
   return createPortal(
     <div className="as-update">
       <aside className="as-update-entry">

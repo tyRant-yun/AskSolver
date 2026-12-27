@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -22,18 +21,14 @@ import (
 )
 
 const (
-	channel           = trust.Channel
-	maxZIP            = trust.MaxZIP
-	maxExpanded int64 = 4 << 30
-	maxEntries        = 30000
-	maxTicket         = trust.MaxTicket
+	channel     = trust.Channel
+	maxZIP      = trust.MaxZIP
+	maxExpanded = trust.MaxExpanded
+	maxEntries  = trust.MaxEntries
+	maxTicket   = trust.MaxTicket
 )
 
-var (
-	invalid      = trust.Invalid
-	reservedName = regexp.MustCompile("(?i)^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(\\.|$)")
-	safePart     = regexp.MustCompile("^[A-Za-z0-9_ .+@()-]+$")
-)
+var invalid = trust.Invalid
 
 func plain(path string, dir bool) error {
 	info, err := os.Lstat(path)
@@ -44,22 +39,6 @@ func plain(path string, dir bool) error {
 		return invalid
 	}
 	return nil
-}
-
-func localName(name string) bool {
-	if !fs.ValidPath(name) || !filepath.IsLocal(name) || len(name) > 220 {
-		return false
-	}
-	for _, p := range strings.Split(name, "/") {
-		if reservedName.MatchString(p) || !safePart.MatchString(p) || strings.TrimRight(p, ". ") != p || strings.HasPrefix(p, ".") || strings.Contains(strings.ToLower(p), "webview2") {
-			return false
-		}
-		switch strings.ToLower(p) {
-		case "dev-workspace", "data", "__pycache__", "node_modules", "run.cmd", "desktop.ini":
-			return false
-		}
-	}
-	return true
 }
 
 func digest(src io.Reader) (string, error) {
@@ -73,6 +52,11 @@ func digest(src io.Reader) (string, error) {
 const updateInfo = "dist/assets/desktop-v1.json"
 
 func inventory(ctx context.Context, dir string, dst *zip.Writer, metadata []byte) (string, error) {
+	return inventoryNames(ctx, dir, dst, metadata, nil)
+}
+
+// When requested, return only names covered by the completed inventory.
+func inventoryNames(ctx context.Context, dir string, dst *zip.Writer, metadata []byte, listed *[]string) (string, error) {
 	if err := plain(dir, true); err != nil {
 		return "", err
 	}
@@ -91,7 +75,7 @@ func inventory(ctx context.Context, dir string, dst *zip.Writer, metadata []byte
 		}
 		name := filepath.ToSlash(rel)
 		key := strings.ToLower(name)
-		if len(names) >= maxEntries || !localName(name) || seen[key] {
+		if len(names) >= maxEntries || !trust.LocalName(name) || seen[key] {
 			return fmt.Errorf("invalid inventory path %q: %w", name, invalid)
 		}
 		if err := plain(path, entry.IsDir()); err != nil {
@@ -162,44 +146,30 @@ func inventory(ctx context.Context, dir string, dst *zip.Writer, metadata []byte
 		}
 		fmt.Fprintf(h, "F %x %d %s\n", content.Sum(nil), n, name)
 	}
+	if listed != nil {
+		*listed = names
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // Only consume an authenticated ZIP. No caller-supplied absolute destination
 // and no link creation. The parent directory must be newly allocated.
 func extract(ctx context.Context, dir string, src io.ReaderAt, size int64) error {
-	zr, err := zip.NewReader(src, size)
+	zr, _, err := trust.Contents(src, size)
 	if err != nil {
 		return fmt.Errorf("read desktop ZIP: %w", err)
 	}
-	if len(zr.File) == 0 || len(zr.File) > maxEntries {
-		return invalid
-	}
-	seen := map[string]bool{}
-	remaining := uint64(maxExpanded)
 	for _, entry := range zr.File {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		name := strings.TrimSuffix(entry.Name, "/")
-		key := strings.ToLower(name)
-		if !localName(name) || seen[key] || entry.UncompressedSize64 > remaining || entry.Mode()&os.ModeType&^os.ModeDir != 0 {
-			return invalid
-		}
-		remaining -= entry.UncompressedSize64
-		seen[key] = true
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if strings.HasSuffix(entry.Name, "/") {
-			if entry.UncompressedSize64 != 0 {
-				return invalid
-			}
 			if err = os.Mkdir(path, 0700); err != nil {
 				return err
 			}
 			continue
-		}
-		if !entry.Mode().IsRegular() {
-			return invalid
 		}
 		r, err := entry.Open()
 		if err != nil {

@@ -5,18 +5,14 @@ package updates
 import (
 	"context"
 	"crypto/rsa"
-	"crypto/sha256"
-	"encoding/hex"
+
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"time"
 
+	"asksolver.local/launcher/internal/delta"
 	"asksolver.local/launcher/internal/trust"
 )
 
@@ -43,13 +39,21 @@ func client(rt http.RoundTripper) *http.Client {
 		return nil
 	}}
 }
-func get(ctx context.Context, c *http.Client, address string, limit int64) (io.ReadCloser, error) {
+func newRequest(ctx context.Context, address string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 	if err != nil || !allowed(req.URL) {
 		return nil, trust.Invalid
 	}
 	req.Header.Set("User-Agent", "AskSolver-DesktopV1-Update/1")
 	req.Header.Set("Accept-Encoding", "identity")
+	return req, nil
+}
+
+func get(ctx context.Context, c *http.Client, address string, limit int64) (io.ReadCloser, error) {
+	req, err := newRequest(ctx, address)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
@@ -82,25 +86,43 @@ type listing struct {
 	Assets            []struct{ Name string }
 }
 
+type proposal struct {
+	trust.Ticket
+	Patch trust.Patch
+}
+
+func (p proposal) asset(current string) artifact {
+	if p.Patch.Size == 0 {
+		return fullAsset(p.Ticket)
+	}
+	return artifact{tag: p.Tag, name: trust.PatchName(current), hash: p.Patch.Hash, size: p.Patch.Size}
+}
+
 // The listing is a discovery hint only. Never follow URLs or display notes
 // from it. Strict numeric tags form part of the fixed official asset URL.
-func discover(ctx context.Context, c *http.Client, key *rsa.PublicKey, floor trust.Ticket, retry bool) (trust.Ticket, error) {
+func discover(ctx context.Context, c *http.Client, key *rsa.PublicKey, floor trust.Ticket, retry bool, current string, preview bool) (proposal, error) {
 	raw, err := metadata(ctx, c, feed, 1<<20)
 	if err != nil {
-		return trust.Ticket{}, err
+		return proposal{}, err
 	}
 	var rows []listing
 	if json.Unmarshal(raw, &rows) != nil || rows == nil || len(rows) > 15 {
-		return trust.Ticket{}, trust.Invalid
+		return proposal{}, trust.Invalid
 	}
-	best := trust.Ticket{}
+	best := proposal{}
+	var patch bool
+	name := trust.PatchName(current)
 	n := 0
 	for _, r := range rows {
-		if r.Draft || r.Prerelease || (!trust.Newer(r.Tag, floor.Tag) && !(retry && r.Tag == floor.Tag)) {
+		channel := trust.ChannelFor(r.Tag)
+		pre := channel == trust.PreviewChannel
+		if r.Draft || channel == "" || r.Prerelease != pre || pre && !preview || (!trust.Newer(r.Tag, floor.Tag) && !(retry && r.Tag == floor.Tag)) {
 			continue
 		}
-		var ticket, zip bool
+		var ticket, zip, file, proof bool
 		for _, a := range r.Assets {
+			file = file || a.Name == name
+			proof = proof || a.Name == name+".ticket"
 			ticket = ticket || a.Name == trust.Metadata
 			zip = zip || a.Name == trust.ZIP
 		}
@@ -108,7 +130,7 @@ func discover(ctx context.Context, c *http.Client, key *rsa.PublicKey, floor tru
 			continue
 		}
 		if !ticket || !zip {
-			return trust.Ticket{}, trust.Invalid
+			return proposal{}, trust.Invalid
 		}
 		if n >= 4 {
 			break
@@ -116,86 +138,34 @@ func discover(ctx context.Context, c *http.Client, key *rsa.PublicKey, floor tru
 		n++
 		b, err := metadata(ctx, c, assets+r.Tag+"/"+trust.Metadata, trust.MaxTicket)
 		if err != nil {
-			return trust.Ticket{}, err
+			return proposal{}, err
 		}
 		t, err := trust.Verify(key, string(b))
 		if err != nil || t.Tag != r.Tag || (t.Sequence <= floor.Sequence && !(retry && t.Wire == floor.Wire)) {
-			return trust.Ticket{}, trust.Invalid
+			return proposal{}, trust.Invalid
 		}
 		if best.Wire != "" && best.Wire != t.Wire && (t.Sequence == best.Sequence || t.Tag == best.Tag || trust.Newer(t.Tag, best.Tag) != (t.Sequence > best.Sequence)) {
-			return trust.Ticket{}, trust.Invalid
+			return proposal{}, trust.Invalid
 		}
 		if t.Sequence > best.Sequence {
-			best = t
+			best.Ticket = t
+			patch = name != "" && file && proof
 		}
 	}
-	return best, nil
+	// A missing or unusable optimization cannot grant authority or block
+	// discovery of an independently signed full release.
+	if patch {
+		raw, e := metadata(ctx, c, assets+best.Tag+"/"+name+".ticket", trust.MaxTicket)
+		if e == nil {
+			p, err := trust.VerifyPatch(key, string(raw), current, best.Ticket)
+			if err == nil && delta.Useful(p.Size, best.ZIPSize) {
+				best.Patch = p
+			}
+		}
+	}
+	return best, ctx.Err()
 }
 
-// A slow or stalled response may not hold an installation open indefinitely.
-// On shutdown Close cancels the request and waits for this function to finish.
-func download(ctx context.Context, c *http.Client, dir string, t trust.Ticket, progress func(int64)) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	idle := time.AfterFunc(30*time.Second, cancel)
-	defer idle.Stop()
-	body, err := get(ctx, c, assets+t.Tag+"/"+trust.ZIP, t.ZIPSize)
-	if err != nil {
-		return err
-	}
-	defer body.Close()
-	out, err := os.OpenFile(filepath.Join(dir, trust.ZIP), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	h := sha256.New()
-	var size int64
-	buffer := make([]byte, 128<<10)
-	for {
-		n, e := body.Read(buffer)
-		if n > 0 {
-			idle.Reset(30 * time.Second)
-			size += int64(n)
-			if size > t.ZIPSize {
-				return trust.Invalid
-			}
-			if _, err = out.Write(buffer[:n]); err != nil {
-				return err
-			}
-			h.Write(buffer[:n])
-			progress(size)
-		}
-		if e == io.EOF {
-			break
-		}
-		if e != nil {
-			return e
-		}
-		if n == 0 {
-			return io.ErrNoProgress
-		}
-	}
-	if size != t.ZIPSize || hex.EncodeToString(h.Sum(nil)) != t.ZIPHash {
-		return trust.Invalid
-	}
-	if err = errors.Join(out.Sync(), out.Close()); err != nil {
-		return err
-	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, trust.Metadata), []byte(t.Wire), 0600)
-}
-
-func prepare(ctx context.Context, c *http.Client, dir string, t trust.Ticket, progress func(int64)) (string, error) {
-	tmp, err := os.MkdirTemp(dir, ".loading-")
-	if err != nil {
-		return "", err
-	}
-	if err = download(ctx, c, tmp, t, progress); err != nil {
-		os.RemoveAll(tmp)
-		return "", err
-	}
-	return tmp, nil
+func fullAsset(t trust.Ticket) artifact {
+	return artifact{tag: t.Tag, name: trust.ZIP, hash: t.ZIPHash, size: t.ZIPSize}
 }

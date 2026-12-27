@@ -12,6 +12,7 @@ import { studyQuality } from "../../../contracts/study-quality";
 import { Board } from "../../shared/ui";
 import { ResearchAccess } from "./ResearchAccess";
 import { trial, call } from "./compact-api";
+import { useDesktopActivity } from "../../app/DesktopActivity";
 import "./compact-trial.css";
 import { size, url } from "./study-file-info";
 type Entry = {
@@ -42,7 +43,7 @@ type Entry = {
     nodes: number;
   };
 };
-type Catalog = { revision?: string; entries: Entry[]; home: string; cap: number; threads: number };
+type Catalog = { revision?: string; entries: Entry[]; home: string; space?: {usedBytes:number;availableBytes:number}; threads: number };
 
 export function TrialLibrary({
   openGpu,
@@ -119,15 +120,17 @@ export function TrialLibrary({
     }
   }
   const input = useRef<HTMLInputElement>(null);
+  const nativeImport = useDesktopActivity()?.snapshot.nativeImport;
   const exec = async (
     op: string,
     params: Record<string, unknown> = {},
-    file?: File,
+    file?: File | { native: "zh-CN" | "en" },
   ) => {
     wait(true);
     note(file ? t("loadingImport") : "");
     try {
       const value = await call(op, params, file);
+      if (file && value === undefined) { note(""); return; }
       if (op === "export") note(studyText("exportedTo") + value.path);
       else {
         set(value);
@@ -225,7 +228,6 @@ export function TrialLibrary({
             match(e.label + e.board.join("")),
         );
   const total = rows.length + policies.length + mounted.length;
-  const used = all.reduce((n, x) => n + x.receipt.archiveBytes, 0);
   return (
     <section className="compact-shelf study-files">
       <div className="cs-row">
@@ -233,7 +235,9 @@ export function TrialLibrary({
         {trial && <ResearchAccess />}
         {trial && (
           <>
-            <button disabled={busy||recovering} onClick={() => input.current?.click()}>
+            <button disabled={busy||recovering} onClick={() => nativeImport
+              ? void exec("import", {}, { native: locale })
+              : input.current?.click()}>
               {t("import")}
             </button>
             <input
@@ -522,7 +526,9 @@ export function TrialLibrary({
       })}
       {book && (
         <div className="cs-row">
-          <small title={book.home}>{studyText("managedStorage")}{size(used)} / {size(book.cap)}
+          <small title={book.home}>{book.space
+            ? <>{studyText("managedStorage")}{size(book.space.usedBytes)} · {locale==="en"?"Available ":"可用 "}{size(book.space.availableBytes)}</>
+            : locale==="en"?"Storage space unknown":"存储空间未测得"}
           </small>
           <button onClick={() => void exec("folder")}>{t("openFolder")}</button>
         </div>

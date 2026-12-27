@@ -33,13 +33,15 @@ import {
   name,
   folder,
   regular,
-  managedLibraryBytes,
   receiveStudyUpload,
   archivePublicationIdentity,
   json,
-  cap,
   write,
 } from "../analysis/managed-studies.ts";
+import { workspaceSpace } from "../desktop-storage.ts";
+import { CpuQuotes, cpuSpace } from "../desktop-cpu.ts";
+import { DesktopResourceError, type DesktopGrant } from "../desktop-platform.ts";
+import { desktopUpload, importBudget, assertFits, importChunks, resourceMessage } from "../desktop-import.ts";
 const source = compactWorker.sourceCommit;
 const hash = (p: string) =>
   createHash("sha256").update(readFileSync(p)).digest("hex");
@@ -110,7 +112,7 @@ const keys = [
   }));
 }
 
-export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost, productPolicyOnly=false) {
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost, productPolicyOnly=false, platform?: import("../desktop-platform.ts").DesktopPlatform) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -186,6 +188,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   };
   const catalog = managedStudies(data);
   const { home, library } = catalog;
+  const quotes = new CpuQuotes();
   const jobs = folder(join(home, "jobs"));
   // Private durable source references stay outside the ephemeral work folder.
   const frozenRecords=folder(join(home,"frozen-sources"));
@@ -235,9 +238,11 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     if(expected.mode!==params.mode||params.audit!==params.targetIntent.qualityAudit||
        (expected.layout==="policy-lossless-1"&&!policyHost))fail("CPU_STORAGE_TARGET_UNAVAILABLE");
   }
-  const list = () => {
-    const current=catalog.list();
-    return {...current,threads:threadLimit,entries:current.entries.map(row=>
+  const list = (current=catalog.list()) => {
+    // A failed disk sample blocks new writes but must not hide readable studies.
+    let space:ReturnType<typeof workspaceSpace>|undefined;
+    try { space=workspaceSpace(library); } catch { /* expose unknown capacity */ }
+    return {...current,cap:space?.libraryBytes,space,threads:threadLimit,entries:current.entries.map(row=>
       row.receipt.analysisProfile==="fixed-policy-lazy/1"&&!policyHost
         ? {...row,available:false,unsupportedProfile:true}
         : row)};
@@ -300,7 +305,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       });
     }
   };
+  let waiting:AbortController|undefined;
   const cancel = () => {
+    if (waiting) {
+      waiting.abort();
+      if(state.id&&!state.cancelRequested)update({...state,cancelRequested:true});
+      return;
+    }
     if (active && current && existsSync(current)) {
       const flag = join(current, "cancel");
       if (!existsSync(flag)) writeFileSync(flag, "1");
@@ -308,22 +319,27 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         update({ ...state, cancelRequested: true });
     }
   };
-  function launch(request: Record<string, unknown>, work: string, jobId?: string, onFrozen?:(raw:unknown)=>void) {
+  function launch(request: Record<string, unknown>, work: string, jobId?: string, onFrozen?:(raw:unknown)=>void, grant?:DesktopGrant) {
     return new Promise<Event>((resolveJob, reject) => {
       // The pinned bridge uses json.load(sys.stdin). With a Windows pipe,
       // isolated Python ignores PYTHONUTF8 and otherwise uses the ANSI code page.
       const child = spawn(python, ["-I", "-B", "-X", "utf8", bridge], {
         cwd: work,
+        // The native worker owns solver threads. Importing NumPy in the
+        // controller must not reserve another full machine's BLAS pool.
+        env: {...process.env,OPENBLAS_NUM_THREADS:"1"},
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       });
+      grant?.track(child.pid);
+      let failure:Error|undefined;
       let last: Event | undefined;
       let err = "";
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (data: string) => {
         err = (err + data).slice(-640);
       });
-      child.once("error", reject);
+      child.once("error", error=>{failure=error;});
       let writeFailed = false;
       child.stdin.on("error", () => {
         writeFailed = true;
@@ -335,6 +351,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
             .object({ stage: z.string() })
             .passthrough()
             .parse(JSON.parse(line));
+          if(last.stage==="plan"&&grant?.confirmCPU){
+            const actual=quotes.remember(settings.parse(request),last.plan,request.action==="resume");
+            if(actual)grant.confirmCPU(actual);
+          }
           if(last.stage==="frozen"||last.stage==="frozen-recovered"){
             if(!onFrozen)throw Error("Unexpected frozen source event");
             onFrozen(last.result);
@@ -366,12 +386,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           else if (jobId && state.id === jobId && ["saved", "error"].includes(last.stage) && last.data)
             update({ ...state, data: { ...state.data, ...last.data } });
         } catch {
+          failure=Error("CPU 通信中断");
           child.kill();
-          reject(Error("CPU 通信中断"));
         }
       });
       child.on("close", (code) => {
-        if (last?.stage === "error") reject(Error(last.message));
+        if(failure)reject(failure);
+        else if (last?.stage === "error") reject(Error(last.message));
         else if (writeFailed) reject(Error("worker-pipe"));
         else if (code !== 0 || !last) reject(Error("CPU 进程异常 " + err));
         else resolveJob(last);
@@ -385,6 +406,12 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
       work = join(jobs, id),
       temp = join(library, id + (publication || req.targetIntent || upload ? ".rls" : ".pending"));
+    const incoming = upload ? desktopUpload(
+      platform ? upload.headers["x-host-upload"] : undefined, upload.headers["content-length"],
+    ) : undefined;
+    const size = incoming?.size ?? 0;
+    const transfer=upload?new AbortController():undefined;
+    const disconnected=()=>transfer?.abort();
     const durable=!!req.targetIntent&&req.action!=="plan"&&!upload;
     let retained=req.recovery;
     let importedTransfer:Awaited<ReturnType<typeof authenticatePolicyImport>>|undefined;
@@ -398,34 +425,44 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.targetIntent?.profile==="policy-lossless-1"?"policy":req.mode},"planning",req.rounds);
     }
     update({ stage: "planning", id, owner, name: req.name, roundsLimit: req.rounds });
-    try {
+    const execute=async(signal=transfer?.signal,grant?:DesktopGrant)=>{
+      waiting=transfer;
       folder(work);
       if (upload) {
-        const size = Number(upload.headers["content-length"]);
-        if (
-          !Number.isSafeInteger(size) ||
-          size < 24 ||
-          size > cap ||
-          size +
-            managedLibraryBytes(library) >
-            cap
-        )
-          fail("导入文件大小或研究库配额超限");
+        signal?.throwIfAborted();
+        assertFits(size,workspaceSpace(library).availableBytes);
         update({ ...state, stage: "importing" });
-        uploadIdentity = await receiveStudyUpload(temp, upload, size);
+        const ticket = incoming?.token;
+        const input = ticket
+          ? async (empty: ReturnType<typeof archivePublicationIdentity>) => {
+              if (!grant?.upload) throw Error("PLATFORM_UNAVAILABLE");
+              await grant.upload(ticket, id, empty);
+            }
+          : importChunks(upload, size, signal);
+        uploadIdentity = await receiveStudyUpload(temp, input, size);
+        signal?.throwIfAborted();
         update({ ...state, stage: "verifying" });
       }
       let result: Event;
       if (upload && req.digest && isLazyPolicyArchive(temp, req.digest)) {
         if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
-        const imported=await authenticatePolicyImport(policyHost!,temp,req.digest);
+        // Provisional uploads never reuse a reader of a registered archive.
+        const verifier={...policyHost!,readers:undefined,transfer:{signal,track:grant?.track,watchRead:grant?.watchRead}};
+        const imported=await authenticatePolicyImport(verifier,temp,req.digest).catch(error=>{
+          // The dedicated reader reports a closed pipe after cancellation.
+          // Preserve that cause through the scheduler's final acknowledgement.
+          signal?.throwIfAborted();
+          throw Object.assign(Error("POLICY_IMPORT_INVALID",{cause:error}),{code:"OFFLINE_ARCHIVE_INVALID"});
+        });
         if(!uploadIdentity||JSON.stringify(uploadIdentity)!==JSON.stringify(imported.identity))fail("POLICY_PUBLICATION_BINDING");
         importedTransfer=imported;
         result = {stage:"saved",receipt:imported.receipt};
       } else {
         if(upload&&productPolicyOnly)fail("POLICY_IMPORT_REQUIRED");
         const {recovery,...fields}=req;
-        result = await launch({ ...fields, output: temp, work, source, pin,
+        const libraryBytes=cpuSpace(workspaceSpace(library),grant?.diskBytes);
+        result = await launch({ ...fields, output: temp, work, source, pin,libraryBytes,
+          ...(grant&&!upload?{desktopGrant:{memoryBytes:grant.memoryBytes,diskBytes:grant.diskBytes,cpuThreads:grant.cpuThreads}}:{}),
           ...(durable?{freezeDir:sourceDir(originalSource)}:{}),
           ...(recovery?{frozenReceiptSha256:recovery.source.receiptSha256,recoverySha256:recovery.source.recoverySha256}:{})
         }, work, id,durable?raw=>{
@@ -438,7 +475,11 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
             retained={id:originalSource,request:settings.parse(req),source:event};
             storeFrozen(retained);
           }
-        }:undefined);
+        }:undefined,grant);
+      }
+      if (upload) {
+        signal?.throwIfAborted();
+        waiting=undefined;
       }
       if (existsSync(join(work, "cancel"))) fail("cancelled");
       if (result.stage === "plan") {
@@ -514,7 +555,23 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       const key = receipt.manifestSha256;
       update({ ...state, stage: "saved", key, receipt, data: publishedData() });
       return state;
+    };
+    try {
+      upload?.once("aborted",disconnected);
+      if(upload?.aborted)disconnected();
+      if(!platform)return await execute();
+      // Keep the planning receipt visible while queued. Import can stop until
+      // the last verification completes, never during catalog publication.
+      waiting=transfer??new AbortController();
+      return await platform.run<Event>({
+        kind:upload?"verify":"cpu", priority:owner==="research"?"background":"normal",
+        signal:waiting.signal,interruptible:!!upload,
+        budget:upload?importBudget(size):quotes.request(req.action,settings.parse(req)),
+        outcome:value=>({status:value.stage==="failed"?value.message==="cancelled"?"cancelled":"failed":"succeeded"}),
+      },execute);
     } catch (e) {
+      if(transfer?.signal.aborted||e instanceof Error&&e.name==="AbortError")e=Error("cancelled");
+      if(e instanceof DesktopResourceError)e=Error(resourceMessage(e));
       update({
         ...state,
         stage: "failed",
@@ -575,6 +632,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           // The solver result and original failure are authoritative.
         }
       }
+      upload?.off("aborted",disconnected);
+      waiting=undefined;
       current = "";
       active = false;
       if(upload){
@@ -626,9 +685,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         req,
       );
       if (result.stage === "failed") {
+        if (result.message==="cancelled") fail("导入已取消");
+        if (result.message==="STORAGE_SAMPLE_FAILED"||result.message?.startsWith("RESOURCE_LIMIT ")) fail(result.message);
         if (result.failedPhase === "importing")
           fail("导入文件未完整写入，请检查可用空间后重试");
-        if (result.message === "导入文件大小或研究库配额超限") fail(result.message);
         if (result.message === "POLICY_IMPORT_REQUIRED") fail("请选择策略档及其配套回执");
         fail("导入失败，请检查配套回执及档案完整性");
       }
@@ -781,7 +841,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         return authenticateManagedPolicyPublication(host,p.archive,p.receipt);
       });
     }
-    return catalog.manage(r);
+    const result=catalog.manage(r);
+    return "entries" in result?list(result):result;
   }
   return {
     request,

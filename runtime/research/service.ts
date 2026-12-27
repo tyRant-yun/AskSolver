@@ -37,6 +37,7 @@ export function researchService(
   resolveProfile?: Parameters<typeof embeddedAgent>[3],
   knowledgeFile?: string,
   traceFactory?: AgentTraceFactory,
+  platform?: import("../desktop-platform.ts").DesktopPlatform,
 ) {
   const knowledge = theoryRepository(knowledgeFile);
   const access = researchAccess();
@@ -67,7 +68,7 @@ export function researchService(
   let recoveryFailed = false;
   if (cpu?.solveSource) {
     try {
-      locks = lockService(cpu, allowed);
+      locks = lockService(cpu, allowed, undefined, platform);
     } catch {
       // Preserve the journal for recovery and keep unaffected study readers usable.
       recoveryFailed = true;

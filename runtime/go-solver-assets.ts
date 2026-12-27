@@ -14,7 +14,7 @@ export const postflopPin = {
 };
 export const compactPin = {
   pin: "939dad1a4c903390ec05b7afc9c129947ee754135c4678c522f057399b88dfea",
-  adapter: "79f0004818eda2c5bd2e50e05662f3e4cc8c6c7b2409cd76923051812d5951b3",
+  adapter: "6a4b0e8e1cfed032bc02e834b69447484d03988fe28c9dc3164dd404d16b1672",
 };
 export const residentPin = {
   sourceCommit: "69b15ba59db25e06445b5d00fd26a43eb569b9d5",

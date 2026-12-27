@@ -7,7 +7,6 @@ package updates
 import (
 	"context"
 	"crypto/rsa"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,18 +22,30 @@ import (
 
 	"asksolver.local/launcher/internal/entry"
 	"asksolver.local/launcher/internal/queue"
+	"asksolver.local/launcher/internal/space"
 	"asksolver.local/launcher/internal/trust"
 )
 
 type view struct {
-	Phase     string `json:"phase"`
-	Automatic bool   `json:"automatic"`
-	Rollback  bool   `json:"rollback"`
-	Tag       string `json:"tag,omitempty"`
-	Bytes     int64  `json:"bytes,omitempty"`
-	Received  int64  `json:"received,omitempty"`
-	Offer     string `json:"offer,omitempty"`
-	Pending   string `json:"pending,omitempty"`
+	Preview       bool   `json:"preview"`
+	PreviewReady  bool   `json:"previewReady"`
+	SettingsIssue bool   `json:"settingsIssue,omitempty"`
+	Skipped       bool   `json:"skipped,omitempty"`
+	Later         int64  `json:"later,omitempty"`
+	Delta         bool   `json:"delta,omitempty"`
+	Fallback      bool   `json:"fallback,omitempty"`
+	FullBytes     int64  `json:"fullBytes,omitempty"`
+	Rebuilt       int64  `json:"rebuilt,omitempty"`
+	Need          int64  `json:"need,omitempty"`
+	Available     int64  `json:"available,omitempty"`
+	Phase         string `json:"phase"`
+	Automatic     bool   `json:"automatic"`
+	Rollback      bool   `json:"rollback"`
+	Tag           string `json:"tag,omitempty"`
+	Bytes         int64  `json:"bytes,omitempty"`
+	Received      int64  `json:"received,omitempty"`
+	Offer         string `json:"offer,omitempty"`
+	Pending       string `json:"pending,omitempty"`
 }
 
 type command struct {
@@ -42,9 +53,25 @@ type command struct {
 	Offer  string `json:"offer,omitempty"`
 }
 
+// Admission is provided by the installed desktop. It can block while the
+// operation is queued and can request cancellation without waiting on the
+// service lock. remaining reads an atomic byte count. A successful admission
+// receives one completion callback after cleanup, with the final view phase.
+type Admission func(ctx context.Context, cancel context.CancelFunc, remaining func() int64) (finish func(string), err error)
+
+// SpaceError carries the scheduler's measured disk shortage in bytes.
+type SpaceError = space.Shortage
+
+// ErrBusy means that the desktop could not grant an update reservation.
+var ErrBusy = errors.New("update resources unavailable")
+
 // Service owns one background request and its transport. ServeHTTP may run
 // concurrently. The gateway must authenticate the exact origin and session.
 type Service struct {
+	delivery                          queue.Preferences
+	settingsIssue, previewReady       bool
+	schedule                          Admission
+	future                            atomic.Int64
 	mu                                sync.Mutex
 	wg                                sync.WaitGroup
 	closed, automatic, checked, retry bool
@@ -52,20 +79,28 @@ type Service struct {
 	key                               *rsa.PublicKey
 	client                            *http.Client
 	dir, root, current                string
-	high, offer                       trust.Ticket
+	high                              trust.Ticket
+	offer                             proposal
+	spaceCheck                        func(string, int64) error
+	shortage                          *space.Shortage
+	fallback                          bool
+	rebuilt                           atomic.Int64
 	received                          atomic.Int64
 	phase                             string
 }
 
 // New binds to a verified version's app directory. A development tree or
 // missing pin leaves the bridge disabled. It performs no network requests.
-func New(root string) *Service {
+func New(root string) *Service { return NewManaged(root, nil) }
+
+// NewManaged attaches an optional local queue before the first HTTP request.
+func NewManaged(root string, schedule Admission) *Service {
 	tr := &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 12 * time.Second,
 		DisableCompression: true, IdleConnTimeout: 15 * time.Second, MaxConnsPerHost: 2,
 	}
-	u := &Service{client: client(tr), phase: "idle"}
+	u := &Service{client: client(tr), phase: "idle", schedule: schedule}
 	if !filepath.IsAbs(root) || filepath.Base(root) != "app" {
 		return u
 	}
@@ -85,7 +120,7 @@ func New(root string) *Service {
 	}
 	raw, err := queue.Read(filepath.Join(root, "dist", "assets", "desktop-v1.json"), 8192)
 	var id struct{ Pin, Tag, Serial, Channel string }
-	if err != nil || json.Unmarshal(raw, &id) != nil || id.Channel != trust.Channel {
+	if err != nil || json.Unmarshal(raw, &id) != nil || id.Channel == "" || id.Channel != trust.ChannelFor(id.Tag) {
 		return u
 	}
 	key, err := trust.PublicKey(id.Pin)
@@ -120,6 +155,12 @@ func New(root string) *Service {
 	}
 	_, err = os.Lstat(filepath.Join(u.dir, "manual"))
 	u.automatic = errors.Is(err, os.ErrNotExist)
+	u.delivery, err = queue.Delivery(u.dir)
+	u.settingsIssue = err != nil
+	u.previewReady = queue.PreviewStarter(u.root, key, state.Starter)
+	if !u.previewReady {
+		u.delivery.Preview = false
+	}
 	u.high = high
 	// A user can retry the exact signed ticket after canceling its first
 	// launch. Failed and explicitly reverted releases remain fenced.
@@ -130,8 +171,8 @@ func New(root string) *Service {
 }
 
 type selection struct {
-	Active, Highest, Previous string
-	Retry                     bool
+	Active, Highest, Previous, Starter string
+	Retry                              bool
 }
 
 func (u *Service) state() (selection, error) {
@@ -171,15 +212,18 @@ func (u *Service) Close() {
 	u.wg.Wait()
 	u.client.CloseIdleConnections()
 }
-func offerID(t trust.Ticket) string {
-	if t.Wire == "" {
-		return ""
-	}
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(t.Wire)))
-}
 func (u *Service) view() view {
 	pending, err := queue.Load(u.dir)
-	v := view{Phase: u.phase, Automatic: u.automatic, Rollback: u.previous() != "", Tag: u.offer.Tag, Bytes: u.offer.ZIPSize, Received: u.received.Load(), Offer: offerID(u.offer), Pending: pending.Action}
+	v := view{Phase: u.phase, Automatic: u.automatic, Rollback: u.previous() != "", Tag: u.offer.Tag, Bytes: u.offer.asset(u.current).size, Received: u.received.Load(), Offer: u.offer.ID(), Pending: pending.Action,
+		Delta: u.offer.Patch.Size > 0, Fallback: u.fallback, FullBytes: u.offer.ZIPSize, Rebuilt: u.rebuilt.Load()}
+	v.Preview, v.PreviewReady, v.SettingsIssue = u.delivery.Preview, u.previewReady, u.settingsIssue
+	v.Skipped = v.Offer != "" && v.Offer == u.delivery.Skip
+	if u.delivery.Snoozed(time.Now()) {
+		v.Later = u.delivery.Later
+	}
+	if u.shortage != nil {
+		v.Need, v.Available = u.shortage.Need, u.shortage.Available
+	}
 	if err != nil {
 		v.Phase = "invalid"
 	}
@@ -187,12 +231,17 @@ func (u *Service) view() view {
 }
 func failure(err error) string {
 	var path *os.PathError
+	var spaceErr *space.Shortage
 	switch {
+	case errors.Is(err, ErrBusy):
+		return "resources"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
 	case errors.Is(err, trust.Invalid):
 		return "invalid"
-	case errors.As(err, &path):
+	case errors.As(err, &spaceErr):
+		return "space"
+	case errors.As(err, &path) || errors.Is(err, space.Unknown):
 		return "storage"
 	default:
 		return "offline"
@@ -202,34 +251,61 @@ func failure(err error) string {
 // start is called with mu held. Finishing and committing a download shares
 // that lock with cancel, so the UI never reports cancellation after publish.
 func (u *Service) start(fetch bool) {
-	duration := 20 * time.Second
-	u.phase = "checking"
+	u.shortage = nil
+	u.fallback = false
+	u.rebuilt.Store(0)
+	var ctx context.Context
+	var cancel context.CancelFunc
 	if fetch {
-		duration = 20 * time.Minute
+		// fetchAsset terminates stalled I/O. A progressing transfer has no
+		// absolute time limit; close or cancel always joins the worker.
+		ctx, cancel = context.WithCancel(context.Background())
 		u.phase = "downloading"
+		if u.schedule != nil {
+			u.phase = "waiting"
+		}
 	} else {
-		u.offer = trust.Ticket{}
+		ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+		u.phase = "checking"
+		u.offer = proposal{}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), duration)
 	u.received.Store(0)
 	u.cancel = cancel
 	ticket := u.offer
+	preview := u.delivery.Preview
 	u.wg.Add(1)
 	go func() {
 		defer u.wg.Done()
 		defer cancel()
 		var tmp string
 		var err error
+		var finish func(string)
 		if fetch {
-			tmp, err = prepare(ctx, u.client, u.dir, ticket, u.received.Store)
-			if tmp != "" {
-				defer os.RemoveAll(tmp)
+			if u.schedule != nil {
+				a := ticket.asset(u.current)
+				u.progress(ticket, retained(u.dir, a))
+				finish, err = u.schedule(ctx, cancel, u.future.Load)
+				u.mu.Lock()
+				if ctx.Err() == nil && err == nil {
+					u.phase = "downloading"
+				}
+				u.mu.Unlock()
+			}
+			if err == nil && ctx.Err() == nil {
+				tmp, err = u.prepare(ctx, ticket)
 			}
 		} else {
-			ticket, err = discover(ctx, u.client, u.key, u.high, u.retry)
+			ticket, err = discover(ctx, u.client, u.key, u.high, u.retry, u.current, preview)
+			ticket = u.preferPartial(ticket)
 		}
 		u.mu.Lock()
 		defer u.mu.Unlock()
+		if finish != nil {
+			defer func() { finish(u.phase) }()
+		}
+		if tmp != "" {
+			defer os.RemoveAll(tmp)
+		}
 		u.cancel = nil
 		if ctx.Err() != nil {
 			err = ctx.Err()
@@ -240,13 +316,19 @@ func (u *Service) start(fetch bool) {
 		switch {
 		case err != nil:
 			u.phase = failure(err)
+			errors.As(err, &u.shortage)
+			if fetch {
+				u.received.Store(retained(u.dir, u.offer.asset(u.current)))
+			}
 		case fetch:
-			u.offer = trust.Ticket{}
+			u.discardPatch(ticket)
+			u.offer = proposal{}
 			u.phase = "queued"
 		case ticket.Wire == "":
 			u.phase = "current"
 		default:
 			u.offer = ticket
+			u.received.Store(retained(u.dir, ticket.asset(u.current)))
 			u.phase = "available"
 		}
 	}()
@@ -255,7 +337,8 @@ func (u *Service) act(c command) int {
 	if u.closed || u.key == nil {
 		return http.StatusNotFound
 	}
-	if (c.Action == "download") != (c.Offer != "") {
+	bound := c.Action == "download" || c.Action == "skip" || c.Action == "unskip" || c.Action == "later"
+	if bound != (c.Offer != "") {
 		return http.StatusBadRequest
 	}
 	pending, err := queue.Load(u.dir)
@@ -267,7 +350,7 @@ func (u *Service) act(c command) int {
 	case "status":
 		return 200
 	case "auto":
-		if !u.automatic || u.checked || u.cancel != nil || pending.Action != "" {
+		if !u.automatic || u.checked || u.settingsIssue || u.delivery.Snoozed(time.Now()) || u.cancel != nil || pending.Action != "" {
 			return 200
 		}
 		u.checked = true
@@ -300,6 +383,11 @@ func (u *Service) act(c command) int {
 			u.cancel()
 			u.phase = "canceling"
 		}
+	case "preview", "stable", "skip", "unskip", "later", "now", "reset":
+		if u.cancel != nil || pending.Action != "" || bound && c.Offer != u.offer.ID() {
+			return 409
+		}
+		return u.configure(c)
 	case "shortcut":
 		if err = entry.Desktop(u.root); err != nil {
 			if errors.Is(err, os.ErrExist) {
@@ -326,7 +414,7 @@ func (u *Service) act(c command) int {
 			u.checked = true
 			u.start(false)
 		case "download":
-			if c.Offer != offerID(u.offer) {
+			if c.Offer != u.offer.ID() {
 				return 409
 			}
 			u.start(true)
@@ -344,11 +432,67 @@ func (u *Service) act(c command) int {
 				return 500
 			}
 			u.phase = "queued"
-			u.offer = trust.Ticket{}
+			u.offer = proposal{}
 		}
 	default:
 		return 400
 	}
+	return 200
+}
+
+// configure runs under mu. A switch invalidates every previous offer,
+// including an in-memory patch choice. The replay fence lives in desktop.json.
+func (u *Service) configure(c command) int {
+	p := u.delivery
+	switch {
+	case c.Action == "reset":
+		if !u.settingsIssue {
+			return 409
+		}
+		if queue.RecoverDelivery(u.dir) != nil {
+			return 500
+		}
+		u.settingsIssue = false
+		p = queue.Preferences{}
+	case u.settingsIssue:
+		return 409
+	default:
+		switch c.Action {
+		case "preview", "stable":
+			p.Preview = c.Action == "preview"
+			if p.Preview && !u.previewReady {
+				return 409
+			}
+			p.Later = 0
+		case "skip":
+			p.Skip = c.Offer
+		case "unskip":
+			if p.Skip != c.Offer {
+				return 409
+			}
+			p.Skip = ""
+		case "later":
+			p.Later = time.Now().Add(24 * time.Hour).UnixMilli()
+		case "now":
+			p.Later = 0
+		}
+		if err := queue.SaveDelivery(u.dir, p); err != nil {
+			return 500
+		}
+	}
+	if c.Action == "preview" || c.Action == "stable" || c.Action == "reset" {
+		u.phase = "idle"
+		u.offer = proposal{}
+		u.shortage = nil
+		u.fallback = false
+		u.rebuilt.Store(0)
+		u.received.Store(0)
+		u.checked = false
+	}
+	if c.Action == "later" {
+		u.checked = false
+	}
+	u.delivery = p
 	return 200
 }
 

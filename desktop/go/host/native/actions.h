@@ -31,6 +31,7 @@ constexpr bool BackupName(std::string_view name) {
   if (name == "asksolver-analysis-backup.json" ||
       name == "asksolver-hands-backup.json" ||
       name == "asksolver-s1-backup.json" ||
+      name == "asksolver-diagnostics.json" ||
       name == "asksolver-latency.json" ||
       name == "asksolver-workspace.json" ||
       name == "asksolver-original-storage.json" ||
@@ -54,6 +55,9 @@ static_assert(PublicLink(L"https://tyrant-yun.github.io/AskSolver/en/", true, tr
 static_assert(!PublicLink(L"https://tyrant-yun.github.io/AskSolver/", true, true, false));
 static_assert(!PublicLink(L"https://tyrant-yun.github.io/AskSolver/?x", true, true, true));
 static_assert(!PublicLink(L"https://github.com/tyRant-yun/AskSolver/", true, true, true));
+static_assert(ExportType("asksolver-diagnostics.json", "application/json"));
+static_assert(!ExportType("../asksolver-diagnostics.json", "application/json"));
+static_assert(!ExportType("asksolver-diagnostics.json", "text/html"));
 static_assert(ExportType("AskSolver-6max-BTN-BB-100bb.json", "application/json"));
 static_assert(!ExportType("AskSolver-HU-../100bb.json", "application/json"));
 static_assert(!ExportType("asksolver-hands-backup.json", "text/html"));

@@ -1,4 +1,4 @@
-//go:build windows && amd64 && !pack
+//go:build windows && amd64
 
 package main
 

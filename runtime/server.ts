@@ -1,4 +1,7 @@
+import { desktopRootTasks, scheduledPractice } from "./desktop-operations.ts";
 import { desktopComputeJobs } from "./desktop-compute-jobs.ts";
+import { desktopRecents, serveRecents } from "./desktop-recents.ts";
+import { recentPath } from "../contracts/desktop-workspace.ts";
 import { computeJobPath, computeJobCommand } from "../contracts/compute-jobs.ts";
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
 import { noticeCenter, productionNoticeGenesisDigest, productionNoticeRuntimeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
@@ -43,6 +46,7 @@ export function startRuntime(
     compact?:TrialPin;
     /** Internal opt-in for an authenticated policy reader; no public flag/default. */
     policyHost?: import("./engines/policy-archive-reader.ts").PolicyHost;
+    platform?: import("./desktop-platform.ts").DesktopPlatform;
     desktopUiCulture?: string;
     /** Explicit dependency injection for isolated acceptance; not a launch flag or environment override. */
     noticeOptions?: NoticeOptions;
@@ -84,15 +88,20 @@ export function startRuntime(
   const library=options.solutionsDirectory ?? projectEnv("SOLVER_LIBRARY_DIR") ?? join(directory,"solutions");
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
+  const platform = options.toolAllowlist ? undefined : options.platform;
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
-  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost,true):undefined;
+  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost,true,platform):undefined;
   const practice=practiceGateway(studies,cpu,()=>service.handRestricted()||!!service.state.independent);
+  if(platform && practice.options.studies)
+    practice.options.studies=scheduledPractice(platform,practice.options.studies);
   service.practice=practice.options;
+  const recent=platform && cpu ? desktopRecents(platform,cpu.catalog,practice.allowed) : undefined;
+  const evaluate=platform ? desktopRootTasks(platform,studies.policyEvaluation.bind(studies)) : studies.policyEvaluation.bind(studies);
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,practice.allowed,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
+    researchService(studies,practice.allowed,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent,platform);
   const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
     ? noticeCenter(directory, options.noticeOptions ?? {
         version: productPackage.version.split("-")[0],
@@ -105,12 +114,17 @@ export function startRuntime(
     if (service.state.independent) return [];
     const agent=await research?.call("job.list",{},true);
     // Preserve each authoritative job domain; don't combine identities or expose private outputs.
-    return projectLocalNotifications(Object.values(service.state.real?.jobs??{}),agent?.ok?agent.data:undefined);
+    return projectLocalNotifications(Object.values(service.state.real?.jobs??{}),agent?.ok?agent.data:undefined,desktopJobs?.list());
   }
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
     const entry = cpu.find(key);
-    if (entry) await studies.trial(entry, cpu.host);
+    if (entry) {
+      const open = () => studies.trial(entry, cpu.host);
+      if (platform && !cpu.host.readers?.canReuseStrategy?.())
+        await platform.run({kind:"policy",priority:"interactive",reserveBytes:64<<20,share:"open:"+key},open);
+      else await open();
+    }
   };
   if (!options.toolAllowlist && studyConfig) studies.register(studyConfig);
   const studyHost=options.studyHost ?? (options.residentFlop?.evaluationRoot ?
@@ -257,6 +271,12 @@ export function startRuntime(
       return;
     }
     if (!practice.enter(req,res)) return;
+    if (req.url === recentPath) {
+      if (!recent) {respond(404,{});return;}
+      if (req.method!=="POST" || origin!=="http://"+req.headers.host || req.headers["x-riverline-session"]!==token || req.headers.authorization) {respond(403,{});return;}
+      await serveRecents(recent,req,res,respond);
+      return;
+    }
     if (req.url === noticePath) {
       if (!notices) { respond(404, {}); return; }
       if(req.method!=="POST" || origin!==`http://${req.headers.host}` || req.headers["x-riverline-session"]!==token || service.state.independent) {
@@ -425,8 +445,9 @@ export function startRuntime(
         const request=z.object({action:rootActions,studyId:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
         await attach("study-"+request.studyId);
         if(service.state.independent){respond(403,{code:"INFORMATION_RESTRICTED"});return;}
-        const state=await studies.policyEvaluation(request.studyId,request.action);
-        respond(200,state);
+        const state=await evaluate(request.studyId,request.action);
+        if (!practice.allowed()) {respond(403,{code:"INFORMATION_RESTRICTED"});return;}
+        if (!res.destroyed) respond(200,state);
       }catch(e){respond(422,{code:(e as {code?:string}).code??"POLICY_VALUE_UNAVAILABLE"});}
       return;
     }
@@ -456,6 +477,7 @@ export function startRuntime(
           respond(200, {...catalog,entries:[...catalog.entries,...extra,...registered.entries],
             skipped:(catalog.skipped ?? 0)+registered.skipped});
         } else if (archived) {
+          const opened=recent?.begin(key,q);
           await attach(key);
           if (res.destroyed) return;
           if (q.has("report")) {
@@ -464,8 +486,14 @@ export function startRuntime(
               ? new AbortController()
               : undefined;
             if (abort) res.once("close", () => abort.abort());
-            const report = await studies.report(key, q.get("path"), kind,
-              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo"), abort?.signal);
+            const read = (signal?:AbortSignal)=>studies.report(key, q.get("path"), kind,
+              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo"), signal);
+            const report = platform ? await platform.run({
+              kind:kind==="ev-breakdown"?"values":"policy",priority:"interactive",
+              signal:abort?.signal,interruptible:!!abort,
+              share:JSON.stringify(["report",kind,key,q.get("path"),seat,q.get("combo")]),
+            },read) : await read(abort?.signal);
+            if(!practice.allowed())throw Object.assign(Error("Restricted"),{code:"INFORMATION_RESTRICTED"});
             if (!res.destroyed) respond(200, report);
             return;
           }
@@ -480,11 +508,33 @@ export function startRuntime(
             const stop=()=>abort.abort();
             res.once("close",stop);
             try{
-              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal,q.get("equity")==="1");
+              const equity = q.get("equity")==="1";
+              const read = (signal:AbortSignal)=>studies.view(key,q.get("path"),selectedSeat,q.get("combo"),signal,equity);
+              const result = platform ? await platform.run({
+                kind:equity?"equity":"values", priority:"interactive", signal:abort.signal,
+                interruptible:true, share:JSON.stringify([key,q.get("path"),selectedSeat,q.get("combo")]),
+              },read) : await read(abort.signal);
+              if(service.state.independent)throw Object.assign(Error("Restricted"),{code:"INFORMATION_RESTRICTED"});
               if(!res.destroyed)respond(200,projectQuality(result));
             }finally{res.removeListener("close",stop);}
           }else{
-            respond(200,projectQuality(await studies.view(key,q.get("path"),selectedSeat,q.get("combo"))));
+            const read=()=>studies.view(key,q.get("path"),selectedSeat,q.get("combo"));
+            if (!platform) {respond(200,projectQuality(await read()));return;}
+            const abort=new AbortController();
+            const stop=()=>abort.abort();
+            res.once("close",stop);
+            try{
+              const result=await platform.run({
+                kind:"policy",priority:"interactive",signal:abort.signal,
+                share:JSON.stringify([key,q.get("path"),selectedSeat,q.get("combo")]),
+              },read);
+              if(!practice.allowed())throw Object.assign(Error("Restricted"),{code:"INFORMATION_RESTRICTED"});
+              if(!res.destroyed){
+                const view=projectQuality(result);
+                if(opened && view.key===key && view.identity)res.once("finish",()=>{if(res.statusCode===200)opened(view.identity);});
+                respond(200,view);
+              }
+            }finally{res.removeListener("close",stop);}
           }
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
@@ -502,7 +552,7 @@ export function startRuntime(
         }
       } catch (error) {
         if (res.destroyed) return;
-        const code=(error as {code?:string}).code;
+        const code=error instanceof Error&&error.name==="AbortError"?"POLICY_VALUE_CANCELLED":(error as {code?:string}).code;
         respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
           code: code??"OFFLINE_ARCHIVE_INVALID",
           ...policyFailureDetail(error),
@@ -630,7 +680,22 @@ export function startRuntime(
             respond(403,{ok:false,code:"INFORMATION_RESTRICTED",message:"授权已更改"});
             return;
           }
-          respond(200,await research.call(body.tool??"",body.input,ui||grant==="compute"));
+          // Preview has no journal owner. A submitted experiment
+          // remains owned by the research service when this response closes.
+          const preview=body.tool==="constraint.preview"?new AbortController():undefined;
+          const stop=()=>preview?.abort();
+          if(preview){
+            res.once("close",stop);
+            if(res.destroyed)stop();
+          }
+          try{
+            const call:(tool:string,input:unknown,compute:boolean,local?:undefined,signal?:AbortSignal)=>
+              Promise<import("../contracts/research.ts").ResearchReply>=research.call;
+            const reply=await call(body.tool??"",body.input,ui||grant==="compute",undefined,preview?.signal);
+            if(!preview?.signal.aborted)respond(200,reply);
+          }finally{
+            if(preview)res.off("close",stop);
+          }
         }else{
           if(!ui||origin!=="http://"+req.headers.host){
             respond(403,{ok:false,code:"INFORMATION_RESTRICTED"});return;
@@ -645,7 +710,7 @@ export function startRuntime(
             return;
           }
           if(req.url==="/api/research/agent"){
-            await research.agent.serve(body,res,(input)=>service.executeAsync("game_practice_teaching",{workspaceId:service.state.workspaceId,...input}));
+            await research.agent.serve(body,res,(input)=>service.executeAsync("game_practice_teaching",{workspaceId:service.state.workspaceId,...input}),platform);
             return;
           }
           if(req.url==="/api/research/context"){
@@ -655,7 +720,11 @@ export function startRuntime(
           if(req.url==="/api/research/tutor"){
             const controller=new AbortController();
             res.once("close",()=>controller.abort());
-            const result=await research.tutor(body,controller.signal);
+            const run=(signal:AbortSignal)=>research.tutor(body,signal);
+            const result=platform ? await platform.run<Awaited<ReturnType<typeof run>>>({
+              kind:"research",priority:"normal",signal:controller.signal,interruptible:true,
+              outcome:reply=>({status:reply.ok?"succeeded":"failed"}),
+            },async signal=>{const reply=await run(signal);signal.throwIfAborted();return reply;}) : await run(controller.signal);
             if(!res.destroyed)respond(200,result);
             return;
           }
@@ -693,12 +762,17 @@ export function startRuntime(
           res.write(JSON.stringify(event)+"\n");
         };
         try {
-          const result=await resident(
+          const run=(signal?:AbortSignal)=>resident(
             body,
             stream && !study ? progress => emit({progress}) : undefined,
             study && { ready: node => emit({node}), signal: study.signal },
-            preflight?.signal,
+            signal??preflight?.signal,
           );
+          const compute = "op" in body && (body.op==="plan"||body.op==="solve"||body.op==="native-recover");
+          const result=platform&&compute ? await platform.run({
+            kind:"gpu",priority:"normal",signal:preflight?.signal,interruptible:!!preflight,
+            outcome:value=>({status:value&&typeof value==="object"&&"status" in value&&value.status==="source-retained"?"failed":"succeeded"}),
+          },run) : await run();
           if(preflight?.signal.aborted)return;
           if(stream) {
             emit({result});

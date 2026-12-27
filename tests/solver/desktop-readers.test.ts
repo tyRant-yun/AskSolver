@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { setImmediate as tick } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServer, IncomingMessage } from "node:http";
@@ -12,7 +14,7 @@ const data = resolve("test-data");
 const digest = "b".repeat(64);
 const archive = join(data, "research", "library", digest + ".rls");
 
-function setup() {
+function setup(version = "asksolver-reader/1") {
   const pool = new DesktopReaders(data);
   const server = createServer();
   pool.attach(server, host, key);
@@ -34,7 +36,7 @@ function setup() {
       "Connection",
       "Upgrade",
       "Upgrade",
-      "asksolver-reader/1",
+      version,
       "X-Host-Internal",
       key,
       ...extra,
@@ -91,5 +93,86 @@ test("a direct open may prepare the spare reader but cannot bind it to a file", 
     b = reserve();
   assert.equal(pool.take(archive, digest, "strategy"), a.stream);
   assert.deepEqual(a.sent.slice(1), ["prepare\n", "strategy " + digest + "\n"]);
+  assert.deepEqual(b.sent.slice(1), ["prepare\n"]);
+});
+
+test("one strategy process can alternate archive identities while hybrid stays independent", async (t) => {
+  const { pool, reserve } = setup("asksolver-reader/2");
+  t.after(() => pool.close());
+  const a = reserve(),
+    b = reserve();
+  const other = "c".repeat(64);
+  const first = pool.take(archive, digest, "strategy")!;
+  const second = pool.take(
+    join(data, "research", "library", other + ".rls"),
+    other,
+    "strategy",
+  )!;
+  const hybrid = pool.take(archive, digest, "hybrid")!;
+  assert.ok(first && second && hybrid);
+  assert.notEqual(first, second);
+  assert.ok(pool.canReuseStrategy());
+  pool.discardPrepared();
+  assert.ok(!b.stream.destroyed);
+  assert.equal(hybrid, b.stream);
+  const greeting =
+    '{"ready":true,"profile":"fixed-policy-lazy/1","mode":"strategy"}\n';
+  const next = async (s: Duplex) => {
+    const [chunk] = await once(s, "data");
+    return chunk.toString();
+  };
+  const firstReady = next(first);
+  const secondReady = next(second);
+  assert.deepEqual(a.sent.slice(1), ["prepare\n", "strategy " + digest + "\n"]);
+  a.stream.push(greeting);
+  assert.equal(await firstReady, greeting);
+  assert.equal(a.sent.at(-1), "strategy " + other + "\n");
+  a.stream.push(greeting);
+  assert.equal(await secondReady, greeting);
+  const req = '{"op":"meta"}\n';
+  const one = next(first),
+    two = next(second);
+  first.write(req);
+  second.write(req);
+  assert.equal(a.sent.at(-1), "strategy " + digest + "\n");
+  a.stream.push(greeting);
+  await tick();
+  assert.equal(a.sent.at(-1), req);
+  a.stream.push('{"from":"first"}\n');
+  assert.equal(await one, '{"from":"first"}\n');
+  assert.equal(a.sent.at(-1), "strategy " + other + "\n");
+  a.stream.push(greeting);
+  await tick();
+  assert.equal(a.sent.at(-1), req);
+  a.stream.push('{"from":"second"}\n');
+  assert.equal(await two, '{"from":"second"}\n');
+  first.destroy();
+  await tick();
+  assert.equal(a.stream.destroyed, false);
+  second.destroy();
+  await tick();
+  assert.ok(a.stream.destroyed && !b.stream.destroyed);
+});
+
+test("lost or malformed switch cannot leak one study into another or replay a request", async (t) => {
+  const { pool, reserve } = setup("asksolver-reader/2");
+  t.after(() => pool.close());
+  const a = reserve(),
+    b = reserve();
+  const s1 = pool.take(archive, digest, "strategy")!;
+  const s2 = pool.take(archive, digest, "strategy")!;
+  const greeting =
+    '{"ready":true,"profile":"fixed-policy-lazy/1","mode":"strategy"}\n';
+  a.stream.push(greeting);
+  await tick();
+  a.stream.push(greeting);
+  await tick();
+  const closed = Promise.all([once(s1, "close"), once(s2, "close")]);
+  s1.write('{"op":"node"}\n');
+  s2.write('{"op":"meta"}\n');
+  a.stream.push('{"from":"stale"}\n');
+  await closed;
+  assert.ok(a.stream.destroyed);
+  assert.equal(a.sent.filter((line) => line.startsWith("{")).length, 0);
   assert.deepEqual(b.sent.slice(1), ["prepare\n"]);
 });
