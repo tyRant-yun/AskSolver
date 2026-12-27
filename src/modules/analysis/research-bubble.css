@@ -2,8 +2,8 @@
   & [hidden] {
     display: none !important;
   }
-  --width: 58px;
-  --height: 58px;
+  --width: 154px;
+  --height: 54px;
   position: fixed;
   width: var(--width);
   height: var(--height);
@@ -24,7 +24,7 @@
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  border-radius: 50%;
+  border-radius: 28px;
   box-shadow: var(--hu-float-shadow, 0 6px 28px #12263b30);
 
   &[data-open="true"] {
@@ -140,14 +140,24 @@
     font-weight: 600;
   }
   & button.rl-tutor-launch {
-    display: grid;
-    place-content: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     width: 100%;
     height: 100%;
-    border-radius: 50%;
-    font-size: 16px;
-    line-height: 1.12;
-    padding: 0;
+    border-radius: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.2;
+    padding: 4px 8px;
+    & .rl-coach-launch-label {
+      max-inline-size: 94px;
+      min-inline-size: 0;
+      white-space: normal !important;
+      text-align: start;
+      pointer-events: none;
+    }
     & .rl-coach-sharing {
       font-size: 11px;
     }
@@ -243,11 +253,10 @@
     }
   }
   &#rl-research-assistant[data-open="false"]:not([data-coach-appearance="coral"]) {
-    box-shadow: none;
     & button.rl-tutor-launch:enabled {
-      background: transparent !important;
-      border-color: transparent !important;
-      box-shadow: none;
+      background: var(--study-panel) !important;
+      color: var(--study-text) !important;
+      border-color: var(--line) !important;
     }
   }
   & .rl-coach-portrait {

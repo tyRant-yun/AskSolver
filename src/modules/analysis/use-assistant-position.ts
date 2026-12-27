@@ -43,6 +43,7 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
     const p = point.current,
       el = root.current;
     if (!p || !el) return;
+    el.dataset.defaultCorner = String(!open && p.x > 0.99 && p.y > 0.99);
     if (pinned) {
       const w = Math.min(p.dockWidth, dockLimit());
       el.style.setProperty("--panel-width", w + "px");
@@ -53,8 +54,8 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
       el.style.setProperty("--panel-width", p.width + "px");
       el.style.setProperty("--panel-height", p.height + "px");
     }
-    const x = 8 + Math.max(0, innerWidth - 16 - (open ? p.width : 58)) * p.x;
-    const y = 8 + Math.max(0, innerHeight - 16 - (open ? p.height : 58)) * p.y;
+    const x = 8 + Math.max(0, innerWidth - 16 - el.offsetWidth) * p.x;
+    const y = 8 + Math.max(0, innerHeight - 16 - el.offsetHeight) * p.y;
     el.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
   }
   function flush() {
@@ -137,8 +138,8 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
       );
       if (north) top = bottom - p.height;
     }
-    const freeX = w - (open ? p.width : 58),
-      freeY = h - (open ? p.height : 58);
+    const freeX = w - (open ? p.width : rect.width),
+      freeY = h - (open ? p.height : rect.height);
     if (freeX > 0) p.x = clamp(left / freeX);
     if (freeY > 0) p.y = clamp(top / freeY);
   }

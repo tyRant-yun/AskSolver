@@ -494,10 +494,9 @@
           height: auto !important;
           min-height: 0 !important;
           gap: clamp(6px, 0.66vw, 14px) !important;
+          /* Both range matrices occupy the single stacked detail track. */
           @media (min-width: 1121px) {
-            grid-template-columns:
-              minmax(0, 1fr) clamp(144px, 11.6vw, 224px)
-              minmax(0, 1fr) !important;
+            grid-template-columns: minmax(0, 1fr) !important;
           }
         }
         & .hu-detail-chart-switch {
