@@ -1,6 +1,6 @@
 # 仓库职责与数据边界
 
-下表区分源码和公开分发。2026-12-09 的[接续说明](handoff-2026-12-09.md)与[整理记录](task-packs/repository-organization-2026-12-09.md)是历史记录，不是当前发布清单。
+下表区分源码和公开分发。2026-12-09 的[接续说明](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-09.md)与[整理记录](task-packs/repository-organization-2026-12-09.md)是历史记录，不是当前发布清单。
 
 | 仓库 | 权威职责 | 不接管 |
 | --- | --- | --- |

@@ -1,4 +1,5 @@
 import { brandAsset, shareAsset } from "./brand.mjs";
+import { browserAsset } from "./browser-assets.mjs";
 import {
   release as r,
   agentSetup,
@@ -177,8 +178,8 @@ export function renderHome(en) {
 ${metadata(en, "", title, desc)}
 <link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver docs"><meta name="theme-color" content="#faf9f4">
 <link rel="icon" href="${media + brandAsset}" type="image/svg+xml">
-<link rel="stylesheet" href="${root}strategy.css"><link rel="stylesheet" href="${root}home.css">
-<script type="module" src="${root}site.js"></script>${withdrawn ? "" : `<script defer src="${root}install.js"></script>`}
+<link rel="stylesheet" href="${root}${browserAsset("strategy.css")}"><link rel="stylesheet" href="${root}${browserAsset("home.css")}">
+<script type="module" src="${root}${browserAsset("site.js")}"></script>${withdrawn ? "" : `<script defer src="${root}${browserAsset("install.js")}"></script>`}
 <script type="application/ld+json">${JSON.stringify(schema)}</script>
 <script type="application/ld+json">${JSON.stringify(video)}</script>
 </head>

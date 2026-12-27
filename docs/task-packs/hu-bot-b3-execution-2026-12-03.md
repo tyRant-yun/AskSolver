@@ -1,6 +1,6 @@
 # HU Bot B3 执行与唯一验收记录
 
-> 接续标记（2026-12-04）：本文保留原日期的任务/验收事实，后续修复和版本以[换环境接续入口](../handoff-2026-12-04.md)及[N01–N10设计](bot-vnext-equilibrium-design-2026-12-04.md)为准；本机资产未随Git分发。
+> 接续标记（2026-12-04）：本文保留原日期的任务/验收事实，后续修复和版本以[换环境接续入口](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-04.md)及[N01–N10设计](bot-vnext-equilibrium-design-2026-12-04.md)为准；本机资产未随Git分发。
 
 2026-12-03。负责人：Bot 独立聊天；主验收：本记录及下列封存收据。共享设计见 [B3 任务](hu-bot-strength-b3-2026-12-03.md)，固定计划见 [b3-plan.json](../../contracts/bot-strength/b3-plan.json)。本轮已完成 B3A、B3B 工程门及 B3B 固定 pilot，无待执行的阻断门；没有证明整体强度提高，不自动改变产品候选或默认。
 

@@ -25,23 +25,28 @@ test("Desktop and narrow-screen journeys through the published bilingual homepag
   await new Promise(res=>server.listen(0,"127.0.0.1",res)); t.after(()=>server.close());
   const root=`http://127.0.0.1:${server.address().port}/AskSolver/`;
   const browser=await chromium.launch({headless:true,...(process.env.TEST_CHROMIUM?{executablePath:process.env.TEST_CHROMIUM}:{})}); t.after(()=>browser.close());
-  for(const en of [false,true])for(const width of [1440,390]){
+  for(const en of [false,true])for(const width of [1920,1440,390]){
     await t.test((en?"EN":"ZH")+" "+width,async()=>{
-      const page=await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:"reduce"});try{
+      const page=await browser.newPage({viewport:{width,height:width===390?844:width===1920?915:900},reducedMotion:"reduce"});try{
         const origin=root+(en?"en/":"");const requests=[], errors=[];
         page.on("request",r=>requests.push(r.url()));page.on("pageerror",e=>errors.push(String(e)));
+        // Existing browser caches may contain legacy unversioned assets; the
+        // new HTML must never request these aliases, even during navigation.
+        await page.route(/\/AskSolver\/(?:home|strategy|site|sandbox|install)\.(?:css|js)(?:\?|$)/,r=>r.abort());
         await page.goto(origin,{waitUntil:"networkidle"});await checkFit(page);
+        const layout=await page.evaluate(()=>({hero:getComputedStyle(document.querySelector(".hero")).display,nav:getComputedStyle(document.querySelector("#nav")).display,underline:getComputedStyle(document.querySelector("#nav a")).textDecorationLine,columns:getComputedStyle(document.querySelector(".hero")).gridTemplateColumns}));
+        assert.equal(layout.hero,"grid");if(width>=1440){assert.equal(layout.nav,"flex");assert.equal(layout.underline,"none");assert.equal(layout.columns.split(" ").length,2);}
         assert(!requests.some(r=>r.endsWith(".mp4")||r.includes("/samples/")),"no film or sample download before activation");
         assert.equal(await page.locator(".hero-actions a").count(),2);
         assert.equal(await page.locator(".hero-explore a").count(),2);
         assert.equal(await page.locator(".hero-actions a").nth(1).getAttribute("href"),"https://github.com/tyRant-yun/AskSolver");
         const a=await page.locator(".hero-actions").boundingBox(),b=await page.locator(".hero-explore").boundingBox();assert(a.y+a.height<=b.y);
-        if(process.env.SITE_CAPTURE_DIR){await mkdir(process.env.SITE_CAPTURE_DIR,{recursive:true});await page.screenshot({path:join(process.env.SITE_CAPTURE_DIR,`home-${en?"en":"zh"}-${width}.png`)});}
+        if(process.env.SITE_CAPTURE_DIR){await mkdir(process.env.SITE_CAPTURE_DIR,{recursive:true});await page.screenshot({path:join(process.env.SITE_CAPTURE_DIR,`home-${en?"en":"zh"}-${width}.png`),fullPage:true});}
         if(width===390){await page.locator("#menu").focus();await page.keyboard.press("Enter");assert.equal(await page.locator("#menu").getAttribute("aria-expanded"),"true");await page.keyboard.press("Escape");assert.equal(await page.locator("#menu").getAttribute("aria-expanded"),"false");}
         const pick=page.locator('[data-hand="7s7d"]');await pick.focus();await page.keyboard.press("Enter");assert.match(await page.locator("#pocket-row").innerText(),/77.1%/);
         await page.locator("#open-hand").click();await page.locator("#result[aria-busy=false]").waitFor();assert.match(await page.locator("#result").innerText(),/77.11%/);await checkFit(page);
         if(width===390){const box=page.locator(".table-scroll").first();assert(await page.locator(".swipe-hint").first().isVisible());await box.focus();await page.keyboard.press("End");await page.keyboard.press("ArrowRight");await page.waitForFunction(()=>document.querySelector(".table-scroll").scrollLeft>0);await box.evaluate(e=>e.scrollLeft=0);}
-        if(process.env.SITE_CAPTURE_DIR)await page.screenshot({path:join(process.env.SITE_CAPTURE_DIR,`study-${en?"en":"zh"}-${width}.png`)});
+        if(process.env.SITE_CAPTURE_DIR)await page.screenshot({path:join(process.env.SITE_CAPTURE_DIR,`study-${en?"en":"zh"}-${width}.png`),fullPage:true});
         await page.locator('select[name=compare]').selectOption("7s7h");await page.locator(".combo-controls button").click();await page.locator("#result[aria-busy=false]").waitFor();assert.match(await page.locator("#result").innerText(),/92.42%/);
         await page.locator("#language").click();await page.locator("#result[aria-busy=false]").waitFor();assert.match(page.url(),/compare=7s7h/);await page.goBack();await page.locator("#result[aria-busy=false]").waitFor();
         const go=async query=>{await page.goto(origin+"sandbox/?"+query);await page.locator("#result[aria-busy=false]").waitFor();return page.locator("#result").innerText();};
