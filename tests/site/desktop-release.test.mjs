@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { packagedInstallGuide } from "../../desktop/install-guide-version.mjs";
 import { desktopDocuments, advanceDocuments } from "../../scripts/site/desktop-documents.mjs";
-import { repo, release, withdrawn } from "../../scripts/site/content.mjs";
+import { repo, release, withdrawn, desktopWorkspace } from "../../scripts/site/content.mjs";
 import { desktopRelease } from "../../scripts/site/prepare-desktop.mjs";
 
 // In-memory contract examples only. No packaged binaries or published files.
@@ -128,4 +128,18 @@ test("A new public version must use its independent production serial, guide and
  assert.equal(r.file,"AskSolver-0.5.0-win-x64.exe");assert.equal(r.source,input.tagCommit.sha);
  assert.throws(()=>desktopRelease(input,now,{version:"0.5.0",serial:"1"}));
  assert.throws(()=>desktopRelease(input,now,{version:"0.4.0",serial:"2"}));
+});
+
+
+test("A verified v0.4.0 delta does not promise a legacy client's incremental support",()=>{
+ const r={tag:"v0.5.0",delta:{baseTag:"v0.4.0"}};
+ const zh=desktopWorkspace((a)=>a,r);
+ const en=desktopWorkspace((a,b)=>b,r);
+ assert.match(zh,/v0\.4\.0 DesktopV1 [^。]*请使用完整更新包/);
+ assert.match(zh,/v0\.5\.0 更新器新增签名增量支持/);
+ assert.match(en,/v0\.4\.0 clients must use the full update.*v0\.5\.0 updater adds signed delta support/);
+ assert.match(en,/does not mean the old client can apply it automatically/);
+ const later=desktopWorkspace((a,b)=>b,{tag:"v0.6.0",delta:{baseTag:"v0.5.0"}});
+ assert.match(later,/installed updater's capabilities/);
+ assert(!later.includes("v0.4.0"));
 });

@@ -1,14 +1,16 @@
 # 当前能力与版本
 
-## [v0.4.0 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0)
+## [v0.5.0 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0)
 
-Windows 11 x64 使用内置 CEF 的独立 EXE。请按[安装说明](site-release.md)校验下载。DesktopV1 首次发布使用序号 1。旧版请手动安装并保留原目录与工作区，研究和设置不会自动迁移。
+Windows 11 x64 使用内置 CEF 的独立 EXE。请按[安装说明](site-release.md)校验下载。DesktopV1 本版正式序号为 2、v0.4.0 首发序号为 1；0.4.0 客户端先走完整升级，0.5.0 更新器新增签名增量支持。本版同时提供已验证的完整更新与匹配基线的签名差分附件。PolicyV1 与更旧工作区不自动迁移，保留原安装和研究。
 
-Range Studio 支持编辑双方范围。练习结束后可关联研究，核对自己的行动并交给教练复盘。三街 Node Lock 可在符合预算的精确策略档上比较对手偏离前后的最佳回应。
+Range Studio 支持双方范围及行动线场景编辑；研究、练习及教练之间可关联证据并复盘。三套外观共享布局。Node Lock 可在符合契约和预算的精确策略档上比较对手偏离；当前公开功能及限制以真实入口和 [发行说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0) 为准。
 
 ## 策略存档与求解质量
 
-[DesktopV1](../desktop/go/candidate/README.md) 使用独立工作区。产品提交 `3384744`，Core 提交 `69b15ba`。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+[DesktopV1](../desktop/go/candidate/README.md) 使用独立工作区。正式产品提交 [`d7693560b80c01f97babe462b0cace7b2588c968`](https://github.com/tyRant-yun/AskSolver/commit/d7693560b80c01f97babe462b0cace7b2588c968)，绑定 CPU/GPU 的 Core 提交 [`0da8eb11242232ed79079d72a76e907e81355245`](https://github.com/tyRant-yun/AskSolver-Core/commit/0da8eb11242232ed79079d72a76e907e81355245)。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+
+公开 v0.5.0 九件发行附件经独立重新下载、签名票据/摘要及大小核对；正式签名全量升级和回退在受控 Windows 环境验证，差分附件另行验证。小局覆盖与正式签名生命周期证据不等于每台设备冷启/GPU 实机全链路或宽树性能已验收；GPU 仍为 Beta，以预检能力、设备、输入和实际生产回执判断。
 
 **v0.3.9 已撤回。** 该版使用 PolicyV1 和 WebView2。GPU 预检可能在测量显存前失败。历史提交为产品 `d43a599` 和 Core `d950690`，请保留旧工作区。
 
@@ -24,13 +26,13 @@ Range Studio 支持编辑双方范围。练习结束后可关联研究，核对�
 | --- | --- | --- |
 | 官网提供的下载 | [官方发行附件](https://github.com/tyRant-yun/AskSolver/releases/latest) · [官网元数据](../scripts/site/content.mjs) | 通过实际 tag、附件及哈希确认。站点元数据不是本机安装证明 |
 | AI 研究助手 | [安装与接入](../INSTALL-AGENT.md) · [研究接口](research-agent.md) · [Skill](../skills/asksolver-research/SKILL.md) | 内置助手可配置模型密钥，外部 Agent 使用 CLI 或 MCP。开启视图共享后，可读取当前选择。Node Lock 支持可重建河牌及预算受限的翻牌/转牌 CPU 窗口 |
-| 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。按统一策略存档保存。逐节点读取策略、EV 与权益，可选全档校验 |
+| 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。新建使用统一策略存档，EV/EQ 按需读取。独立全档或高精度质量审计不作为新保存默认路径 |
 | 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。先确认 GPU 型号、预检结果及可用显存，按统一策略存档保存 |
 | 内嵌源码快照与 Bot pin | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot；不代表桌面原生 worker 或本机正在运行的版本 |
 | 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
 
-**下一版本存储策略（已决策，未发布）**：所有新 CPU/GPU 求解仅保存完整策略，自动按需 EV/EQ；取消现行旧 Full / Standard / Compact / RLP 新写入口，无兼容写 fallback。已有档案不主动删除，保留其原义或明确拒绝未知格式。实际旧版能力仍如上表，只有生产入口、真实 staged producer、重开及宽树门禁验证后才更新发行能力。[决策](design/solver-storage-decision-2026-12-25.md) · [入口退役审计](design/strategy-writer-retirement.md) · [现场复盘](postmortems/2026-12-25-valued-writer-retirement.md)。
+**当前 v0.5.0 存储策略**：新 CPU/GPU 求解仅保存完整策略，按需 EV/EQ；旧 Full / Standard / Compact / RLP 不再作为新写入口，不兼容时不得静默写回旧格式。已有档案不主动删除，保留其原义或明确拒绝未知格式。正式部署完成与实际 GPU 硬件大树、宽树性能门禁是不同验收范围。[决策](design/solver-storage-decision-2026-12-25.md) · [入口退役审计](design/strategy-writer-retirement.md) · [现场复盘](postmortems/2026-12-25-valued-writer-retirement.md)。
 
 Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，不手工同步到这个表。按[原生升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。历史版本从其发行 tag 下读取同名合同。
 
@@ -42,7 +44,9 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 早期实现、原型及已知限制见[历史状态快照](archive/pre-0.1.0/current-status.md)。旧记录仅说明当时的构建。
 
-## 2026-12-25：正式发行 v0.3.8
+## 历史发布证据（以下不是当前指令）
+
+### 2026-12-25：正式发行 v0.3.8
 
 候选恢复源为 776624966b23dd7bb9f45e9eb06ebffb1cb2fe8d（Git tree f4b980b3f73aaf552063459f828a3fa96bc4fc1d）；本轮另加入 v0.3.8 版本元数据和实际回读通过的公告信任配置。Core Compact 与 Resident/Study pin 均为 d3d7830221c168f8500e548cf7599d80393da78f（Core PR #52 已合并）。正式发行 [v0.3.8](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.8) 对应产品提交 `cdb242afcd98b069e495c4cc2d45e72b315a0638`、官方 Node.js 24.24.0 LTS 与更新序列 16；公开全部八个附件的 SHA-256 与待发布制品一致。签名、上一稳定版差分重构、源码门禁、14 项工作台 UI 检查及测试编译的 Windows 原生启动已验证。独立 Windows Sandbox 无法初始化旧正式版的 WebView2；因此该版正式 EXE 全量/增量升级后使用及两次冷启动未完成，在维护者明确批准的一次性例外下发行，不视为完整实机门禁通过。
 
@@ -53,7 +57,7 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 详细设计、约束与证据参见 [存档验收设计](design/storage-six-path-acceptance.md)、[硬件及原生求解器更新](desktop-solver-upgrades.md)、[Agent 运行预算](design/agent-runtime-budget.md)、[公告中心](notice-center.md)；实际签名安装/升级/重启、相关真实 UI/Native 和运行时字段证据必须绑定本轮合并后的精确源码。
 
-## 2026-12-25 正式发行 v0.3.7
+### 2026-12-25 正式发行 v0.3.7
 
 正式版 [v0.3.7](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.7) 的产品提交为 `c718b0aa44fc9665f414376f640a623b83687242`，Core pin 为 `de712efa690186c597960b72b5c96f7409a2d048`。签名 Full 与 v0.3.6 增量升级分别在真实 Windows Sandbox 完成练习、旧研究回读、两次冷启、568 个安装文件完整性检查（无回退）；正式专项验收 5/5 通过。已发布全部 8 个附件并核对 SHA-256；正式安装包不等于后续主线。以下保留候选源码验收的历史范围与限制。
 
@@ -68,14 +72,14 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 ### 求解器与档案
 
 正式 v0.3.7 的 CPU、共享 Study 与主线 GPU 使用已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`。v0.3.8 存储源码 pin 为 `d3d7830221c168f8500e548cf7599d80393da78f`，共享 Study 源摘要 `f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce`（107 个跟踪源文件）。此 pin 修复了 CPU valued Full/Standard/Compact 归档来源哈希未写入 manifest 的问题，来源绑定必须在原子发布前通过；实际旧候选的 Windows Full 失败记录仍有效，修复候选须重新验收。传统兼容 Worker 仍按组件锁独立绑定。候选的 direct storage 能力必须经过真实 stage 的已认证 CPU/GPU producer probe、exact manifest 和运行校验后才能出现；不能从源码存在或旧 directFull 标志推断。v0.3.8 的工作台在已认证 producer 支持时，GPU Full/Standard/Compact 默认直接生成所选档，不先写 RLP；不支持时须明确选择旧版兼容路径或 RLP。CPU 已认证 8/16 位训练表默认原生宽度无损冻结，32 位或用户取消时使用原始 FP32 临时策略。普通新保存不默认增加独立全树 FP64/BR 审计；策略优先档明确延迟值，旧档和显式 RLP 语义不迁移。本轮仍未证明新的宽树训练性能或 Windows native-GPU/CPU 六路径全量实机验收；一般交付仍遵守 [原生求解器更新说明](desktop-solver-upgrades.md) 的统一真实交付门，上述一次性发行例外不变更通用门禁。
-### Next source candidate — storage performance (not released)
+### 历史候选 — storage performance（当时未发布）
 
 Core PR #53 merged at `1341c936a808b13ddab8c2ec10dd60142955f555`, tree `d71aaff57a712a4ba937fef5f611b8a2e8ff8857`. The next Product source pin binds CPU and resident/shared Study to that exact commit; Study SHA-256 is `ad6594ac2d92164668d34f3cbbc635eaaa080424ad85b8f88ad4a97537bb8174` (111 tracked files). This supersedes the 0.3.8 source pin only for future builds. CPU flop fresh defaults to policy-first when the staged capability proves it; other modes remain available, EV/EQ is evaluated on explicit UI demand, and old valued archives keep their format. A new signed distributable, hardware GPU storage gate and full lifecycle are not implied.
 
 
-### Lightweight chance-navigation follow-up (unreleased source)
+### 历史候选 — Lightweight chance-navigation（当时未发布）
 Core PR #54 merged at 6ae58a2194522b48e9a3520bed7b927476239011, tree 89b361015b67e8593c1b1aa0f26ef05bcbf93f91. The CPU, resident and shared Study pins now select that exact commit; source SHA-256 bca0f1c3d902d46845c108f5a8e0d4205e8c2649f5c1200f95181b0625b0b3df covers 112 tracked source files. This extends the #53 performance candidate, not the historical 0.3.8 release. The chance-menu/1 reader protocol provides legal ordered cards and exact probabilities from parent reach without reading child strategy/EV/EQ; legacy readers negotiate the full-report fallback. Explicit chance reports continue to provide complete EV/EQ/strategy evidence. Source and host-only capability validation are not real GPU or signed lifecycle acceptance.
 
-### Unreleased policy-only cutover candidate
+### 历史候选 — policy-only cutover
 
-The new creation policy and capability gates are specified in [policy-production-cutover.md](policy-production-cutover.md). The previous release remains historical; this candidate must not be described as shipped. Node Lock reference support, measured installed hardware paths, agent integration and publication gates remain prerequisites.
+The prior policy-only proposal and capability gates are retained as historical design evidence: [policy-production-cutover.md](policy-production-cutover.md). The archived candidate and its incomplete gates are not independent proof of what shipped in v0.5.0. Check the current release statement and the actual target runtime above.

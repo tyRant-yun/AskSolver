@@ -12,7 +12,7 @@
 
 “完整”是现有能力内的配置→预检→真实求解→结果浏览→保存重开闭环，不承诺全范围实时高精度、任意全街/多人或GPU。示例模板只提供有标示的输入，结果必须由真实引擎或真实固定解提供。不能剪范围凑容量或用旧解填新输入。
 
-参考 `docs/prototypes/riverline-product-design/README.md` 与已修正样机。其13项功能表为接入参考，样机代码/人为数据不能复制成正式逻辑。设计说明 `docs/product-design-riverline-2026-12-08.md` 仅采用本包选定方向，不把未来笔记/复练/GPU等顺带实现。
+参考 [历史样机 README](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/README.md) 与已修正样机。其13项功能表为接入参考，样机代码/人为数据不能复制成正式逻辑。设计说明 `docs/product-design-riverline-2026-12-08.md` 仅采用本包选定方向，不把未来笔记/复练/GPU等顺带实现。
 
 ## 当前缺口与完成行为
 
