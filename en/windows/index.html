@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AskSolver v0.3.9 withdrawn | Keep your Windows workspace</title>
-<meta name="description" content="Do not download or install v0.3.9, including through an agent. Wait for a verified release.">
+<title>AskSolver for Windows | Verify the installer and keep your studies</title>
+<meta name="description" content="Verify the standalone Windows x64 EXE and research skill, install DesktopV1 with bundled CEF, and keep existing workspaces intact.">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/windows/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/windows/">
@@ -13,17 +13,18 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="AskSolver">
 <meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/windows/">
-<meta property="og:title" content="AskSolver v0.3.9 withdrawn | Keep your Windows workspace">
-<meta property="og:description" content="Do not download or install v0.3.9, including through an agent. Wait for a verified release.">
+<meta property="og:title" content="AskSolver for Windows | Verify the installer and keep your studies">
+<meta property="og:description" content="Verify the standalone Windows x64 EXE and research skill, install DesktopV1 with bundled CEF, and keep existing workspaces intact.">
 <meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394">
-<meta name="twitter:title" content="AskSolver v0.3.9 withdrawn | Keep your Windows workspace">
-<meta name="twitter:description" content="Do not download or install v0.3.9, including through an agent. Wait for a verified release.">
+<meta name="twitter:title" content="AskSolver for Windows | Verify the installer and keep your studies">
+<meta name="twitter:description" content="Verify the standalone Windows x64 EXE and research skill, install DesktopV1 with bundled CEF, and keep existing workspaces intact.">
 <link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver documentation">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394">
 <link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
 <link rel="stylesheet" href="../../site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Windows downloads paused","item":"https://tyrant-yun.github.io/AskSolver/en/windows/"}]}</script>
+<script defer src="../../install.js"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Install and verify","item":"https://tyrant-yun.github.io/AskSolver/en/windows/"}]}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
@@ -32,13 +33,22 @@
 </div></header>
 <main class="wrap">
 <div class="trail"><a href="../">Home</a>　/　Guides</div>
-<h1>Windows downloads paused</h1>
+<h1>Install and verify</h1>
 
 <div class="instructions">
-<aside><h2>v0.3.9 withdrawn</h2><p>Do not download or install v0.3.9, including through an agent. Wait for a verified release.</p>
-<p><a href="../known-issues/">Known issues and recovery</a></p>
-<p><a href="https://github.com/tyRant-yun/AskSolver/issues/new?template=bug.yml">Report an issue</a></p></aside>
-<ol><li><h2>What can go wrong</h2><p>In v0.3.9, GPU solves using the unified strategy archive can fail before video memory is measured. This error alone does not establish a VRAM shortage or damage to all saved studies.</p></li><li><h2>If you already installed it</h2><p>Keep your installation, studies and workspace in place. Do not delete, migrate or overwrite PolicyV1 with an older version.</p><code>%LOCALAPPDATA%\AskSolver\PolicyV1</code><p>Do not install the previous release shown on GitHub over this workspace. Keep system protections and signature checks enabled.</p></li><li><h2>If you see an error</h2><p>Record the running version, steps and error message. Remove keys and private study data from screenshots or logs before sharing them.</p></li></ol>
+<aside><h2>AskSolver v0.4.0</h2>
+<p>Windows 11 x64 · 282.66 MB</p>
+<a class="primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe">Download EXE ↓</a>
+<p>SHA-256</p><code>ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056</code>
+<section class="agent-setup">
+<h3>Ask your AI to install AskSolver</h3>
+<p>Send this to an agent that can download files and run local programs.</p>
+<code id="install-prompt">Follow https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.</code>
+<button type="button" id="copy-install" hidden aria-live="polite">Copy instructions</button>
+<div class="links"><a href="https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md">Setup guide</a><a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip">Research skill ZIP</a></div>
+</section>
+<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt">SHA256.txt</a>　<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0">Release notes</a></aside>
+<ol><li><h2>Use the standalone installer</h2><p>One standalone EXE for Windows 11 x64 includes CEF. No separate WebView2, browser or CPython installation is required.</p><p>Please download the EXE manually. Older versions do not upgrade to DesktopV1 automatically. There are no cross-channel delta updates. Keep the previous installation, PolicyV1 and your studies intact. Data is not migrated automatically.</p></li><li><h2>Verify the download</h2><p>In the download folder, open PowerShell. Compare the EXE and optional skill ZIP hashes with their matching entries in this release’s SHA256.txt.</p><code>Get-FileHash .\AskSolver-0.4.0-win-x64.exe -Algorithm SHA256</code><code>Get-FileHash .\asksolver-research-0.4.0.zip -Algorithm SHA256</code><p>The EXE has no Windows publisher signature. Separate tickets verify the installer and the update package. Keep Windows protections enabled. Stop if the source is uncertain or a hash differs.</p></li><li><h2>Install and reopen</h2><p>Run the verified installer. Reopen the workbench from the path below. Studies are stored in the adjacent data folder.</p><code>%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe</code><p>Do not unpack the update ZIP over an existing installation or roll back to v0.3.9.</p></li><li><h2>Start a study</h2><p>Run resource preflight first. NVIDIA GPU Beta requires compatible CUDA/NVML and supported heads-up, no-rake, equal-stack flop models. FP32 is the default. Check model, resource and archive limits for each study. Pending EV or equity is unknown.</p></li></ol>
 </div>
 <div class="next"><a class="link" href="../">← Home</a><a class="link" href="../quick-start/">River tutorial →</a></div>
 </main>
