@@ -41,7 +41,10 @@ export function verifyAssets(latest, expected) {
   assert.equal(assets.size, latest.assets.length, "Duplicate attachment");
   if(expected.delta) {
     assert(!legacy); const d=expected.delta, names=deltaNames(d); required.push(...names);
-    assert.equal(assets.get(prefix+".zip")?.digest,"sha256:"+d.target,"Delta target mismatch");
+    assert.equal(expected.tag,d.targetTag,"Delta target version mismatch");
+    assert.equal(assets.get(prefix+".ticket")?.digest,"sha256:"+d.targetTicketHash,"Delta target ticket mismatch");
+    assert.equal(assets.get(prefix+".zip")?.digest,"sha256:"+d.targetZipHash,"Delta target ZIP digest mismatch");
+    assert.equal(assets.get(prefix+".zip")?.size,d.targetZipBytes,"Delta target ZIP size mismatch");
     assert.equal(assets.get(names[0])?.digest,"sha256:"+d.hash,"Delta patch mismatch");
     assert.equal(assets.get(names[0])?.size,d.bytes);
     assert.equal(assets.get(names[1])?.digest,"sha256:"+d.ticketHash,"Delta ticket mismatch");
