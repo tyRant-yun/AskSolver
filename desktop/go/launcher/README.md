@@ -6,7 +6,7 @@ Windows amd64，Go 1.24，Node 24。仅支持自有 CEF 窗口。安装器、安
 
 通道为 `asksolver/tyRant-yun/AskSolver/win-x64/desktop/1`。首发仅接受序号 1 和 v0.4.0。由发布负责人在独立的、已验收的全新产品目录打包。首发没有同通道的前驱，保留相应记录。后续每次增加稳定版本和序号，保留完整 ZIP 与票据。本工具只做全量更新，未实现差分更新。后续若有同通道前驱，仍须按仓库要求补充差分或无收益的门禁证据。
 
-1. 在产品仓库根目录设置 `$go` 为 Go 可执行文件的绝对路径，`$public` 指向受信发布公钥 SPKI PEM，RSA 3072 至 8192 位。设置独立的 Go 缓存和临时目录。`$commit` 是产品 40 位提交。`$payload` 须包含 `go build -tags nativecef,product` 生成的 AskSolver.exe、配套 window 组件和授权材料、Node、runtime.mjs、dist、引擎及其资源。主控须在打包前完成来源、宿主、引擎、许可与无私有数据检查。打包会核对干净的 dist/build.json 和产品构建标签，但不能代替上述审核。仅发布受控目录，禁止使用运行后的工作区。
+1. 在产品仓库根目录设置 `$go` 为 Go 可执行文件的绝对路径，`$public` 指向受信发布公钥 SPKI PEM，RSA 3072 至 8192 位。设置独立的 Go 缓存和临时目录。`$commit` 是产品 40 位提交。`$payload` 须包含 `go build -tags nativecef,product` 生成的 AskSolver.exe、配套 window 组件（含 [候选构建](../candidate/README.md) 生成的 `window/asksolver.ico`）和授权材料、Node、runtime.mjs、dist、引擎及其资源。主控须在打包前完成来源、宿主、引擎、许可与无私有数据检查。打包会核对干净的 dist/build.json 和产品构建标签，但不能代替上述审核。仅发布受控目录，禁止使用运行后的工作区。
 2. 使用两个不存在的目录 `$stage` 和 `$out`。构建脚本强制 Go 离线，独立编译含公钥的启动器。保留可信构建环境和 stage 的访问控制，切勿签署外来或未经复核的 stage。
 
 ~~~powershell
@@ -59,4 +59,4 @@ JSON 请求至多 512 字节，要求 Content-Type 为 application/json。action
 
 ## 轻验
 
-在本目录运行 `go test -count=1 ./...`、`go vet ./...` 和 `go vet -tags pack ./...`。若父 go.work 还未登记 launcher，单次设置 GOWORK=off。测试生成临时 RSA 密钥与隔离工作区，用模拟宿主检查激活、取消、回退、修复和重放。`go test -tags progresscheck -run TestInstallerWindow .` 单独短暂显示真实反馈窗。测试快捷方式仅写临时目录。网络使用模拟 Transport。真实签发、CEF 启动、完整资源、数据读写和用户可见恢复须对最终整合包另验。
+在本目录运行 `go test -count=1 ./...`、`go vet ./...` 和 `go vet -tags pack ./...`。若父 go.work 还未登记 launcher，单次设置 GOWORK=off。测试生成临时 RSA 密钥与隔离工作区，用模拟宿主检查激活、取消、回退、修复和重放。`go test -tags progresscheck -run TestInstallerWindow ./startup` 单独短暂显示真实反馈窗。测试快捷方式仅写临时目录。网络使用模拟 Transport。真实签发、CEF 启动、完整资源、数据读写和用户可见恢复须对最终整合包另验。

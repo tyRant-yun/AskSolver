@@ -63,11 +63,25 @@ func pack(dir, path string, metadata []byte) (string, error) {
 	return tree, errors.Join(err, zw.Close(), f.Close())
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "brand-host" {
+		root := os.Args[2]
+		for _, file := range []string{"AskSolver.exe", "window/AskSolverWindow.dll"} {
+			if err := addBrand(filepath.Join(root, file), filepath.Join(root, "window", "asksolver.ico")); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
+		return
+	}
 	if len(os.Args) != 6 {
 		os.Exit(2)
 	}
 	a := os.Args
 	if err := checkProduct(a[1], a[3], a[4]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := addBrand(filepath.Join(filepath.Dir(a[2]), "AskSolver.exe"), filepath.Join(a[1], "window", "asksolver.ico")); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
