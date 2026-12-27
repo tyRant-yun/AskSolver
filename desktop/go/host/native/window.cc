@@ -30,6 +30,7 @@ bool OpenInDesktopShell(const wchar_t* target) {
   ComPtr<IServiceProvider> services;
   ComPtr<IShellBrowser> shell;
   ComPtr<IShellView> view;
+  ComPtr<IDispatch> background;
   ComPtr<IShellFolderViewDual> folder;
   ComPtr<IDispatch> application;
   ComPtr<IShellDispatch2> explorer;
@@ -38,7 +39,10 @@ bool OpenInDesktopShell(const wchar_t* target) {
       FAILED(dispatch.As(&services)) ||
       FAILED(services->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&shell))) ||
       FAILED(shell->QueryActiveShellView(&view)) ||
-      FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&folder))) ||
+      // The desktop view exposes its background through IDispatch. Asking
+      // GetItemObject for IShellFolderViewDual directly can return E_NOINTERFACE.
+      FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&background))) ||
+      !background || FAILED(background.As(&folder)) ||
       FAILED(folder->get_Application(&application)) || !application ||
       FAILED(application.As(&explorer))) return false;
   BSTR url = SysAllocString(target);
