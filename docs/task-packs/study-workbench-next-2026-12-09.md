@@ -32,7 +32,7 @@ Solver源限定交付已接纳2b5ab13；产品仍固定旧CPU组件，新常驻�
 
 ## 文件负责人
 
-- 一名Terra执行进程，唯一可写目录 `docs/prototypes/study-workbench-next-20261209/`；可写独立HTML/CSS/JS、必要小型演示数据和README/截图。避免单文件混入所有交互，按清晰职责拆分，无框架安装。
+- 一名Terra执行进程，当时唯一可写目录 [历史样机](https://github.com/tyRant-yun/AskSolver/tree/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/)；可写独立HTML/CSS/JS、必要小型演示数据和README/截图。避免单文件混入所有交互，按清晰职责拆分，无框架安装。
 - 主负责人拥有任务包、设计基线、应用路由、组件锁/快照、业务合同、状态与Git提交。执行者不改旧原型、src/runtime/engines、不提交、不安装部署推送、不重启日常服务，不再委派。
 - 旧原型仅作可复用交互参考，不直接套壳；源数据、用户改动及本机截图保持原样。参考图片不拷入正式产品资产。
 

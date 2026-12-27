@@ -40,4 +40,4 @@
 | 本地待接入工作 | 源提交 `2b5ab13` 含原生常驻查询、分块报告及实验锁定原件。产品查询适配未提交，组件未切换；重跑类型检查与 3 项传输/分页单测通过，产品传输层直连源程序也验证了既有小型河牌、转牌锁定解重开一致。都不是产品端到端验收。 |
 | 本地设计原型 | 围绕 31 张参考图逐模块建立覆盖表；演示输入通过 schema 8 解析，金额、阻断和小正质量目标已有针对检查；没有调用 Solver，也没有完成浏览器视觉或实际旅程。 |
 
-本地工作区可查 `docs/handoff-2026-12-09.md`，以及 `docs/task-packs/` 中的 `solver-enablement-closeout-2026-12-09.md`、`solver-query-product-adapter-2026-12-09.md` 和 `study-workbench-next-2026-12-09.md`（部分仍仅在本地）。远端开发者先从[文档入口](../README.md)和[验证证据](../validation.md)接续，不要假设能拉到本地的未发布提交或忽略目录资产。
+本地工作区可查 [历史交接快照](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-09.md)，以及 `docs/task-packs/` 中的 `solver-enablement-closeout-2026-12-09.md`、`solver-query-product-adapter-2026-12-09.md` 和 `study-workbench-next-2026-12-09.md`（部分仍仅在本地）。远端开发者先从[文档入口](../README.md)和[验证证据](../validation.md)接续，不要假设能拉到本地的未发布提交或忽略目录资产。

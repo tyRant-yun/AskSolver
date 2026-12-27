@@ -4,7 +4,7 @@
 
 ## 职责与文件
 
-主 Agent 定义产品方向、审阅取舍和最终汇总；一名独立设计子 Agent 负责设计稿、可操作样机、设计自查及关键截图，不再委派。唯一可写目录 `docs/prototypes/riverline-product-design/`；本任务包由主 Agent 维护。不修改 src/runtime/tests、AGENTS、当前修复包或其他文档，不提交/安装/重启服务/读取写入默认用户库。
+主 Agent 定义产品方向、审阅取舍和最终汇总；一名独立设计子 Agent 负责设计稿、可操作样机、设计自查及关键截图，不再委派。当时唯一可写目录 [历史样机](https://github.com/tyRant-yun/AskSolver/tree/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/)；本任务包由主 Agent 维护。不修改 src/runtime/tests、AGENTS、当前修复包或其他文档，不提交/安装/重启服务/读取写入默认用户库。
 
 当前正式代码的修复由原执行聊天继续。本进程与其没有共享可写文件；新设计是候选正式方向，不能自动成为正式实现或已交付功能。
 

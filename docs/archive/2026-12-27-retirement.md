@@ -1,0 +1,46 @@
+# 2026-12-27 · 首批旧文档与原型退休
+
+基线 [AskSolver v0.5.0 源码](https://github.com/tyRant-yun/AskSolver/commit/d7693560b80c01f97babe462b0cace7b2588c968)。以下 24 个文件从活动工作树退役，不从 Git 历史删除。原对象在正式发行提交和本轮起点 b0e2bc10 逐字节相同。源码、运行时、锁、已发布站点、正式验证输入、归档数据和旧版许可未修改。
+
+## Why / How
+
+| 退休组 | 当时的意义、失效边界与替代入口 |
+| --- | --- |
+| 2026-11-27 文档验证快照 | 记录三仓旧命名时链接、归档哈希与命令检查。未重跑功能，不是今天门禁；使用 [验证说明](../validation.md) 和当前 `scripts/docs-check.py`。 |
+| Policy archive prototype | 当时可选的策略优先写/读实验，不是默认生产。历史中发现策略读隐式计算值面、重复全树审计等问题；保持 [存储退役决策](../design/strategy-writer-retirement.md)、[事故 PM-012](../postmortems/2026-12-25-valued-writer-retirement.md) 和 [当前状态](../current-status.md)，不能拿旧实验代替正式路径。 |
+| 12-04/09 本机接续与机器清单 | 原路径、旧 handoff 分支、当时 N01/训练资产和快照有效期已过；保留旧失败现象与真实版本边界，不依赖旧机目录、旧仓名或未提交文件。换环境由 [当前状态](../current-status.md)、[源码地图](../source-map.md)、[工作台识别](../workbench-baseline.md) 和精确组件锁接续。 |
+| 两套旧 HTML + CSS + JS 原型 | 一套仅做连续研究布局（拒绝窄窗常驻全树），另一套演示研究交互、未完成外部接口/浏览器视觉验收。手写频率和 EQ 不是 Solver 结果、不能用来证明当前功能。现用 [正式入口](../source-map.md) 与实际渲染检查。 |
+| WebView2 旧宿主恢复 | SDK 实际可载入才证明运行时可用，注册表/文件存在不是证据。旧 v0.3.8 Sandbox 失败与一次性例外继续由 [事故记录](../archive/v0.3.8-release-environment-exception.md) 和原文件追溯。正式 DesktopV1 已内置 CEF，不把旧版环境问题当新版通用修复。 |
+
+本轮特意保留 [历史性能实验的范围说明](../PERFORMANCE-100X.md)：固定组件快照 `engines/postflop/THIRD_PARTY.md` 引用它，且该第三方说明受 `components.lock.json` 原字节约束。先完成旧组件整体退役与许可证据核对，再决定是否迁移这个证据；不为整理文档修改固定快照。
+
+## 精确恢复索引
+
+从产品仓 Git 历史取回同一目录，不污染当前 checkout。例：在新建的临时目录解开 `git archive --format=zip --output old-docs.zip d7693560b80c01f97babe462b0cace7b2588c968 docs/prototypes/riverline-product-design docs/prototypes/study-workbench-next-20261209`。单文件用下表路径和完整提交运行 `git show <commit>:<path>` 查看；如需字节保真，优先 Git archive 并核对 SHA-256。原型的检查命令来自各自原始 README，不是当前门禁。表中 Git blob 和 SHA-256 取自原 Git 对象，非受 checkout 换行设置影响的副本。
+
+| 历史路径（固定提交） | Git blob OID | SHA-256 | 字节 |
+| --- | --- | --- | ---: |
+| [docs/desktop-webview-recovery.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/desktop-webview-recovery.md) | `2d0bf128728b0a1f26eb075e753b76cbfa41cd38` | `2cf39fbf38b3485f6f27ccb6bba2e935a83cc94708b6422ea0e1345f482d3c47` | 5982 |
+| [docs/documentation-validation-2026-11-27.json](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/documentation-validation-2026-11-27.json) | `2feb9e6c5492859df03ec2c49aaa9e8d6264cea5` | `263c34d6c047427d72ea8f4369c617dbf8bca563ede88bb9357fc391a4d52084` | 1143 |
+| [docs/examples/policy-archive-prototype.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/examples/policy-archive-prototype.md) | `8b767737c645fa45a277f28ef4d476e364fe2bd4` | `ca9427952e26a145b707f40eb8b90315e4750bb210a08e2f8294d2bbf83242f6` | 12124 |
+| [docs/handoff-2026-12-04.json](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-04.json) | `22b2c5903150d1be1bc0f7a5ed3470b5920573a6` | `3645bd5fa2e05a67ca2813a23175699119e0a3bfc12c5de912db5196e4c68a0d` | 2077 |
+| [docs/handoff-2026-12-04.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-04.md) | `c2cf01925e2982d5684e5e4748aca62b772a91be` | `109dc1276ab416e831a3381d94bc6c52e5b017e3ce7b0557f09d3fd9e808634b` | 10486 |
+| [docs/handoff-2026-12-09.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-09.md) | `89c7de8cb6819bfaa268420ef8232689f1af0dfc` | `aeee97be8872f67377e99feedc98865251bc382f89702ce8149cceaa3c075e70` | 5731 |
+| [docs/handoff-home-2026-12-09.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-home-2026-12-09.md) | `ad622c8c10e98fbba97c8ae27b745bccf4b6244f` | `f749493cfbbad01dbccd1672c0443e3fa69d19c0bece4590a3af37b38ba57988` | 3097 |
+| [docs/prototypes/riverline-product-design/00-capability-map.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/00-capability-map.md) | `2dc557e6fed4f0df2b63db64b3947927c7231582` | `96a1023d16722c62b335b877c953ab750a74821589ce27c9496d57d96947fbba` | 1281 |
+| [docs/prototypes/riverline-product-design/README.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/README.md) | `17683c3ff01681e2e5a6c9a3e35b51e4ae4ec1e4` | `a8ef857445e0b89787fdd22ad777f048d4ee20daee6c7d4e70546f35aed15a59` | 17499 |
+| [docs/prototypes/riverline-product-design/app.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/app.js) | `1ef06b706f24be5df9518f817de99d735644b499` | `78c5cfe3157e844947146696911beb47bc1d7dfee274b78b385b6785db4b9392` | 28822 |
+| [docs/prototypes/riverline-product-design/index.html](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/index.html) | `594ceb8dc9f4710a29380265e3ddabcdd793934f` | `b237e3bc9642986dbb3649cdd774a52b2e202c6101ec7272b2fd96e7ae76e69d` | 283 |
+| [docs/prototypes/riverline-product-design/interaction-check.mjs](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/interaction-check.mjs) | `c5ba6f1347549295719ec3f161c6a5c876ad9d8f` | `3cb853556889b14f3372055470ffa4f8bc57508600de1a6a5e997eb02ae29e5b` | 4182 |
+| [docs/prototypes/riverline-product-design/render-check.mjs](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/render-check.mjs) | `61e3a67f60feecdd8b942e35b81a7bfebd20df7c` | `117cd73b972f7237b95de1a2b8801378b32a0f6c82a999bf38b3bd7cb4e2e30f` | 1704 |
+| [docs/prototypes/riverline-product-design/review-check.mjs](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/review-check.mjs) | `9dab72980d80434af22bd581711eed206b993eec` | `005e6e1739803291c157d008cecb83e964234c3827429c47a8bc7c10c68ec364` | 4489 |
+| [docs/prototypes/riverline-product-design/style.css](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/riverline-product-design/style.css) | `e307671953b21f6c8d608d886ad1beb789175bed` | `eaa0f247990ec50252cfffb469183031fa702a5b6593288addfa8bab0de2abcc` | 11878 |
+| [docs/prototypes/study-workbench-next-20261209/README.md](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/README.md) | `50894de9893407f9c953bbc822e3b2135eaf6a73` | `d679de0c04128a2d9429b6c83f71376340bfcd8b1afec4b87ac4ae15cdbbfe1b` | 5505 |
+| [docs/prototypes/study-workbench-next-20261209/app.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/app.js) | `4290f197d64699766f8dbf01901467935a6d802d` | `7949070b3f1c54f9f8ef4a94f521440605d95c6e3a9d5c91d1e0fa983a32f98d` | 10866 |
+| [docs/prototypes/study-workbench-next-20261209/config.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/config.js) | `08e060763078d3a4282dc76d1bae7ce5c8103459` | `5b84549b14b2791c06f7b98273ec058827718948deaf7767db79b8cb344049d0` | 8691 |
+| [docs/prototypes/study-workbench-next-20261209/data.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/data.js) | `635e3fdc1dae00c278f70174d4e06604ae4d0406` | `fe4f0e635eb7767152488a35e7fc4fd57a58fd81c484501035d21acad926757a` | 3614 |
+| [docs/prototypes/study-workbench-next-20261209/extras.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/extras.js) | `8530603e3d2816910069302330cbed59188ab00e` | `29628abcfc2106de51beac371f477de57af68df5842859dbb0c49f89fd300112` | 1865 |
+| [docs/prototypes/study-workbench-next-20261209/index.html](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/index.html) | `f42eb1305c8561dd4fe0c0284bba3af4062dce35` | `57a0f6f5f1cdca6c288b6c86fd41f56a600124fbf56346cf47a8fb8501522c8e` | 8056 |
+| [docs/prototypes/study-workbench-next-20261209/service.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/service.js) | `000522b937c4bec5e005679e1ff0b0cf30f8b643` | `49c77781b691153855e14396b87989ddad33b2f9c0654f21d9b3e22a89f52dea` | 5663 |
+| [docs/prototypes/study-workbench-next-20261209/style.css](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/style.css) | `0fe25c6db39bee3517ab60bace4c3d2fbfcda8a5` | `2751848b6d6a19de9a4c51d992a8b3651b4bf98a7fcd3e1897e2e9bd503e1d24` | 11898 |
+| [docs/prototypes/study-workbench-next-20261209/views.js](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/prototypes/study-workbench-next-20261209/views.js) | `a72f8aa39cec6113b99a99775165c8f0310aab9a` | `d05dc79f61bb65327732756db77ec09ac8a5a7883f5bf73c8a5bf80519a67b54` | 7816 |
