@@ -1,0 +1,44 @@
+{
+  "kind": "solve",
+  "name": "River · J72 9 4",
+  "board": [
+    "Js",
+    "7d",
+    "2c",
+    "9h",
+    "4s"
+  ],
+  "ranges": {
+    "kind": "explicit",
+    "oop": "AA,KK,QQ,JJ,TT,99,88,77,66,55,44,22,AKs,AQs,AJs,ATs,A9s,A7s,A5s,KQs,KJs,KTs,QJs,QTs,JTs,J9s,T9s,T8s,98s,87s,86s,76s,65s,AKo,AQo,AJo,KJo",
+    "ip": "QQ,JJ,TT,99,88,77,66,55,44,22,AQs,AJs,ATs,A9s,A7s,A5s,KQs,KJs,KTs,K9s,QJs,QTs,Q9s,JTs,J9s,T9s,T8s,98s,97s,87s,86s,76s,65s,AQo,AJo,KJo,QJo"
+  },
+  "potBb": 20,
+  "stackBb": 80,
+  "streets": [
+    {
+      "oopBetsPct": [
+        75
+      ],
+      "ipBetsPct": [
+        75
+      ],
+      "raiseCap": 1,
+      "raises": [
+        "jam"
+      ]
+    }
+  ],
+  "mode": "compact",
+  "bits": 32,
+  "threads": 1,
+  "rounds": 1000,
+  "maxSeconds": 60,
+  "targetPctPot": 0.05,
+  "audit": false,
+  "targetIntent": {
+    "profile": "policy-lossless-1",
+    "audit": "independent-full",
+    "qualityAudit": false
+  }
+}
