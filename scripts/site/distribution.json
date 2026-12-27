@@ -1,0 +1,17 @@
+{
+  "withdrawn": false,
+  "release": {
+    "tag": "v0.4.0",
+    "file": "AskSolver-0.4.0-win-x64.exe",
+    "skill": "asksolver-research-0.4.0.zip",
+    "bytes": 282656755,
+    "sha256": "ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056",
+    "label": "v0.4.0",
+    "source": "3384744acad0aed0f4324e5c611cc60e6574b622",
+    "date": "2026-12-27",
+    "platform": "Windows 11 x64",
+    "signed": false,
+    "manualInstall": true,
+    "skillSha256": "68be18a6bfe2b72dd5906c466c033b8dd920e1eefbf0e4e6aaef882c0a72e708"
+  }
+}

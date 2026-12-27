@@ -1,9 +1,11 @@
-import { release, repo } from "./content.mjs";
+import { release, repo, withdrawn } from "./content.mjs";
 
-// Keep historical release metadata intact. A new public version requires an
-// explicit change here as well as the normal distribution checks.
-export const withdrawn = true;
-if (withdrawn ? release.tag !== "v0.3.9" || release.source !== "d43a599" : release.tag === "v0.3.9")
+export { withdrawn };
+const paused = withdrawn === true && release.tag === "v0.3.9" && release.source === "d43a599";
+const desktop = withdrawn === false && release.tag === "v0.4.0" && !release.offline &&
+  release.manualInstall === true && release.signed === false &&
+  /^[a-f0-9]{40}$/.test(release.source) && /^[a-f0-9]{64}$/.test(release.skillSha256);
+if (!paused && !desktop)
   throw Error("Review the Windows distribution state and release identity together");
 
 export function withdrawal(t) {

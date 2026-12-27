@@ -1,33 +1,47 @@
-// Change release metadata only after public asset verification.
-export const release = {
-  tag: "v0.3.9",
-  label: "v0.3.9",
-  skill: "asksolver-research-0.3.9.zip",
-  date: "2026-12-26",
-  source: "d43a599",
-  platform: "Windows 11 x64",
-  file: "AskSolver-0.3.9-win-x64.exe",
-  bytes: 69310976,
-  sha256: "ea11ad76b13a13e443f882fc2391a680b390f62a4bb593fb9c1e0b50caea9a03",
-  offline: {
-    file: "AskSolver-0.3.9-win-x64-offline.exe",
-    bytes: 363977728,
-    sha256: "8a54d9676fe330daa3d60fd09ed9613c2bb95c24ad83824acba8b16cb7ffdf1e",
-  },
-  manualInstall: true,
-  signed: false,
-};
+// A public release and its withdrawal state always change together.
+import distribution from "./distribution.json" with { type: "json" };
+export const { release, withdrawn } = distribution;
 export const base = "https://tyrant-yun.github.io/AskSolver/";
 export const repo = "https://github.com/tyRant-yun/AskSolver";
 
 export const agentGuide = repo + "/blob/" + release.tag + "/INSTALL-AGENT.md";
 export const skillFile = release.skill;
 
-export function agentSetup(t) {
-  const ask = t(
-    "请按 " + agentGuide + " 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
-    "Follow " + agentGuide + " to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
+export function desktopCopy(t) {
+  return {
+    runtime: t(
+      "Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。",
+      "One standalone EXE for Windows 11 x64 includes CEF. No separate WebView2, browser or CPython installation is required.",
+    ),
+    workspace: t(
+      "请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。",
+      "Please download the EXE manually. Older versions do not upgrade to DesktopV1 automatically. There are no cross-channel delta updates. Keep the previous installation, PolicyV1 and your studies intact. Data is not migrated automatically.",
+    ),
+    executable: "%LOCALAPPDATA%\\AskSolver\\DesktopV1\\AskSolver.exe",
+    reopen: t(
+      "运行校验过的安装包。以后从下方路径打开工作台，研究保存在同目录的 data 文件夹。",
+      "Run the verified installer. Reopen the workbench from the path below. Studies are stored in the adjacent data folder.",
+    ),
+    publisher: t(
+      "EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。",
+      "The EXE has no Windows publisher signature. Separate tickets verify the installer and the update package. Keep Windows protections enabled. Stop if the source is uncertain or a hash differs.",
+    ),
+    boundary: t(
+      "先做资源预检。NVIDIA GPU Beta 仅适用于兼容 CUDA/NVML 的部分双人、无抽水、等有效后手翻牌模型，默认 FP32。请按实际模型、资源和存档覆盖范围判断。尚未算出的 EV 或权益不能当作零。",
+      "Run resource preflight first. NVIDIA GPU Beta requires compatible CUDA/NVML and supported heads-up, no-rake, equal-stack flop models. FP32 is the default. Check model, resource and archive limits for each study. Pending EV or equity is unknown.",
+    ),
+  };
+}
+
+export function installPrompt(t, guide = agentGuide) {
+  return t(
+    "请按 " + guide + " 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
+    "Follow " + guide + " to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
   );
+}
+
+export function agentSetup(t) {
+  const ask = installPrompt(t);
   return `<section class="agent-setup">
 <h3>${t("让自己的 AI 安装", "Ask your AI to install AskSolver")}</h3>
 <p>${t("把这句话发给能下载文件、操作本机的 Agent。", "Send this to an agent that can download files and run local programs.")}</p>

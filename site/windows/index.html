@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AskSolver v0.3.9 已撤回｜保留 Windows 工作区</title>
-<meta name="description" content="请停止下载和安装 v0.3.9，也不要让 Agent 代装。请等待经过验证的正式版本。">
+<title>AskSolver Windows 独立安装包、文件校验与工作区</title>
+<meta name="description" content="核对 Windows x64 独立 EXE 与研究 Skill 的 SHA-256，安装内置 CEF 的 DesktopV1 并保留原工作区。">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/windows/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/windows/">
@@ -13,17 +13,18 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="AskSolver">
 <meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/windows/">
-<meta property="og:title" content="AskSolver v0.3.9 已撤回｜保留 Windows 工作区">
-<meta property="og:description" content="请停止下载和安装 v0.3.9，也不要让 Agent 代装。请等待经过验证的正式版本。">
+<meta property="og:title" content="AskSolver Windows 独立安装包、文件校验与工作区">
+<meta property="og:description" content="核对 Windows x64 独立 EXE 与研究 Skill 的 SHA-256，安装内置 CEF 的 DesktopV1 并保留原工作区。">
 <meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
-<meta name="twitter:title" content="AskSolver v0.3.9 已撤回｜保留 Windows 工作区">
-<meta name="twitter:description" content="请停止下载和安装 v0.3.9，也不要让 Agent 代装。请等待经过验证的正式版本。">
+<meta name="twitter:title" content="AskSolver Windows 独立安装包、文件校验与工作区">
+<meta name="twitter:description" content="核对 Windows x64 独立 EXE 与研究 Skill 的 SHA-256，安装内置 CEF 的 DesktopV1 并保留原工作区。">
 <link rel="help" type="text/plain" href="../llms.txt" title="AskSolver documentation">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
 <link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
 <link rel="stylesheet" href="../site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"Windows 版暂停分发","item":"https://tyrant-yun.github.io/AskSolver/windows/"}]}</script>
+<script defer src="../install.js"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"安装与校验","item":"https://tyrant-yun.github.io/AskSolver/windows/"}]}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
@@ -32,13 +33,22 @@
 </div></header>
 <main class="wrap">
 <div class="trail"><a href="../">首页</a>　/　使用指南</div>
-<h1>Windows 版暂停分发</h1>
+<h1>安装与校验</h1>
 
 <div class="instructions">
-<aside><h2>v0.3.9 已撤回</h2><p>请停止下载和安装 v0.3.9，也不要让 Agent 代装。请等待经过验证的正式版本。</p>
-<p><a href="../known-issues/">已知问题与恢复指引</a></p>
-<p><a href="https://github.com/tyRant-yun/AskSolver/issues/new?template=bug.yml">报告问题</a></p></aside>
-<ol><li><h2>哪些情况可能受影响</h2><p>v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败。仅凭这个错误无法判断显存是否不足，也不能认定所有存档都已损坏。</p></li><li><h2>如果已经安装</h2><p>请保留原安装目录、研究文件和工作区。不要删除、迁移或用旧版本覆盖 PolicyV1。</p><code>%LOCALAPPDATA%\AskSolver\PolicyV1</code><p>GitHub 上显示的上一正式版不适合作为覆盖安装方案。请保留系统防护和签名校验。</p></li><li><h2>如果遇到错误</h2><p>请记录实际版本、触发步骤和报错内容。反馈前请移除日志或截图中的密钥及私人研究数据。</p></li></ol>
+<aside><h2>AskSolver v0.4.0</h2>
+<p>Windows 11 x64 · 282.66 MB</p>
+<a class="primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe">下载 EXE ↓</a>
+<p>SHA-256</p><code>ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056</code>
+<section class="agent-setup">
+<h3>让自己的 AI 安装</h3>
+<p>把这句话发给能下载文件、操作本机的 Agent。</p>
+<code id="install-prompt">请按 https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。</code>
+<button type="button" id="copy-install" hidden aria-live="polite">复制安装指令</button>
+<div class="links"><a href="https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md">安装步骤</a><a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip">研究 Skill 下载</a></div>
+</section>
+<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt">SHA256.txt</a>　<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0">发布说明</a></aside>
+<ol><li><h2>选择独立安装包</h2><p>Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。</p><p>请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。</p></li><li><h2>核对文件再启动</h2><p>在下载目录打开 PowerShell。将 EXE 和选装的 Skill ZIP 的哈希与本版 SHA256.txt 中的同名条目逐一核对。</p><code>Get-FileHash .\AskSolver-0.4.0-win-x64.exe -Algorithm SHA256</code><code>Get-FileHash .\asksolver-research-0.4.0.zip -Algorithm SHA256</code><p>EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。</p></li><li><h2>安装和重开</h2><p>运行校验过的安装包。以后从下方路径打开工作台，研究保存在同目录的 data 文件夹。</p><code>%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe</code><p>请勿手动解压更新 ZIP 覆盖旧安装，勿将 v0.3.9 作为回退版本。</p></li><li><h2>开始研究</h2><p>先做资源预检。NVIDIA GPU Beta 仅适用于兼容 CUDA/NVML 的部分双人、无抽水、等有效后手翻牌模型，默认 FP32。请按实际模型、资源和存档覆盖范围判断。尚未算出的 EV 或权益不能当作零。</p></li></ol>
 </div>
 <div class="next"><a class="link" href="../">← 返回首页</a><a class="link" href="../quick-start/">河牌入门 →</a></div>
 </main>

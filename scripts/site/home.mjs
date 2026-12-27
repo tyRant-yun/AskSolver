@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { brandAsset, shareAsset } from "./brand.mjs";
-import { release as r, agentSetup, agentGuide, base, repo, showcase } from "./content.mjs";
+import { release as r, agentSetup, agentGuide, desktopCopy, base, repo, showcase } from "./content.mjs";
 import { withdrawn, withdrawal } from "./withdrawal.mjs";
 
 const capture = JSON.parse(readFileSync(new URL("../../site/media/workbench-evidence.json", import.meta.url), "utf8"));
@@ -20,11 +20,12 @@ export function renderHome(en) {
  const root=en?"../":"", media=root+"media/", loc=base+(en?"en/":""), lang=en?"en":"zh-Hans";
  const t=(zh,english)=>en?english:zh;
  const title=t("AskSolver｜免费开源德州扑克 GTO 求解器与 AI 研究工作台","AskSolver | Free open-source Texas Hold’em GTO solver and AI research workbench");
- const desc=t("免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；结合 AI、CLI/MCP 与河牌 Node Lock 进行研究。","Free, open-source Texas Hold’em postflop GTO solver and AI research workbench. Build ranges and betting trees, explore strategy, equity and EV, compare river node locks, and connect your agent through CLI or MCP.");
+ const desc=t("免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；用三街 Node Lock 研究对手偏差，结合 AI 复盘练习牌局。","Free, open-source Texas Hold’em postflop GTO solver and AI research workbench. Build ranges and betting trees, explore strategy, equity and EV, compare node locks across all three streets, and connect your agent through CLI or MCP.");
  const alt=t("AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。","AskSolver current-source workbench: real archived river study, strategy matrix, exact combo and evidence replay.");
  const brand='<a class="brand" href="#top" aria-label="AskSolver"><img src="'+media+brandAsset+'" alt="" width="40" height="40">AskSolver</a>';
  const nav=[["overview",t("产品","Product")],["features",t("能力","Capabilities")],["case",t("实验","Experiment")],["guide",t("接入 AI","Connect AI")]];
- const status=r.platform+" · "+r.label+" · "+(r.signed?t("已签名","Signed"):t("未签名","Unsigned"));
+ const copy=desktopCopy(t);
+ const status=r.platform+" · "+r.label+" · "+(r.signed?t("EXE 已签名","Signed EXE"):t("EXE 未签名","Unsigned EXE"));
  const notice=withdrawal(t);
  const scene=capture.board.map(card).join("");
  const combo=capture.combo.match(/../g).map(card).join("");
@@ -95,10 +96,10 @@ ${link("study-first-query/",t("怎样读懂这份河牌解？","How to read this
 <section class="capabilities home-section" id="features"><div class="wrap">
 <div class="section-head"><div class="eyebrow">${t("研究能力","CAPABILITIES")}</div><h2>${t("不局限于一张策略表。","More than a strategy chart.")}</h2><p>${t("从自定义输入开始，深入研究每条行动线。","Define your own inputs and examine each line in depth.")}</p></div>
 <div class="cap-grid">
-<article><span class="cap-index">01</span><h3>${t("范围与行动树","Ranges and betting trees")}</h3><p>${t("拖绘组合、调整权重；输入底池、有效后手、下注和加注尺度。六人桌可按两个翻后参与位置建模。","Paint weighted ranges, set the pot and effective stacks, and define bet and raise sizes. Model two participating positions from a six-max table.")}</p>${link(docs+"docs/user/README.md",t("范围和建树指引","Range and tree guide"),arrowOut)}</article>
+<article><span class="cap-index">01</span><h3>${t("范围与行动树","Ranges and betting trees")}</h3><p>${t("在 Range Studio 编辑双方范围或沿翻前行动线导入。建树时设定底池、有效后手和尺度，区分加注倍数与跟注后底池百分比。","Edit both ranges in Range Studio or bring them in from a preflop line. Set the pot, stacks and bet sizes. Choose a raise multiple or a percentage of the pot after calling.")}</p>${link(docs+"docs/user/README.md",t("范围和建树指引","Range and tree guide"),arrowOut)}</article>
 <article><span class="cap-index">02</span><h3>${t("逐手、逐街的策略解释","Strategy at every saved street")}</h3><p>${t("矩阵、实体组合、策略分组、权益与 EV、行动线、阻挡效应和公共牌报告。具体视图取决于存档覆盖。","Strategy matrix, exact combos, hand groups, equity, EV, action history, blockers and board reports, where supported by the archive.")}</p>${link("study-bb77/",t("大注低频，是否更亏？","Does a rare bet lose more EV?"))}</article>
 <article><span class="cap-index">03</span><h3>${t("本地 CPU / GPU 求解","Local CPU / GPU solving")}</h3><p>${t("CPU 支持翻、转、河牌起算并保存研究；GPU Beta 面向受支持的翻牌局面。预检资源、到达范围与存档精度，不隐式改变输入。","CPU studies can start on the flop, turn or river; GPU Beta targets supported flop trees. Check resource, range and archive constraints without silently changing inputs.")}</p>${link("performance/",t("性能与存储实测","Performance and storage"))} ${link("study-gpu-benchmark/",t("如何读 GPU 首查时间？","How to read GPU time to first query"))}</article>
-<article><span class="cap-index">04</span><h3>${t("Node Lock 反事实实验","Node Lock counterfactuals")}</h3><p>${t("锁定可重建河牌节点的行动频率，改动对手偏差后计算派生解，再与原解比较。保留原文件及约束记录。","On supported river nodes, change an action frequency, calculate a derived study and compare it with the original. Preserve the study and experiment constraints.")}</p>${link("#case",t("看一个锁定实验","See a lock experiment"))} ${link("study-river-lock/",t("为何多弃牌不到十个百分点？","Why fewer than ten points?"))}</article>
+<article><span class="cap-index">04</span><h3>${t("Node Lock 反事实实验","Node Lock counterfactuals")}</h3><p>${t("如果对手在转牌少诈唬，我该多弃多少牌？在支持的翻牌、转牌或河牌节点调整组合频率，用同一份精确策略档对比最佳回应。","Should I fold more if my opponent bluffs less on the turn? Adjust combo frequencies at a supported flop, turn or river decision and compare best responses in the same exact study.")}</p>${link("#case",t("看一个锁定实验","See a lock experiment"))} ${link("study-river-lock/",t("为何多弃牌不到十个百分点？","Why fewer than ten points?"))}</article>
 </div></div></section>
 
 <section class="wrap home-section experiment" id="case"><div class="section-head"><div class="eyebrow">${t("一项可核验的受控实验","A CONTROLLED EXPERIMENT")}</div><h2>${t("如果对手面对下注，多弃牌 10 个百分点？","What if the opponent folds ten percentage points more?")}</h2><p>${t("独立教学案例：河牌 J♠ 7♦ 2♣ 9♥ 4♠，底池 20 bb，有效后手 80 bb。锁定 IP 面对 75% 底池下注的弃牌率，重算 OOP 首注策略。","Separate educational study: river J♠ 7♦ 2♣ 9♥ 4♠, pot 20 bb, effective stack 80 bb. Lock IP’s fold frequency facing a 75%-pot bet and re-solve OOP’s opening policy.")}</p></div>
@@ -126,13 +127,14 @@ ${withdrawn ? `<div class="section-head"><div class="eyebrow">${t("Windows 版�
 <p>${notice.problem}</p>${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}</div>
 <div class="download-panel source-panel"><h3>${t("已经安装？","Already installed?")}</h3>
 <p>${notice.safety}</p>${link("windows/",t("如何保留工作区","Keeping your workspace"))}</div>
-</div>` : `<div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${t("Windows 11 x64，无需独立显卡或另装 CPython；本地研究无需模型 API。","Windows 11 x64. No discrete GPU or separate CPython installation required. Local research needs no model API.")}</p></div>
-<div class="release-grid"><div class="download-panel"><span class="release-badge">${t("正式发行","Stable release")} · ${r.label}</span><h3>${t("Windows 桌面版","Windows desktop")}</h3><p>${r.date} · ${t("未签名 Windows 发布者","Unsigned Windows publisher")}</p><a class="home-primary" href="${download}">${iconWin}${r.offline ? t("标准 EXE","Standard EXE") : t("下载 EXE","Download EXE")} · ${(r.bytes/1e6).toFixed(2)} MB ↓</a><p class="small">${r.offline ? t("标准版使用已安装的 WebView2。","Standard uses the installed WebView2 Runtime.") : t("自带 CEF 桌面窗口，无需另装浏览器。","Includes the CEF desktop runtime. No browser installation required.")}</p>
-${r.manualInstall ? `<p class="small">${r.offline ? t("请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。","Please download the EXE manually. This release uses a separate workspace. Earlier versions cannot receive v0.3.9 through delta updates.") : t("从旧版升级请手动下载 EXE。新版工作区独立，不提供跨通道增量更新。","To switch from the old channel, download the EXE manually. The new workspace is separate and cross-channel delta updates are unavailable.")}</p>` : ""}
-<div class="links">${r.offline ? `<a href="${dir+r.offline.file}">${t("完整离线版","Offline EXE")} · ${(r.offline.bytes/1e6).toFixed(2)} MB ↓</a>` : ""}<a href="${notes}">${t("发行说明","Release notes")} ↗</a><a href="${dir+"SHA256.txt"}">SHA256.txt ↗</a></div>
-<details><summary>${t("校验下载文件","Verify file hashes")} +</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code>${r.offline ? `<code>Get-FileHash .\\${r.offline.file} -Algorithm SHA256</code><code>${r.offline.sha256}</code>` : ""}<p class="small">${t("校验不符时停止运行；保留系统安全防护。","Stop if a hash differs; retain system protections.")}</p></details></div>
-<div class="download-panel source-panel"><span class="release-badge source-badge">${t("当前源码","Current source")} · main</span><h3>${t("重开研究，先看策略","Strategy first on reopen")}</h3><p>${t("CPU 与 GPU 可直接保存策略。重开研究时先看行动频率，再按节点读取 EV 和权益。数值尚未就绪时不会显示为零。官网示例使用独立研究档回放。","CPU and GPU studies can save strategy directly. On reopen, inspect action frequencies while EV and equity load for the selected node. Pending values are not treated as zero. The example on this site replays a separate saved study.")}</p>
-<p>${t("NVIDIA GPU Beta 只支持兼容 CUDA/NVML 的特定双人、无抽水、等有效筹码翻牌模型，默认 FP32。受限或量化归档按实际精度说明。","NVIDIA GPU Beta requires supported CUDA/NVML and compatible two-player, no-rake, equal-stack flop models; FP32 is the default. Archive limitations and precision are reported separately.")}</p>${link(docs+"docs/current-status.md",t("当前能力与版本身份","Current scope and version identity"),arrowOut)}${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}${link("windows/",t("安装、升级与回退","Install, update and roll back"))}</div></div>
+</div>` : `<div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${copy.runtime}</p></div>
+<div class="release-grid"><div class="download-panel"><span class="release-badge">${t("正式发行","Stable release")} · ${r.label}</span><h3>${t("Windows 桌面版","Windows desktop")}</h3><p>${r.date} · ${t("独立安装包","Standalone installer")}</p><a class="home-primary" href="${download}">${iconWin}${t("下载 EXE","Download EXE")} · ${(r.bytes/1e6).toFixed(2)} MB ↓</a>
+<p class="small">${copy.workspace}</p><p class="small">${copy.publisher}</p>
+<div class="links"><a href="${notes}">${t("发行说明","Release notes")} ↗</a><a href="${dir+"SHA256.txt"}">SHA256.txt ↗</a></div>
+<details><summary>${t("校验下载文件","Verify file hashes")} +</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code><code>Get-FileHash .\\${r.skill} -Algorithm SHA256</code><code>${r.skillSha256}</code></details></div>
+<div class="download-panel source-panel"><span class="release-badge source-badge">DesktopV1</span><h3>${t("打开研究工作区","Open the study workspace")}</h3><p>${copy.reopen}</p><code>${copy.executable}</code><p>${copy.boundary}</p>
+<p class="small">${t("本站画面和实验取自另行记录的研究，具体版本见发行说明。","Screenshots and experiments come from separately documented studies. Check the release notes for this build.")}</p>
+${link("windows/",t("安装与校验","Install and verify"))}${link("known-issues/",notice.status+" · "+t("保留旧工作区","Keep your old workspace"))}</div></div>
 ${agentSetup(t)}`}
 </section>
 

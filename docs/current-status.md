@@ -1,10 +1,16 @@
 # 当前能力与版本
 
-## v0.3.9 发布范围
+## [v0.4.0 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0)
 
-[Windows 新通道](../desktop/policy-first-release.md) 使用独立工作区。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+Windows 11 x64 使用内置 CEF 的独立 EXE。请按[安装说明](site-release.md)校验下载。DesktopV1 首次发布使用序号 1。旧版请手动安装并保留原目录与工作区，研究和设置不会自动迁移。
 
-2026-12-26 发布 [v0.3.9](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9)，产品提交 `d43a599`，Core 提交 `d950690`。请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。本次未完成全套 Windows 安装验收。两个安装包都需要 WebView2，离线版附带运行时安装器。Go 宿主和三街 Node Lock 研究原型不在本版中。
+Range Studio 支持编辑双方范围。练习结束后可关联研究，核对自己的行动并交给教练复盘。三街 Node Lock 可在符合预算的精确策略档上比较对手偏离前后的最佳回应。
+
+## 策略存档与求解质量
+
+[DesktopV1](../desktop/go/candidate/README.md) 使用独立工作区。产品提交 `3384744`，Core 提交 `69b15ba`。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+
+**v0.3.9 已撤回。** 该版使用 PolicyV1 和 WebView2。GPU 预检可能在测量显存前失败。历史提交为产品 `d43a599` 和 Core `d950690`，请保留旧工作区。
 
 [跨层能力与可恢复研究台账](capability-delivery-ledger.md)
 
@@ -18,8 +24,8 @@
 | --- | --- | --- |
 | 官网提供的下载 | [官方发行附件](https://github.com/tyRant-yun/AskSolver/releases/latest) · [官网元数据](../scripts/site/content.mjs) | 通过实际 tag、附件及哈希确认。站点元数据不是本机安装证明 |
 | AI 研究助手 | [安装与接入](../INSTALL-AGENT.md) · [研究接口](research-agent.md) · [Skill](../skills/asksolver-research/SKILL.md) | 内置助手可配置模型密钥，外部 Agent 使用 CLI 或 MCP。开启视图共享后，可读取当前选择。Node Lock 支持可重建河牌及预算受限的翻牌/转牌 CPU 窗口 |
-| 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。翻牌保存 S3，转河直接起算使用无损 current-1。默认快速保存，独立复核可选 |
-| 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。已认证直写 producer 的新研究默认生成所选 Full / Standard / Compact S3；不支持时明确选择旧版兼容路径或 RLP |
+| 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。按统一策略存档保存。逐节点读取策略、EV 与权益，可选全档校验 |
+| 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。先确认 GPU 型号、预检结果及可用显存，按统一策略存档保存 |
 | 内嵌源码快照与 Bot pin | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot；不代表桌面原生 worker 或本机正在运行的版本 |
 | 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
