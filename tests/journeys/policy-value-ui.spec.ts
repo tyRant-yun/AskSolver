@@ -352,7 +352,7 @@ test("补读副席 EQ 时保留已启动的 EV 请求",async({page})=>{
 test("P0 detail matrix tracks and assistant discovery",async({page},info)=>{
  for(const locale of ["zh-CN","en"] as const){
   await openBilateral(page,locale);
-  for(const [width,height] of [[1920,1032],[1366,768],[980,760]]){
+  for(const [width,height] of [[1920,1032],[1366,768],[980,760],[900,820]]){
    await page.setViewportSize({width,height});
    for(const theme of ["coral","porcelain","obsidian"]){
     await page.locator(".product-appearance-toggle").click();
@@ -378,17 +378,24 @@ test("P0 detail matrix tracks and assistant discovery",async({page},info)=>{
     await page.screenshot({path:info.outputPath(prefix+"-strategy.png")});
     const launch=page.locator(".rl-tutor-launch");await expect(launch).toBeVisible();
     {
-      const label=launch.locator(".rl-coach-launch-label");
-      await expect(label).toBeVisible();
-      const box=await launch.boundingBox(), glyph=await label.boundingBox();
-      expect(box&&glyph&&glyph.x+glyph.width<=Math.min(width,box.x+box.width)).toBeTruthy();
+      const box=await launch.boundingBox();
+      expect(box&&box.width===58&&box.height===58).toBeTruthy();
+      const anchor=await page.locator("#rl-research-assistant").getAttribute("data-default-anchor");
+      expect(["inspector","header"]).toContain(anchor);
+      if(width===1920)expect(anchor).toBe("inspector");
+      await expect(launch.locator(".rl-coach-launch-label")).toHaveCount(0);
+      const blocked=await launch.evaluate(el=>{
+        const b=el.getBoundingClientRect(),scope=el.closest("#rl-research-assistant")!;
+        return [9,29,49].flatMap(x=>[9,29,49].map(y=>document.elementsFromPoint(b.x+x,b.y+y).filter(n=>!scope.contains(n))[0]?.closest("button,a,input,select,textarea,[role=button],[role=tab]")?.textContent?.trim()??null)).filter(Boolean);
+      });
+      expect(blocked).toEqual([]);
       {
         await combos.evaluate(el=>{const scroll=el.closest(".hu-scroll")!;scroll.scrollTop=scroll.scrollHeight;});
-        const cardBox=await combos.boundingBox();
-        expect(cardBox&&box&&cardBox.y+cardBox.height<=box.y+1).toBeTruthy();
+        const cardBox=await combos.boundingBox(), currentOrb=await launch.boundingBox();
+        expect(cardBox&&currentOrb&&(cardBox.y>=currentOrb.y+currentOrb.height || cardBox.y+cardBox.height<=currentOrb.y || cardBox.x>=currentOrb.x+currentOrb.width || cardBox.x+cardBox.width<=currentOrb.x)).toBeTruthy();
       }
     }
-    if(locale==="en" && width===980){
+    if(locale==="en" && width<=980){
       const tabs=page.locator(".hu-inspector .hu-tabs");
       const block=tabs.getByRole("button",{name:"Blocker effects",exact:true});
       const overflow=await tabs.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,overflowX:getComputedStyle(el).overflowX}));
@@ -413,15 +420,19 @@ test("assistant keeps its normalized position from result to setup and back", as
   await openBilateral(page,"en");
   await page.setViewportSize({width:1366,height:768});
   const launcher=page.locator(".rl-tutor-launch");
-  await expect(launcher.locator(".rl-coach-launch-label")).toBeVisible();
+  await expect(launcher).toBeVisible();
+  // Wait for the responsive default position to settle before the pointer gesture.
+  await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
   const url=page.url(), initial=(await launcher.boundingBox())!;
-  expect(initial.width).toBe(154);
+  expect(initial.width).toBe(58);
+  expect(initial.y).toBeGreaterThanOrEqual(8);
   const x=initial.x+initial.width/2,y=initial.y+initial.height/2;
-  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-190,y-140,{steps:10});await page.mouse.up();
+  expect(await launcher.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x,y})).toBe(true);
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-190,y+140,{steps:10});await page.mouse.up();
   const storage="riverline.assistant.dock.v1";
   const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage);
   expect(saved.x).toBeLessThan(1);expect(saved.y).toBeLessThan(1);
-  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-default-corner","false");
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-position-mode","custom");
   await page.goto("/solver/real?new=1");
   await expect(launcher).toBeVisible();
   await expect(launcher.locator(".rl-coach-launch-label")).toBeHidden();
@@ -432,9 +443,58 @@ test("assistant keeps its normalized position from result to setup and back", as
   // Navigating does not rewrite a user-chosen anchor.
   expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual(saved);
   await page.goto(url);
-  await expect(launcher.locator(".rl-coach-launch-label")).toBeVisible();
-  await position(154,54);
+  await expect(launcher).toBeVisible();
+  await position(58,58);
   await launcher.click();
   await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-open","true");
   await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-docked","false");
+  await page.getByRole("button",{name:"Collapse assistant",exact:true}).click();
+  await position(58,58);
+  await launcher.click();
+  await page.locator("#rl-research-assistant .rl-tutor-bar strong").dblclick();
+  await page.getByRole("button",{name:"Collapse assistant",exact:true}).click();
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-position-mode","default");
+  await expect.poll(async()=>Math.round((await launcher.boundingBox())!.y)).toBe(Math.round(initial.y));
+  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!).positionMode,storage)).toBe("default");
+  await page.reload();
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-position-mode","default");
+  await expect.poll(async()=>Math.round((await launcher.boundingBox())!.y)).toBe(Math.round(initial.y));
+});
+
+test("pre-existing assistant coordinates are not reinterpreted as first use", async ({page})=>{
+  const storage="riverline.assistant.dock.v1", old={x:.2,y:.7,width:442,height:710,dockWidth:442};
+  await page.addInitScript(({storage,old})=>{if(!localStorage.getItem(storage))localStorage.setItem(storage,JSON.stringify(old));},{storage,old});
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto("/solver/real?new=1");
+  const launcher=page.locator(".rl-tutor-launch");
+  await expect(launcher).toBeVisible();
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-position-mode","custom");
+  const check=async(width:number,height:number)=>await expect.poll(async()=>{const b=(await launcher.boundingBox())!;return Math.abs(b.x-(8+(width-16-58)*old.x))<2&&Math.abs(b.y-(8+(height-16-58)*old.y))<2&&b.width===58&&b.height===58;}).toBe(true);
+  await check(1366,768);await page.setViewportSize({width:900,height:820});await check(900,820);
+  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual(old);
+});
+
+test("first-use result orb opens and returns to the marked inspector slot",async({page})=>{
+ await openBilateral(page,"zh-CN");
+ await page.setViewportSize({width:1920,height:1032});
+ await page.locator('[data-hu-view="strategy"]').click();
+ const orb=page.locator(".rl-tutor-launch"),shell=page.locator("#rl-research-assistant");
+ await expect(shell).toHaveAttribute("data-default-anchor","inspector");
+ await expect(shell).toHaveAttribute("data-position-mode","default");
+ const before=(await orb.boundingBox())!;
+ expect(before.width).toBe(58);expect(before.height).toBe(58);
+ expect(before.x+before.width/2).toBeGreaterThan(1666);
+ expect(before.x+before.width/2).toBeLessThan(1850);
+ expect(before.y+before.height/2).toBeGreaterThan(336);
+ expect(before.y+before.height/2).toBeLessThan(456);
+ await orb.click();
+ await expect(shell).toHaveAttribute("data-open","true");
+ await expect(shell).toHaveAttribute("data-docked","false");
+ const panel=(await shell.boundingBox())!;
+ expect(panel.x>=0&&panel.y>=0&&panel.x+panel.width<=1920&&panel.y+panel.height<=1032).toBe(true);
+ await page.getByRole("button",{name:"收起研究助手",exact:true}).click();
+ await expect(shell).toHaveAttribute("data-default-anchor","inspector");
+ await expect.poll(async()=>{const b=(await orb.boundingBox())!;return Math.abs(b.x-before.x)<2&&Math.abs(b.y-before.y)<2;}).toBe(true);
+ expect(await page.evaluate(()=>localStorage.getItem("riverline.assistant.dock.v1"))).toBeNull();
+ await page.screenshot({path:".artifacts/orb-chosen-default-return.png"});
 });
