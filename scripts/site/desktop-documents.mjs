@@ -1,6 +1,6 @@
 // Only replace the withdrawal sections. Other product and research material stays in place.
 import assert from "node:assert/strict";
-import { base, desktopCopy, installPrompt, repo, release as previous, withdrawn } from "./content.mjs";
+import { base, desktopCopy, desktopWorkspace, installPrompt, repo, release as previous, withdrawn } from "./content.mjs";
 import { withdrawal } from "./withdrawal.mjs";
 
 function replaceOnce(text, pattern, next) {
@@ -101,11 +101,15 @@ export function advanceDocuments(old,r,read) {
   for (const path of paths) {
     const src=read(path);
     let next=src.split("\n").map(advance).join("\n");
+    for (const en of [false, true]) {
+      const t=(zh, us)=>en?us:zh;
+      next=next.replaceAll(desktopWorkspace(t,old),desktopWorkspace(t,r));
+    }
     if(path==="docs/site-release.md") {
       next=next.replace(/^可选增量包：.*\n?/gm,"");
       if(r.delta) {
         const name="AskSolver-desktop-win-x64.from-"+r.delta.base+".delta";
-        next=replaceOnce(next,/^### v0\.3\.9 已撤回$/gm,`可选增量包：${r.delta.baseTag} 的匹配 ZIP → ${r.tag}，[差分包](${nextDir+name})、[对应票据](${nextDir+name}.ticket)、[独立校验清单](${nextDir}SHA256.delta.txt)。其余用户使用完整包。\n\n### v0.3.9 已撤回`);
+        next=replaceOnce(next,/^### v0\.3\.9 已撤回$/gm,`可选增量包：${r.delta.baseTag} 的匹配 ZIP → ${r.tag}，[差分包](${nextDir+name})、[对应票据](${nextDir+name}.ticket)、[独立校验清单](${nextDir}SHA256.delta.txt)。差分附件已验证，不代表每个旧客户端都可自动消费；请按本版发行说明及实际更新器能力选择传输。\n\n### v0.3.9 已撤回`);
       }
     }
     if(path.startsWith("README") || path==="site/windows-installation.md") {

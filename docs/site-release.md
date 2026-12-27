@@ -24,11 +24,11 @@ DesktopV1 正式版提供一个独立 EXE，另有完整更新 ZIP、两份更�
 
 EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。
 
-首次安装请下载 EXE；匹配同一 DesktopV1 通道 v0.4.0 的安装可用签名增量更新。旧 PolicyV1 不会自动升级到 DesktopV1，保留原工作区与研究文件，数据不会自动迁移。
+首次安装请下载 EXE。v0.4.0 DesktopV1 首次升级到 v0.5.0 请使用完整更新包；v0.5.0 更新器新增签名增量支持。本版附有经验证的 v0.4.0 基线差分包，不代表旧客户端可以自动使用。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。
 
 [安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.5.0/INSTALL-AGENT.md)
 
-可选增量包：v0.4.0 的匹配 ZIP → v0.5.0，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-desktop-win-x64.from-88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-desktop-win-x64.from-88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/SHA256.delta.txt)。其余用户使用完整包。
+可选增量包：v0.4.0 的匹配 ZIP → v0.5.0，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-desktop-win-x64.from-88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-desktop-win-x64.from-88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/SHA256.delta.txt)。差分附件已验证，不等于旧客户端能够自动使用；v0.4.0 客户端首次升级仍走完整更新包。
 
 ### v0.3.9 已撤回
 

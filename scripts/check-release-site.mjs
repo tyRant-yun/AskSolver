@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { packagedInstallGuide } from "../desktop/install-guide-version.mjs";
 import {
   release,
+  desktopWorkspace,
   agentGuide,
   skillFile,
   showcase,
@@ -274,7 +275,12 @@ for (const language of ["", "en/"]) {
         if (release.delta) {
           assert(html.includes(language ? "For a first installation, download the EXE" : "首次安装请下载 EXE"));
           assert(html.includes(release.delta.baseTag));
-          assert(html.includes(language ? "signed delta" : "签名增量更新"));
+          assert(html.includes(language ? "signed delta" : "签名增量"));
+          assert(html.includes(desktopWorkspace((zh, us)=>language?us:zh, release)));
+          if (release.tag === "v0.5.0" && release.delta.baseTag === "v0.4.0") {
+            assert(html.includes(language ? "must use the full update" : "请使用完整更新包"));
+            assert(html.includes(language ? "updater adds signed delta support" : "更新器新增签名增量支持"));
+          }
           assert(html.includes(language ? "do not upgrade to DesktopV1 automatically" : "不会自动升级到 DesktopV1"));
         } else {
           assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
