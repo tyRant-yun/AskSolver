@@ -196,7 +196,6 @@ export function AgentResult({
           </div>
         )}
         {front && answerBlock(front, true)}
-        {groupCards}
         {primary >= 0 && (
           <div
             ref={mainEvidence}
@@ -230,6 +229,7 @@ export function AgentResult({
             {answerBlock(remaining, !front)}
           </div>
         )}
+        {groupCards}
         {sources}
       </div>
     );
@@ -238,7 +238,6 @@ export function AgentResult({
     <div ref={copyRoot} className="rl-agent-result">
       {copy}
       {front && answerBlock(front, true)}
-      {groupCards}
       {short && !noChart(question ?? "") && evidence.length === 1
         ? evidence
         : visuals.length>0 && (
@@ -255,6 +254,7 @@ export function AgentResult({
           {answerBlock(remaining, !front)}
         </div>
       )}
+      {groupCards}
       {sources}
     </div>
   );

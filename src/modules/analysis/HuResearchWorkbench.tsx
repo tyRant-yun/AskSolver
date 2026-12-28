@@ -395,7 +395,6 @@ export function HuResearchWorkbench(e: Props) {
     [h, g] = k.useState<
       ["weight" | "equity" | "ev", "weight" | "equity" | "ev"]
     >(e.presentation?.panel === "ranges" ? ["equity","equity"] : ["weight", "weight"]),
-    [_, v] = k.useState<[string, string]>([`AA`, `AA`]),
     [y, b] = k.useState<{
       identity: string;
       error?: string;
@@ -793,7 +792,9 @@ export function HuResearchWorkbench(e: Props) {
   const displayedCombo = selected?.combo;
   const requested = e.presentation?.combo;
   const strategyReady =
-    D && re.length > 0 && e.metric === "strategy" &&
+    (D ? re.length > 0 && e.metric === "strategy"
+       : ee && e.kind === "decision" && e.actor != null && e.metric === "weight" &&
+         O.some(row => row.availability === "not-actor" && (row.conditionalProbability ?? 0) > 0)) &&
     (!e.presentation?.hand || (o===e.presentation.hand && activeHand===o && !e.hero && usable.length>0)) &&
     (!requested || (i === "combos" && !!actual?.row &&
       comboKey(actual.combo) === comboKey(requested)));
@@ -1514,9 +1515,8 @@ export function HuResearchWorkbench(e: Props) {
                                 classes={rangeClasses(t.rows)}
                                 actions={e.actions}
                                 metric={e.preflop ? "weight" : h[n]}
-                                selected={_[n]}
+                                selected={n === e.player ? o : ""}
                                 onSelect={(t) => {
-                                  v((e) => (n === 0 ? [t, e[1]] : [e[0], t]));
                                   e.onPlayer(n === 0 ? 0 : 1);
                                   A(t);
                                 }}

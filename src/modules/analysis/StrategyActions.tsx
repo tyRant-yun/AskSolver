@@ -71,7 +71,7 @@ export function StrategyActions({
         {comparison && (
           <>
             <span aria-label={studyText("rangeFrequency")}>{studyText("range")}<span className="rl-frequency-unit">{studyText("frequency")}</span></span>
-            <span aria-label={studyText("handFrequency")} title={comparison.combo}>{studyText("hand2")}<span className="rl-frequency-unit">{studyText("frequency")}</span></span>
+            <span aria-label={studyText("handFrequency")} title={comparison.combo}>{comparison.combo ?? studyText("hand2")}<span className="rl-frequency-unit">{studyText("frequency")}</span></span>
             {comparison.ev && <span>{studyText("actionEv")}</span>}
           </>
         )}

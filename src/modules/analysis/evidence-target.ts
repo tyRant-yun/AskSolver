@@ -11,12 +11,12 @@ export function evidenceTarget(v: Visual) {
     ? undefined : { ...node, panel: "report" as const };
   if (v.kind === "range")
     return v.matrixAvailable
-      ? { ...node, panel: "strategy" as const, seat: v.seat }
+      ? { ...node, panel: v.contributions && v.board.length >= 4 ? ("ev" as const) : ("strategy" as const), seat: v.seat }
       : undefined;
   return {
     ...node,
     panel:
-      v.parts && v.board.length >= 4 ? ("ev" as const) : ("strategy" as const),
+      (v.parts || v.contributions) && v.board.length >= 4 ? ("ev" as const) : ("strategy" as const),
     seat: v.seat,
     combo: v.combo,
   };

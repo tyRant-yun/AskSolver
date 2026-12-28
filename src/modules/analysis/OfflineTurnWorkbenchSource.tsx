@@ -736,7 +736,7 @@ export function OfflineTurnWorkbenchSource({
                 loading={state.loading}
                 error={state.error}
                 hero={selection.combo ?? ""}
-                metric={metric}
+                metric={target?.panel === "strategy" && view?.player !== view?.actor && metric === "strategy" ? "weight" : metric}
                 filters={
                   filter?.id === currentFilter ? filter.value : undefined
                 }
