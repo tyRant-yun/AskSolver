@@ -330,3 +330,26 @@ test("post-solve interpretation and connection budgets keep selected protocol", 
   assert.equal(probe.max_output_tokens, 1024);
   assert.equal(probe.store, false);
 });
+
+test("model picker uses verified provider routes and keeps custom IDs available", async () => {
+  const {chooseModel, modelPresets} = await import("../../src/modules/analysis/model-presets.ts");
+  for (const [model] of modelPresets.openai) {
+    const next=chooseModel(openai,model,true,false);
+    assert.equal(next.reasoning,"default");
+    assert.equal(providerEndpoint(next),"https://api.openai.com/v1/responses");
+    assert.ok(agentConfig.safeParse(next).success);
+  }
+  for (const model of ["gpt-6.1-terra","gpt-6-luna"]) {
+    const saved = { ...openai, key:"", profileId:randomUUID(), reasoning:"low" as const };
+    const next=chooseModel(saved,model,true,true);
+    assert.equal(next.profileId,saved.profileId);
+    assert.equal(next.reasoning,"low");
+    assert.equal(next.key,"");
+    assert.ok(agentConfig.safeParse(next).success);
+  }
+  const manual=chooseModel({...openai,reasoning:"max",maxOutputTokens:24576},"local-unknown",false,true);
+  assert.equal(manual.model,"local-unknown");
+  assert.equal(manual.reasoning,undefined);
+  assert.equal(manual.maxOutputTokens,undefined);
+  assert.equal(chooseModel({...deepseek,model:""},"deepseek-v4-flash",true,false).reasoning,"high");
+});
