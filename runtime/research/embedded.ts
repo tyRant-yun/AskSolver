@@ -917,8 +917,11 @@ export function embeddedAgent(
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
         if(name!=="range.lineage"&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
+          const bothRanges = name === "range.equity" && !q.selection &&
+            requestedValue?.needsEq && /双方|两边|两家|两方|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
+            operations["range.equity"].parse(valid.data).target.kind === "range";
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
-            hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat)||
+            hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
             (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
             (name==="node.inspect"&&currentIdentity.actor!==local.focus.seat))
             return failure("Use this authenticated study, physical node and seat for supplementary values.");

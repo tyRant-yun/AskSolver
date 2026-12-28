@@ -428,7 +428,7 @@ export function useArchiveQuery(
   const prior = useMemo(() => refresh === 0 ? verifiedPreviousValues(metricSource, previousValues) : undefined,
     [metricSource, previousValues, refresh]);
   // A frequency-only presentation must first render its exact deferred
-  // identity. Restoring values is a user action that invalidates that proof.
+  // identity. After the ACK, the renderer may restore verified local values.
   const [restored, restore] = useState<Position>();
   const restorableValues = deferPrevious && restored !== position && manual !== position && !valueRequested &&
     !equityRequested && !wantsRanges ? prior : undefined;

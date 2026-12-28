@@ -47,6 +47,7 @@ export const equityRangeWire = studyRange
 export type EquityRangeWire = z.infer<typeof equityRangeWire>;
 export const equityQuery = canonicalNodeTarget.extend({
   target: lineageQuery.shape.target,
+  includeDistribution: z.boolean().optional(),
 });
 export type EquityQuery = z.infer<typeof equityQuery>;
 export const equityResult = z
@@ -68,12 +69,28 @@ export const equityResult = z
     equity: metricNumber.refine(
       (v) => v.state !== "ready" || fraction.safeParse(v.value).success,
     ),
+    distribution: z.strictObject({
+      // 10 equal-width EQ intervals, weighted by compatible joint reach.
+      decileShares: z.array(fraction).length(10),
+      hands: z.array(z.strictObject({
+        combo: z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/),
+        equity: fraction,
+        higherShare: fraction,
+        tiedShare: fraction,
+      })).max(12),
+    }).optional(),
     note: z.string().max(600),
   })
   .superRefine((r, c) => {
     const bad = (message: string) => c.addIssue({ code: "custom", message });
     const i = r.identity,
       q = r.query;
+    if (r.distribution && (!q.includeDistribution ||
+      Math.abs(r.distribution.decileShares.reduce((a,b)=>a+b,0)-1)>1e-7 ||
+      r.distribution.hands.some(h=>h.higherShare+h.tiedShare>1+1e-7) ||
+      (q.target.kind==="range" ? r.distribution.hands.length!==0 :
+        r.distribution.hands.length!==r.coverage.positiveRows)))
+      bad("Equity distribution coverage mismatch");
     if (
       i.archiveKind !== "policy-lossless-1" ||
       i.valueAvailability !== "deferred" ||

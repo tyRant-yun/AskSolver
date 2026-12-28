@@ -190,6 +190,29 @@ export async function readReachedEquity(
     target.seat,
   );
 }
+export function equityDistribution(
+  rows: readonly {combo:string;blocked:boolean;jointMass:number;eq:number|null}[],
+  include: (combo: string) => boolean,
+) {
+  const live = rows.filter(row => !row.blocked && row.jointMass > 0);
+  const mass = live.reduce((sum,row)=>sum+row.jointMass,0);
+  if (!mass || live.some(row => row.eq === null)) return;
+  const bins = Array<number>(10).fill(0);
+  for (const row of live) bins[Math.min(9, Math.floor(row.eq! * 10))] += row.jointMass;
+  const share = (n:number) => Math.min(1, n / mass);
+  return {
+    decileShares: bins.map(share),
+    hands: live.filter(row => include(row.combo)).map(row => {
+      let higher=0, tied=0;
+      for (const other of live) {
+        if (other.eq! > row.eq!) higher += other.jointMass;
+        else if (other.eq === row.eq) tied += other.jointMass;
+      }
+      return {combo:row.combo, equity:row.eq!, higherShare:share(higher), tiedShare:share(tied)};
+    }),
+  };
+}
+
 export async function equityEvidence(
   query: EquityQuery,
   studies: OfflineStudies,
@@ -250,6 +273,11 @@ export async function equityEvidence(
             ),
           }
         : { state: "absent", value: null },
-    note: "Compatible joint-reach weighted observed archive equity; this is not EV, action EV, convergence, or a new solve. Missing and zero support are not the same.",
+    ...(q.includeDistribution ? {
+      distribution: equityDistribution(r.rows, combo => q.target.kind !== "range" && matches(combo)),
+    } : {}),
+    note: q.includeDistribution
+      ? "Same seat's full observed range weighted by compatible joint reach. EQ bins [0,.1), ... [.9,1]. Per-target higher and tied shares are relative to that full range. No distribution if any positive mass lacks EQ. Not EV."
+      : "Compatible joint-reach weighted observed archive equity; this is not EV, action EV, convergence, or a new solve. Missing and zero support are not the same.",
   });
 }

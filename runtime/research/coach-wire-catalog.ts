@@ -29,7 +29,7 @@ const reference = /(?:那两|那类|那组|刚才|之前|上一|刚刚|上个|th
 const allowed = new Set([
   "theory_lookup", "theory_search", "capabilities_get", "study_list", "node_inspect",
   "node_locate", "view_current", "view_show", "chance_report", "combo_contributions",
-  "combo_inspect", "range_report", "range_lineage", "range_analyze", "range_contrast", "node_compare",
+  "combo_inspect", "range_report", "range_lineage", "range_analyze", "range_contrast", "node_compare", "range_equity",
 ]);
 const decisionTools = new Set(["capabilities_get","theory_lookup","theory_search","node_inspect","view_current","view_show","combo_inspect","combo_contributions","range_report","range_analyze","range_contrast","range_equity","action_response"]);
 const lineTools = new Set([...decisionTools,"range_lineage","chance_report"]);

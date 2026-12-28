@@ -1,5 +1,6 @@
 import { postflopLineReachFromInputs } from "./postflop-line-reach";
 import { useProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { call as studyCall } from "./compact-api";
 import { CompactChanceReport, type SavedDealReport } from "./CompactReports";
 import { CompactEvReport } from "./CompactEvReport";
@@ -147,7 +148,9 @@ export function OfflineTurnWorkbenchSource({
     automatic || availability === "fixed-policy-ready",
     !presentation,
     presentation?.previousValues,
-    deferred,
+    // The acknowledgement is for strategy only. After that commit, keep
+    // validated local values visible without sending or recomputing them.
+    deferred && !!presentation?.finish,
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const {rootEvaluation}=state;
@@ -603,7 +606,9 @@ export function OfflineTurnWorkbenchSource({
                     view?.nonterminalEv === "ARCHIVED" &&
                     view.study.scope === "complete-tree"
                       ? (focused, inspect, selectHand) =>
-                          view?.kind === "decision" &&
+                          presentation?.finish && presentation.panel === "ev" && !target
+                            ? <div role="status">{studyText("readingOutcomesForAllReachableCombos")}</div>
+                            : view?.kind === "decision" &&
                           view.publicBoard.length >= 4 &&
                           actor === selected ? (
                             <CompactEvReport
