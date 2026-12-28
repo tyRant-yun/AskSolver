@@ -10,26 +10,24 @@ DesktopV1 正式版提供一个独立 EXE，另有完整更新 ZIP、两份更�
 
 ## Windows x64
 
-**[v0.5.1 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.1)**，公开日期 2026-12-27 UTC，源码提交 [26db631074e262cd6a52d340520e7af2d3b451bb](https://github.com/tyRant-yun/AskSolver/commit/26db631074e262cd6a52d340520e7af2d3b451bb)。
+**[v0.5.2 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.2)**，公开日期 2026-12-28 UTC，源码提交 [b2a337e6cd5b3e2b4ade72e71c7a21e30d9d0a2e](https://github.com/tyRant-yun/AskSolver/commit/b2a337e6cd5b3e2b4ade72e71c7a21e30d9d0a2e)。
 
 | 公开附件 | 用途 |
 |---|---|
-| [AskSolver-0.5.1-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/AskSolver-0.5.1-win-x64.exe) | 独立安装包，283091365 字节，SHA-256 `1211ebef90b32c3693815d69098271d92904f315ebd26b1bb8c639cdc4297e45` |
-| [asksolver-research-0.5.1.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/asksolver-research-0.5.1.zip) | 选装研究 Skill，SHA-256 `d87e781e66ec38550708d7dc36a783ad466d9c676f7c25a64f585cbac2aa7e90` |
+| [AskSolver-0.5.2-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-0.5.2-win-x64.exe) | 独立安装包，283137750 字节，SHA-256 `5ed5582bf6c63aa34034436060106ff75be104b3ffb7faef2a2fca35e457bbe3` |
+| [asksolver-research-0.5.2.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/asksolver-research-0.5.2.zip) | 选装研究 Skill，SHA-256 `8d2e117485f0e28983f095f57c8f19ad4d01c4d1af2a163cd1bed06ffc2338b4` |
 | AskSolver-desktop-win-x64.zip | 完整更新包 |
 | AskSolver-desktop-win-x64.ticket | 更新包票据 |
 | AskSolver-desktop-win-x64.installers.ticket | 安装包票据 |
-| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/SHA256.txt) | 上述五个附件的摘要 |
-
+| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) | 上述五个附件的摘要 |
 
 EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。
 
-首次安装请下载 EXE。提供以 v0.5.0 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。
+首次安装请下载 EXE。提供以 v0.5.1 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。
 
-[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.5.1/INSTALL-AGENT.md)
+[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md)
 
-
-可选增量包：v0.5.0 的匹配 ZIP → v0.5.1，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/AskSolver-desktop-win-x64.from-c4902af5babfe6ffef8e93572362b3de3c9ce8492289373dbda81c4719463614.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/AskSolver-desktop-win-x64.from-c4902af5babfe6ffef8e93572362b3de3c9ce8492289373dbda81c4719463614.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/SHA256.delta.txt)。差分附件已验证，不代表每个旧客户端都可自动消费；请按本版发行说明及实际更新器能力选择传输。
+可选增量包：v0.5.1 的匹配 ZIP → v0.5.2，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-desktop-win-x64.from-616b537783dfe7224a4cf222823c46a9d52ed60324e603c0b829dd35f8e9b9fd.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-desktop-win-x64.from-616b537783dfe7224a4cf222823c46a9d52ed60324e603c0b829dd35f8e9b9fd.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.delta.txt)。差分附件已验证，不代表每个旧客户端都可自动消费；请按本版发行说明及实际更新器能力选择传输。
 
 ### v0.3.9 已撤回
 
@@ -93,7 +91,7 @@ git diff --check
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$exe = Join-Path $proof 'public/AskSolver-0.5.1-win-x64.exe'
+$exe = Join-Path $proof 'public/AskSolver-0.5.2-win-x64.exe'
 @{ status = (Get-AuthenticodeSignature -LiteralPath $exe).Status.ToString()
    sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
 } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath (Join-Path $proof 'publisher.json')
