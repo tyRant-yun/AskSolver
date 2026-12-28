@@ -183,7 +183,8 @@ export function researchService(
             throw problem("VIEW_UNAVAILABLE", "没有已选研究节点");
           const focus = local.focus;
           const revision = local.revision;
-          const result = await evidence(focus);
+          const verify = local.verifyEvDisplay && attemptScope(local) && local.signal;
+          const result = await evidence(focus, verify ? { signal: verify } : undefined);
           if (focus !== local.focus || revision !== local.revision)
             throw problem("VIEW_UNAVAILABLE", "当前画面已切换");
           return { focus, revision, ...result };
@@ -245,8 +246,14 @@ export function researchService(
             selected.combo = row.combo;
           }
         }
-        if(n.valueStatus==="stored-deferred"&&q.panel==="ev")
-          n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
+        // A typed EV presentation must name the evaluated policy, never the
+        // deferred identity obtained when checking strategy and reach.
+        if(q.panel==="ev" && (n.valueStatus==="stored-deferred" ||
+          (n.valueStatus==="deferred" && attemptScope(local)))) {
+          local?.guardRead?.();
+          n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal,selected.seat)).observation;
+          local?.guardRead?.();
+        }
         const initialPath = await studies.researchIndices(q.studyId, q.path);
         if (!allowed() || (!local && !access.enabled()))
           throw problem("INFORMATION_RESTRICTED", "演示授权已关闭");

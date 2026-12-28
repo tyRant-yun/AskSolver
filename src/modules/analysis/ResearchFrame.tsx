@@ -23,19 +23,33 @@ const reply = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(false), message: z.string() }),
 ]);
 
+function useViewer() {
+  const [focus, publish] = useState<Focus | null>(null);
+  const [issue, report] = useState<FocusIssue>("choose");
+  const archive = useRef<Presentation["previousValues"]>(undefined);
+  return { focus, publish, issue, report, archive };
+}
+type Panel = { slot: 0 | 1; view: Presentation };
+
 export function ResearchFrame({ children }: { children: ReactNode }) {
   const {locale}=useProductLocale();
   const route = useLocation();
   const [originalIssue, setOriginalIssue] = useState<FocusIssue>("choose");
-  const [shownIssue, setShownIssue] = useState<FocusIssue>("choose");
   const [original, set] = useState<Focus | null>(null);
-  const [shown, setShown] = useState<Focus | null>(null);
-  const [screen, show] = useState<Presentation>();
-  const focus = screen ? shown : original;
+  // At most one previous presentation stays mounted during a transition.
+  // Each panel owns its focus and values. Unmount cleanup from one panel
+  // must never clear the other panel's authenticated selection.
+  const viewers = [useViewer(), useViewer()] as const;
+  const [panels, show] = useState<Panel[]>([]);
+  const screen = panels.at(-1);
+  const viewer = screen && viewers[screen.slot];
+  const focus = viewer ? viewer.focus : original;
   const [sharing, share] = useState(false);
   const [notice, say] = useState("");
   const current = useRef(focus);
   const visibleArchive = useRef<Presentation["previousValues"]>(undefined);
+  const mounted = useRef<Panel | undefined>(undefined);
+  const afterRollback = useRef<(() => void) | null>(null);
   const lastRendered=useRef<{id:string;actual:ActualPresentation}|null>(null);
   const [,bumpProof]=useState(0);
   function clearProof(id?:string){
@@ -43,8 +57,12 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   }
   useLayoutEffect(() => {
     current.current = focus;
+    mounted.current = screen;
+    const complete = afterRollback.current;
+    afterRollback.current = null;
+    complete?.();
     if(lastRendered.current&&!matchesProofFocus(focus,lastRendered.current.actual))clearProof();
-  }, [focus]);
+  }, [focus, panels]);
   useEffect(() => {
     if (!sharing) return;
     let closed = false,
@@ -114,8 +132,8 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   // The embedded view is local to this tab, independent of external grants.
   const pending = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    show(undefined);clearProof();
-    return () => pending.current?.();
+    show([]);clearProof();
+    return () => { pending.current?.(); afterRollback.current?.(); afterRollback.current = null; };
   }, [route.key]);
   const display: Display = {
     current: () => current.current,
@@ -130,9 +148,12 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           return;
         }
         clearProof();
+        const previous = mounted.current;
+        const slot = previous?.slot === 0 ? 1 : 0;
+        const archive = previous ? viewers[previous.slot].archive : visibleArchive;
         const retained: Presentation = {
           ...command,
-          previousValues: previousPresentationValues(visibleArchive.current, current.current, command),
+          previousValues: previousPresentationValues(archive.current, current.current, command),
           invalidateProof: () => clearProof(command.id),
         };
         const fail = () => finish("failed");
@@ -146,13 +167,21 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           const proven=!!proof&&!!command.proofTarget&&JSON.stringify(proof)===JSON.stringify(command.proofTarget)&&matchesProofFocus(f,proof);
           const actual=command.proofTarget&&!proven?null:f;
           if(proven&&actual&&proof)lastRendered.current={id:command.id,actual:proof};
-          show(actual ? retained : undefined);
-          resolve(actual);
+          if (actual) {
+            show([{slot, view:retained}]);
+            resolve(actual);
+          } else {
+            // Keep AgentThread in navigation mode until the previous panel
+            // is committed. A failed ACK must not look like a manual switch.
+            afterRollback.current = () => resolve(null);
+            show(previous ? [previous] : []);
+          }
         }
         pending.current = fail;
         signal.addEventListener("abort", fail, { once: true });
-        setShown(null);
-        show({ ...retained, finish });
+        viewers[slot].publish(null);
+        const candidate = {slot, view:{ ...retained, finish }} satisfies Panel;
+        show(previous ? [previous, candidate] : [candidate]);
       });
     },
   };
@@ -163,15 +192,16 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           <div style={{ display: screen ? "none" : "contents" }}>{children}</div>
         </VisibleArchive.Provider>
       </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
-      {screen && (
-        <PublishFocusIssue.Provider value={setShownIssue}><ObservedFocus.Provider value={shown}><PublishFocus.Provider value={setShown}>
-          <VisibleArchive.Provider value={visibleArchive}>
+      {panels.map(({slot, view}) => (
+        <div key={view.id} style={{display:screen?.slot === slot ? "contents" : "none"}}>
+        <PublishFocusIssue.Provider value={viewers[slot].report}><ObservedFocus.Provider value={viewers[slot].focus}><PublishFocus.Provider value={viewers[slot].publish}>
+          <VisibleArchive.Provider value={viewers[slot].archive}>
           <ArchiveWorkspace
-            workspaceKey={screen.id}
-            study={screen.study}
+            workspaceKey={view.id}
+            study={view.study}
             profile="solutions"
-            initialPath={screen.initialPath}
-            presentation={screen}
+            initialPath={view.initialPath}
+            presentation={view}
             navigation={
               <div className="hu-nav-controls rl-present-controls">
                 <strong>{locale==="en"?"AI explanation":"AI 讲解"}</strong>
@@ -179,7 +209,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => {
                     pending.current?.();clearProof();
-                    show(undefined);
+                    show([]);
                   }}
                 >
                   {locale==="en"?"Back to original view":"返回原画面"}
@@ -189,7 +219,8 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           />
           </VisibleArchive.Provider>
         </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
-      )}
+        </div>
+      ))}
       {createPortal(
         <div
           style={{ display: "contents" }}
@@ -199,7 +230,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           }
         >
           <ResearchBubble
-            issue={screen ? shownIssue : originalIssue}
+            issue={viewer ? viewer.issue : originalIssue}
             display={display}
             focus={focus}
             sharing={sharing}

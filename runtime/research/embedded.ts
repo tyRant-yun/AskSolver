@@ -84,6 +84,8 @@ import {hash} from "../store.ts";
 import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} from "./research-subject.ts";
 
 export type LocalView = {
+  /** Only the server's post-render verification can request this re-read. */
+  verifyEvDisplay?: boolean;
   focus: ResearchFocus | null;
   revision?: string;
   guardRead?: () => void;
@@ -564,7 +566,7 @@ export function embeddedAgent(
             const fresh=await Promise.race([
               // This is the real post-display view.current read, including any
               // selected combo. Reuse that exact receipt in executeTool below.
-              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard}),
+              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard,verifyEvDisplay:proof.panel==="ev"}),
               cancelled,
             ]);
             verifyGuard();

@@ -108,7 +108,7 @@ const question = askAgent.parse({
 });
 test("a spoken physical hand can differ from the presented combo, without stealing board cards", () => {
   const target = (text: string) => specifiedTarget({
-    ...question, focus: { ...focus, combo: "7s7c" }, question: text,
+    ...question, focus: { ...focus, seat: 0, combo: "7s7c" }, question: text,
   });
   assert.deepEqual(target("还是这手黑桃7红桃7，亏多少？"), {kind:"combo", combo:"7h7s"});
   assert.deepEqual(target("我拿梅花A方块K，行动EV？"), {kind:"combo", combo:"AcKd"});

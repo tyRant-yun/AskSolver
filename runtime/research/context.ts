@@ -112,13 +112,13 @@ function format(action: string) {
 }
 type Reader = ReturnType<typeof observations>;
 export function viewEvidence(reader: Reader) {
-  return async (f: ResearchFocus) => {
+  return async (f: ResearchFocus, verifyEv?: {signal:AbortSignal}) => {
     const { studyId, path, seat, combo, hand } = f;
     const { observation: node, report } = await reader.inspect(
       studyId,
       path,
       combo || hand ? seat : undefined,
-      true, false, undefined, seat,
+      true, f.panel === "ev" && !!verifyEv, verifyEv?.signal, seat,
     );
     const rootPotBb = node.metricFacts.quality.rootPotBb;
     const line: string[] = node.ledgerFacts?.history.map(step=>
