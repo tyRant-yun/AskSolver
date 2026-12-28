@@ -21,10 +21,34 @@
 
 ## Node Lock
 
-支持资源预检通过且可完整回读的受管理翻后窗口，上游到达固定。想观察我方首注变化，root 取下注前的河牌节点，path 取对手面对该下注的决策节点，两者均从原始研究根算起。要检验更早街的偏差，回到对应原始节点另行预览；没有完整后续街或超预算不能省略分支，不能用局部结果代替整树。
+先确认需要可导航的河牌派生档，还是想在同一窗口比较两种策略。两者均保留原档，固定观察根之前的到达。仅接受已登记、可读的 `policy-lossless-1` 原始精确策略，编码为 `raw-average-fp32`。旧值档、量化档、已锁定的派生档不能作为新锁定来源。不要传 `referencePolicy`。
 
-- 先查两处 node.inspect。lockReference.policy 为 exact 时省略 referencePolicy。decoded 需说明量化策略并获用户明确接受，才填 referencePolicy 为 decoded。unsupported 或缺失停在读解。检查菜单确有目标动作。
-- constraint.preview 示例（仅适用根在河牌、动作 1 为目标下注），{"studyId":"原摘要","root":[],"path":[1],"rounds":80,"mode":"equilibrium","rule":{"kind":"aggregate","action":"fold","deltaPp":8}}。aggregate 按原相容联合到达调整百分点，重算后实际到达下的频率可能不同。ev 规则另加正的 temperature 按损失分配。manual 规则用 rows 映射实体组合到各动作概率，按 0–1 填完整分布。不要把全范围偏差直接平摊给每手。区分 equilibrium 受限均衡和 response 对固定策略求回应。aggregate 只支持 equilibrium。aggregate 或 response 时检查 frozenAncestors，说明为保持基准到达冻结了哪些同席前序决策。
-- 按 combo.inspect 响应里规范化后的 combo 作为手填键，actions 的原始标签作为列名，别写翻译后的名称。ev 的 temperature 与节点底池相乘决定损失尺度，不能自行把它当成 bb。response 返回的是固定策略回应，核对实际轮次及 responseComparison 的 seat。原树若是量化编码，referencePolicy 只在已明确获准后添加。
-- 先检查预览可行性与实际变化，再按主流程提交。对照最好用同窗、同算法、同预算的零偏差，分开报告重算漂移。node.compare 输入 studyId、path、otherStudyId、otherPath，派生根用 otherPath:[]，原节点用 path:原窗口根。先核对来源、菜单、范围和质量，INCOMPARABLE 时停下解释。频率差报百分点，EV 差报 bb，分别说明约束内外偏差。
-- 读 result.quality.solution.targets 中的 reference（原频率）、target（要求）、onReference（原到达下实现值）和 achieved（调整到达下频率）。零偏差也会产生局部重算漂移。分别拿原档与每个派生做 node.compare，确认两次 before 是同一基准、同窗同参数，再用两个 after 算实验差。不要把任意两个兄弟档强塞给比较工具。用 [桌面联动](show.md) 讲解单个派生档时说明画面和实验差的基准。
+用户在桌面开启计算权限后，带 `studyId` 重查 `capabilities.get` 和 `node.inspect`。核对窗口根 `root`、锁定点 `path` 的到达、行动席、牌面和原始动作顺序。两条路径均从原档根算起，`root` 是 `path` 的前缀。要观察首注变化，从下注前开始重算。先做 `constraint.preview`，核对计划、来源、资源与用户预算，再按主流程提交。无法完整展开、超预算或缺少授权时停下说明。
+
+### 配对报告
+
+- 翻牌、转牌、河牌均先核对 `lock.paired.version` 和目标节点的 `lockReference.paired` 同为 `node-lock/2`。只读授权不显示这项能力。翻牌和转牌的 `lockReference.policy` 可能是 `unsupported`，这个字段只判断普通河牌派生档。双人、等有效后手、无抽水，原档来源为 CPU（`cpu-physical-average/2`）或 Resident（`resident-policy/1`），窗口使用 CPU FP64。检查 `qualityBasis`，原始 GPU 检查点缺少质量评价时不能由窗口诊断推定收敛。
+- `paired.policySha256` 取自 `lockReference.sourcePolicySha256`，与档案 `studyId` 分开核对。照录锁点 `actor` 和完整有序 `actions`。只用 `manual.rows`，按规范实体组合和原动作名指定 0–1 的频率。可锁部分动作，全填时总和为 1。额外锁点 `extra` 逐点填 path、actor、actions、rows，限同席且不重复。共最多 8 个锁点，`observe` 最多 8 条附加观察路径，每条路径最多 24 步。没有附加项时传空数组。
+- 以下只演示 `constraint.preview` 结构。将两个示例摘要换成实际回执，逐项确认动作下标 1 后轮到 IP 且菜单恰为 fold、call，组合可达，用户明确要求该频率和实验模式。
+
+```json
+{
+  "studyId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "root":[],"path":[1],"rounds":1,"mode":"response",
+  "rule":{"kind":"manual","rows":{"9hTd":{"fold":0.75}}},
+  "paired":{
+    "version":"node-lock/2",
+    "policySha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "actor":1,"actions":["fold","call"],"extra":[],"observe":[],"targetPctPot":0.1
+  }
+}
+```
+
+- `response` 固定原对手与干预后对手，各求一次最佳回应，`rounds:1`。区分 `responseComparison.adaptationBb`（面对同一改动对手的调整收益）与 `deltaBb`（未锁席 locked 减 baseline）。`equilibrium` 在同窗分别重求无锁和受限策略，最多 4096 轮。核对 `bothMet` 和 `deltaBoundsBb`，区间含零时不判定利弊。
+- 成功后核对 `job.get` 的 `result.version`、原档和路径、引擎与证据摘要。收益以匹配底池平分为零点，勿叠加局部差值。区分 `source` 原策略、`fixed` 只替换锁定行和两侧计算结果。零到达时不解释条件 EV。报告没有新 `studyId`，不能用 `node.compare` 或 `view.show` 当作派生档。
+
+### 河牌派生档
+
+- 需要 `lock.policyWindow` 为 `policy-explicit-river-window/1`，观察根和锁定点均在河牌，`lockReference.policy` 为 `exact`，省略 `paired`。最多 1000 轮。例如根在河牌、动作 1 为目标下注时，`constraint.preview` 可用 `{"studyId":"原摘要","root":[],"path":[1],"rounds":80,"mode":"equilibrium","rule":{"kind":"aggregate","action":"fold","deltaPp":8}}`。
+- aggregate 仅支持 equilibrium，按原相容联合到达调整百分点。ev 另加正 temperature，与节点底池相乘决定损失尺度。manual 用实体组合和原动作名填完整分布。区分受限均衡 equilibrium 和固定对手回应 response，检查 frozenAncestors。
+- 成功后将原档窗口根与派生档根 `[]` 做 `node.compare`，原档在前并要求 `requireRelation:"direct-derivation"`。遇到 INCOMPARABLE 停止归因。核对 `result.quality.solution.targets` 中的 reference（原频率）、target（要求）、onReference（原到达下实现值）和 achieved（新到达下频率）。用同窗同预算的零偏差重算区分重算漂移，额外计算仍需授权。详见[桌面联动](show.md)。
