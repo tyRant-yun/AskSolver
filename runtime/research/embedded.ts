@@ -3,7 +3,7 @@ import {publicLockDetail} from "./lock-budget.ts";
 import type {PolicyLimitDetail} from "../../contracts/solver/policy-evaluation.ts";
 import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
-import {EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
+import {closeReportEv, EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
 import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
@@ -481,6 +481,7 @@ export function embeddedAgent(
     let simple = true;
     let basis: unknown[] | undefined;
     let contributions: string | undefined;
+    const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     const local: LocalView = {
       focus: q.focus,
@@ -499,6 +500,15 @@ export function embeddedAgent(
           (proof.panel==="ev"&&proof.identity.actor!==target.seat)||proof.identity.seat!==target.seat||proof.panel!==target.panel||
           proof.hand!==target.hand||keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
           throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
+        // Re-authentication for display must not silently substitute a different
+        // archive context, action menu or encoding after the strategy read.
+        if (proof) {
+          const position = hash([proof.identity.studyId,path]);
+          const prior = verifiedDecisions.get(position) ??
+            (currentIdentity && hash([currentIdentity.studyId,currentIdentity.path])===position ? currentIdentity : undefined);
+          if (prior && !sameImmutable({...prior,seat:proof.identity.seat},proof.identity))
+            throw problem("EVIDENCE_MISMATCH","The research position changed before display.");
+        }
         const endAck = latency.begin("displayAck", undefined, undefined, id);
         type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
         let published=false;
@@ -532,6 +542,7 @@ export function embeddedAgent(
             const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
               JSON.stringify(f.path)===JSON.stringify(path)&&
               (target.seat===undefined||f.seat===target.seat)&&
+              (target.panel!=="composition"||target.combo||target.hand||(!f.combo&&!f.hand))&&
               (!target.hand||(f.hand===target.hand&&!f.combo))&&
               (!target.combo||keyOf(f.combo)===keyOf(target.combo));
             if(!matches){end({status:"stale"});return;}
@@ -738,6 +749,10 @@ export function embeddedAgent(
     }
     let initialRef: ReturnType<RecoveryTracker["track"]>;
     if(first?.ok){
+      // The authenticated question-time node is also a valid first menu.
+      const initialMenu = menuFields.safeParse((first.data as {node?:unknown}).node);
+      if (q.focus && initialMenu.success)
+        menus.set(menuKey(q.focus), {ok:true, data:initialMenu.data});
       budget.verified("view.current");
       lifecycle?.setBudget(budget.receipt());
       lifecycle?.freeze(first.data,local.revision);
@@ -864,7 +879,6 @@ export function embeddedAgent(
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
-    const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
@@ -1103,6 +1117,20 @@ export function embeddedAgent(
         const id=evidenceIdentity(result.data);
         if(!id||!currentIdentity||!sameImmutable(currentIdentity,id)||id.valueAvailability!=="fixed-policy-ready")
           result={ok:false,code:"EVIDENCE_MISMATCH",message:"Supplementary value does not match the current strategy."};
+      }
+      if (result.ok && name==="combo.contributions" && latestHand) {
+        // A policy sheet can be read from a deferred node. Check it against
+        // the separately materialized hand before publishing any chart.
+        const prior = evidenceIdentity(latestHand);
+        const row = latestHand as {combo?:string;strategy?:unknown;ev?:number|null};
+        if (prior && prior.studyId===valueInput.studyId && prior.seat===valueInput.seat &&
+            hash(prior.path)===hash(valueInput.path) && keyOf(row.combo)===keyOf(valueInput.combo)) {
+          const actual = evidenceIdentity(result.data);
+          const sheet = (result.data as {result:{nodeEv:number;weights:number[]}}).result;
+          if (!actual || !sameImmutable(prior,actual) || !isDeepStrictEqual(row.strategy,sheet.weights) ||
+              row.ev!=null && !closeReportEv(row.ev,sheet.nodeEv))
+            result={ok:false,code:"EVIDENCE_MISMATCH",message:"The contribution sheet disagrees with the verified hand."};
+        }
       }
       if(deadline?.aborted&&!result.ok){expiredValueWaits.add(waitKey);result={ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"This answer stopped waiting for the shared fixed-policy evaluator; another UI subscriber may continue. No value was returned."};}
 

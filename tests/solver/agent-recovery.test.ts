@@ -427,6 +427,8 @@ test("429 after verified evidence stops; warm Continue reauthenticates and reuse
     assert.equal(b.state, "complete", JSON.stringify(next));
     assert.equal(f.reads, 1);
     assert.equal(p.bodies.length, 3);
+    assert(!p.bodies[2].tools?.some((tool: any) =>
+      ["line_read", "view_show"].includes(tool.function.name)));
     assert(b.evidence.some((e) => e.read === "verified-reuse"));
     const duplicate = parsedLines(
       await (

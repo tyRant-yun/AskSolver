@@ -29,13 +29,21 @@ export async function resolveLine(
   studyId: string,
   steps: (number | string)[],
   visit: Visit,
+  start: NodeInput["path"] = [],
 ) {
-  const path: NodeInput["path"] = [],
+  const path: NodeInput["path"] = [...start],
     line: string[] = [];
   for (const step of steps) {
     const parent = await visit({ studyId, path: [...path] });
     if (!parent.ok) return parent;
-    const { actor, kind, actions } = menu.parse(parent.data);
+    const parsed = menu.safeParse(parent.data);
+    if (!parsed.success)
+      return {
+        ok: false as const,
+        code: "EVIDENCE_MISMATCH",
+        message: "无法核实行动菜单。",
+      };
+    const { actor, kind, actions } = parsed.data;
     const options = actions.map((a) => (actor === 0 ? "OOP:" : "IP:") + a);
     if (typeof step === "string" && deal.test(step) && kind === "chance") {
       line.push(step);
@@ -43,7 +51,11 @@ export async function resolveLine(
       continue;
     }
     const index = typeof step === "number" ? step : options.indexOf(step);
-    if (actor === null || !options[index])
+    if (
+      actor === null ||
+      !options[index] ||
+      options.indexOf(options[index]) !== options.lastIndexOf(options[index])
+    )
       return {
         ok: false as const,
         code: "INVALID_PATH",
