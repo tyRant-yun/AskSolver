@@ -1,4 +1,4 @@
-import { readingGroups } from "../../../contracts/research-coach";
+import { hasGroupFrequencies, readingGroups } from "../../../contracts/research-coach";
 import { useProductLocale } from "../../i18n/product-locale";
 import { rangeGap, type CoachCoverage } from "./coach-coverage";
 
@@ -6,6 +6,8 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
   const { locale } = useProductLocale();
   const t = (zh: string, en: string) => (locale === "en" ? en : zh);
   const { state, missing, observed, canContinue } = coverage;
+  const rangeOnly = missing.length === 1 && missing[0] === rangeGap &&
+    coverage.readings.some(r=>r.data.proof.projection==="incomplete" && hasGroupFrequencies(r));
   const quality = coverage.readings[0]?.data.proof.sourceQuality;
   const groupsMissing = missing.includes("GROUP_EVIDENCE_UNAVAILABLE");
   const groupValuesMissing = missing.includes("GROUP_VALUES_UNAVAILABLE");
@@ -57,7 +59,9 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
         </>
       ) : (
         <>
-          <b>{t("本轮未完整回答", "This answer is incomplete")}</b>
+          <b>{rangeOnly
+            ? t("部分范围数据缺失", "Range evidence is incomplete")
+            : t("本轮未完整回答", "This answer is incomplete")}</b>
           {missing.includes("DEFENSE_HAND_UNAVAILABLE") && (
             <div>{t("未核实这手牌在所问下注后的策略。", "This hand’s strategy facing the requested bet is unverified.")}</div>
           )}
@@ -77,7 +81,7 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
           )}
           {missing.includes(rangeGap) && !groupsMissing && (
             <div>
-              {t(
+              {rangeOnly ? t("结论限于有读数的组合，缺失权重未知。", "Only observed combos are covered. Missing weights are unknown.") : t(
                 "范围数据不全。只能解读有读数的部分，缺失不能按零算。",
                 "Range evidence is incomplete. Only available readings can be used. Missing values are unknown.",
               )}

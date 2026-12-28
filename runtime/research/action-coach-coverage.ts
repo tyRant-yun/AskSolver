@@ -35,12 +35,9 @@ const equalTarget = (
   a.kind === "combo" && b.kind === "combo"
     ? key(a.combo) === key(b.combo)
     : a.kind === "hand" && b.kind === "hand" && a.hand === b.hand;
-export function specifiedTarget(
-  q: z.infer<typeof askAgent>,
-): ActionResponseQuery["target"] | undefined {
-  if (q.selection?.combo) return { kind: "combo", combo: q.selection.combo };
+export function namedSubjects(question: string) {
   const physical = [
-      ...namedCards(q.question).matchAll(
+      ...namedCards(question).matchAll(
       /(?:^|[^A-Za-z0-9])((?:[2-9TJQKA][cdhs]){2})(?![A-Za-z0-9%])/giu,
     ),
   ]
@@ -53,23 +50,38 @@ export function specifiedTarget(
     )
     .filter((x) => studyCombo.safeParse(x).success);
   const combos = [...new Set(physical.map(key))];
-  if (combos.length === 1) return { kind: "combo", combo: combos[0] };
-  if (combos.length > 1) return;
   const hands = [
     ...new Set(
       [
-        ...q.question.matchAll(
-          /(?:^|[^A-Za-z0-9])([2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/giu,
+        ...namedCards(question).matchAll(
+          /(?:^|[^A-Za-z0-9])([2-9TJQKA]{2}[so]?)(?![A-Za-z0-9]|\s*(?:[%％]|bb\b))/giu,
         ),
       ]
         .map(
           (x) => x[1].slice(0, 2).toUpperCase() + x[1].slice(2).toLowerCase(),
         )
+        .map(h=>h.length===3 && !handClass.safeParse(h).success ? h[1]+h[0]+h[2] : h)
         .filter((x) => handClass.safeParse(x).success),
     ),
   ];
+  return {combos, hands};
+}
+export function specifiedTarget(
+  q: z.infer<typeof askAgent>,
+): ActionResponseQuery["target"] | undefined {
+  if (q.selection?.combo) return { kind: "combo", combo: q.selection.combo };
+  const {combos,hands}=namedSubjects(q.question);
+  if (combos.length === 1) return { kind: "combo", combo: combos[0] };
+  if (combos.length > 1) return;
   if (hands.length === 1) return { kind: "hand", hand: hands[0] };
   if (hands.length > 1) return;
+  const pair = /这对([二两三四五六七八九十2-9TJQKA])/iu.exec(q.question);
+  if (pair && q.focus?.combo) {
+    const rank = "223456789T"["二两三四五六七八九十".indexOf(pair[1])] ?? pair[1].toUpperCase();
+    const c = q.focus.combo;
+    if (c[0] === rank && c[2] === rank) return {kind:"combo",combo:c};
+    return;
+  }
   // Deictic hand request is only grounded in the verified current selection.
   if (/(?:这手|这张|this hand|selected hand)/iu.test(q.question)) {
     if (q.focus?.combo) return { kind: "combo", combo: q.focus.combo };

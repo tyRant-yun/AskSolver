@@ -5,6 +5,8 @@ import { askAgent } from "../../contracts/research-agent.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 import { turnBudget } from "../../runtime/research/turn-budget.ts";
 import {
+  currentNumericPlan,
+  comparedSubjects,
   sameDisplayedNumericScope,
   storedValueCheck,
 } from "../../runtime/research/numeric-coach.ts";
@@ -44,6 +46,30 @@ test("class evidence allows a concrete member, but not another class or seat", (
     sameDisplayedNumericScope(i, { kind: "range" }, { ...i, combo: "AdKd" }),
   );
   assert(!sameDisplayedNumericScope(i, { kind: "range" }, { ...i, seat: 0 }));
+});
+
+test("two named hands use one parent and only the legal suited variants", () => {
+  const q = askAgent.parse({
+    turn:randomUUID(),config:{provider:"compatible",model:"local",key:"",
+      endpoint:"http://127.0.0.1:3100/chat/completions",grant:{read:"library",plans:false}},
+    question:"我看 89s 就一对八，怎么反而比 99 更敢接？帮我把三种同花的跟注率、权益和跟注 EV 拆开看看，差在哪儿？",
+    focus:{...i,panel:"strategy"},history:[],
+  });
+  const id = {...i,version:"asksolver-harness/1",gameId:"b".repeat(64),contextId:"c".repeat(64),
+    rootBoard:["8d","3s","4h"],board:["8d","3s","4h","2c"],actor:1,kind:"decision",
+    actions:["fold","call"],scope:"complete-tree",encoding:"raw-average-fp32",evaluatorSha256:null,
+    archiveKind:"policy-lossless-1",valueAvailability:"deferred"};
+  const evidence={focus:q.focus,node:{...id,harnessIdentity:id}};
+  const plan=currentNumericPlan(q,evidence);
+  assert.equal(plan?.request.name,"range.analyze");
+  assert.deepEqual((plan?.request.input as {groups:{id:string}[]}).groups.map(g=>g.id),
+    ["98s","99","9c8c","9h8h","9s8s"]);
+  assert(sameDisplayedNumericScope(i,plan!.target,{...i,combo:"8c9c"}));
+  assert(!sameDisplayedNumericScope(i,plan!.target,{...i,combo:"8c9d"}));
+  assert.equal(currentNumericPlan({...q,question:"OOP "+q.question},evidence),undefined);
+  assert.equal(comparedSubjects("99 挡住了哪些比 89s 更差的牌？"),undefined);
+  assert.equal(comparedSubjects("跟 33 % 底池的下注，99 更好吗？"),undefined);
+  assert.deepEqual(comparedSubjects("比较 9♣8♣ 和 9♦8♦ 的 EV"),{kind:"combos",combos:["8c9c","8d9d"]});
 });
 
 test("failed EQ never replays history or a provider draft as evidence", async () => {

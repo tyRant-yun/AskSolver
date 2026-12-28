@@ -1,4 +1,55 @@
 /* Composition stays inside the assistant panel and uses native product tokens. */
+#rl-research-assistant .rl-policy-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  border-radius: 10px;
+  background: color-mix(in srgb,currentColor 5%,transparent);
+  padding: 3px;
+  gap: 3px;
+}
+#rl-research-assistant .rl-policy-switch button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  padding: 4px 2px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+#rl-research-assistant .rl-policy-switch button[aria-pressed="true"] {
+  background: var(--study-panel);
+  border-color: var(--line);
+  font-weight: 700;
+}
+#rl-research-assistant .rl-lock-policy {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background: var(--study-panel);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.rl-lock-combos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(58px,1fr));
+  gap: 4px;
+}
+.rl-lock-combos:has(> :nth-child(16):last-child) {
+  grid-template-columns: repeat(4,minmax(0,1fr));
+}
+.rl-policy-stack {
+  display: flex;
+  height: 10px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.rl-lock-policy-row {
+  display: grid;
+  grid-template-columns: 9px minmax(0,1fr) auto;
+  gap: 6px;
+  align-items:center;
+  font-variant-numeric: tabular-nums;
+}
+.rl-lock-policy-row i {height:9px;border-radius:3px;}
 .rl-agent-presentation {
   display: grid;
   gap: 10px;

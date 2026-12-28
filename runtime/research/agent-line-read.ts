@@ -17,7 +17,7 @@ const lineInput = z
     studyId: range.studyId,
     start: z
       .enum(["root", "current", "beforeBet"])
-      .describe("root 从本档根还原；current 从提问位置继续。当前面对下注，查对手这笔下注的构成用 beforeBet，path=[]、seat=对手、read=groups，最多 8 组，不估值不切屏。"),
+      .describe("root 从本档根还原；current 从提问位置继续。下注前底池 bb × 百分数即下注到额 cbb，必须核对实际菜单。当前面对下注，查对手这笔下注的构成用 beforeBet，path=[]、seat=对手、read=groups，最多 8 组，不估值不切屏。"),
     path: z
       .array(z.union([displayInput.shape.path.element, z.literal("IP:bet-pot"), z.string().regex(/^(OOP|IP):(bet|raise)$/)]))
       .max(24)
@@ -58,7 +58,7 @@ export const lineTool = {
   },
 };
 
-export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。当前面对下注问阻断或更大对子为何更少跟，先一起读取防守两类牌，再用 line_read(start=beforeBet,path=[],seat=对手,read=groups,show=false,includeValues=false) 一次核对最相关的两三个听牌、诈唬候选在这笔下注中的实际份额 betComposition，sampleLimit=2。不要把对手当当前行动席。只举有实质权重的例子，极少见的候选不作主因。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。口述过牌后对方打满池，直接用 OOP:check、IP:bet-pot，按真实菜单换算，切勿猜金额。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，能否跟注按需传 includeValues=true 查 hand.actionEv。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
+export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。当前面对下注问阻断或更大对子为何更少跟，先一起读取防守两类牌，再用 line_read(start=beforeBet,path=[],seat=对手,read=groups,show=false,includeValues=false) 一次核对最相关的两三个听牌、诈唬候选在这笔下注中的实际份额 betComposition，sampleLimit=2。不要把对手当当前行动席。只举有实质权重的例子，极少见的候选不作主因。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。口述过牌后对方打满池，直接用 OOP:check、IP:bet-pot，按真实菜单换算，切勿猜金额。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，实体牌问权益、能否跟注或盈亏时在同一个 line_read 传 includeValues=true 查 hand.eq 和 hand.actionEv。明确问行动取舍且允许估值时一并核对。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
 
 // Do not let a generic model success message contradict a negative ACK.
 // Keep independent explanation clauses when the model also reports UI success.
