@@ -97,6 +97,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
   const { node, combo, seat, jointMass, strategy, actionEv, ev } = data.data;
   if (!jointMass || node.actor !== seat || !strategy || !node.frequencies)
     return;
+  const handEv = ev ?? attribution.safeParse(parts).data?.nodeEv;
   const lines = [
     node.board.join(" ") +
       " · " +
@@ -104,9 +105,8 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
       combo +
       " · 底池 " +
       node.potBb +
-      " bb · 单手 EV " +
-      value(ev??attribution.safeParse(parts).data?.nodeEv??null) +
-      " bb",
+      " bb" +
+      (handEv == null ? " · 本条组合回执未提供单手 EV" : " · 单手 EV " + value(handEv) + " bb"),
   ];
   for (const [i, name] of node.actions.entries())
     lines.push(
@@ -120,7 +120,11 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
           : " · 动作 EV " + value(actionEv[i]) + " bb"),
     );
   const metrics = data.data.comboMetricFacts;
-  if (metrics) lines.push("存档策略类型：" + metrics.kind + "；支持动作EV极差（固定后续策略，并非全局误差界）：" + value(metrics.supportedActionEvSpreadBb) + " bb");
+  if (metrics) {
+    lines.push("存档策略类型：" + metrics.kind);
+    if (metrics.supportedActionEvSpreadBb != null)
+      lines.push("支持动作 EV 极差（固定后续策略）" + value(metrics.supportedActionEvSpreadBb) + " bb，不代表全局误差界。");
+  }
   if (parts) {
     const { totalEv, parts: rows } = attribution.parse(parts);
     lines.push("按首个动作和终局拆分 · 加权合计 " + value(totalEv) + " bb");

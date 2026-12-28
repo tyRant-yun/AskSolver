@@ -203,6 +203,10 @@ test("combo evidence separates range, individual strategy and terminal buckets",
   });
   assert.match(metrics!, /过牌 · 范围 99.100% · 单手 98.800% · 动作 EV 26.190/);
   assert.match(metrics!, /摊牌（含输赢）/);
+  const strategyOnly = comboMetrics({ ...row, ev: null, actionEv: null });
+  assert.match(strategyOnly!, /本条组合回执未提供单手 EV/);
+  assert.doesNotMatch(strategyOnly!, /未知 bb/);
+  assert.match(comboMetrics({ ...row, ev: 0 })!, /单手 EV 0\.000 bb/);
   assert.equal(comboMetrics({ ...row, jointMass: 0 }), undefined);
 });
 

@@ -292,6 +292,19 @@ export function pairedExplanation(p: PairedBrief, en = false) {
         (p.bothMet
           ? text("两侧均达目标", "Both targets met")
           : text("未同时达标", "Both targets were not confirmed")),
+    ...(p.mode === "equilibrium"
+      ? [text(
+          "窗口半 NashConv（占窗口起始底池） · 无锁基线 ",
+          "Window half NashConv (% of initial window pot) · baseline ",
+        ) + value(p.baseline.restrictedPct) + text("%，受限策略 ", "%, constrained strategy ") +
+          value(p.locked.restrictedPct) + text(
+            "%，解除约束后重评同一策略 ",
+            "%, same strategy re-evaluated without the lock ",
+          ) + value(p.locked.unlockedPct) + text(
+            "%。重评没有重新求解，也不代表原档的整体误差。",
+            "%. Re-evaluation is not a fresh solve or an estimate of global archive error.",
+          )]
+      : []),
     ...(p.deltaBoundsBb
       ? [
           text("收益差界 [", "Payoff difference bounds [") +

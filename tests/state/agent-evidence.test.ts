@@ -44,7 +44,7 @@ describe("Agent research evidence", () => {
     const html = render(focus);
     expect(html).toContain("40.1%");
     expect(html).toContain("92.2%");
-    expect(html).toContain("58%");
+    expect(html).toContain(">58.0%<");
     expect(html).toContain("6.6%");
     expect(html).toContain("−0.003734");
     expect(html).toContain('data-current="true"');
@@ -68,7 +68,7 @@ describe("Agent research evidence", () => {
     const html = render(focus, missing);
     expect(html).not.toContain("−0.003734");
     expect(html).not.toContain("最高 EV");
-    expect(html).toContain("0.000100%");
+    expect(html).toContain(">0.0001%<");
     expect(html).toContain("—");
   });
 });
