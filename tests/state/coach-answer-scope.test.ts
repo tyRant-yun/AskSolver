@@ -18,7 +18,7 @@ import { analyzeRange } from "../../runtime/research/range-matrix";
 import { turnBudget } from "../../runtime/research/turn-budget";
 import { comboHand, comboKey } from "../../src/modules/analysis/workbench-data";
 import { AgentResult } from "../../src/modules/analysis/AgentResult";
-import { actionCheck } from "../../src/modules/analysis/CoachContributions";
+import { actionCheck, HandEvCheck } from "../../src/modules/analysis/CoachContributions";
 import {
   coachCoverage,
   rangeGap,
@@ -406,6 +406,15 @@ it("checks signed contributions against a same-combo action, never filling missi
       }),
     );
   const html = answer([4, 3.2]);
+  const call = (ev:number|null) => renderToStaticMarkup(createElement(HandEvCheck, {
+    question:"跟进去的钱是怎么亏掉的？",
+    visuals:[visual.parse({...v,actions:["fold","call"],actionEv:[4,ev],
+      contributions:{...s,actions:["fold","call"]}})],
+  }));
+  expect(call(3.2)).toContain("摊牌 +3.200 bb");
+  expect(call(3.2)).toContain("跟注频率 20%");
+  expect(call(null)).toBe("");
+  expect(call(4)).toBe("");
   expect(html).toContain("整手策略 EV +3.840 bb");
   expect(html).toContain("摊牌 +3 bb · 对手弃牌 +0.35 bb · 本方弃牌 -0.15 bb");
   expect(html).toContain("+3.200 bb ÷ 80% ≈ 动作 EV +4.000 bb");

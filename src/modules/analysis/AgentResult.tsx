@@ -143,7 +143,7 @@ export function AgentResult({
     </details>
   );
   const controls = { focus, disabled, display, edit };
-  const evCheck = hasSheet && !noChart(question ?? "") && <HandEvCheck visuals={visuals}/>;
+  const evCheck = hasSheet && !noChart(question ?? "") && <HandEvCheck visuals={visuals} question={question}/>;
   const evidence = visuals.map((v, i) => (
     <AgentEvidence {...controls} key={i} v={v} />
   ));

@@ -49,20 +49,24 @@ export function actionCheck(
   return { weighted, p, actual };
 }
 
-export function HandEvCheck({ visuals }: { visuals: Visual[] }) {
+export function HandEvCheck({ visuals, question = "" }: { visuals: Visual[]; question?:string }) {
   const { locale } = useProductLocale();
   const hands = visuals.filter((v) => v.kind === "strategy" && v.contributions);
   const v = hands[0];
   if (hands.length !== 1 || v?.kind !== "strategy" || !v.contributions)
     return null;
   const s = v.contributions;
-  // Show the predominant branch without silently picking one side of a mix.
-  const i = s.weights.findIndex((p) => p > 0.5);
+  // Only condition a rare branch on its own mass when its action EV
+  // reconciles. Never divide a range subtotal by the group's action rate.
+  const asksCall = /跟注|跟进|跟了|跟完|跟这|跟要|跟的|跟下|\bcall(?:ing)?\b/iu.test(question)
+    && s.actions.includes("call");
+  const i = asksCall ? s.actions.indexOf("call") : s.weights.findIndex((p) => p > 0.5);
   const rows = s.parts.filter((row) => row.action === i);
   const actual = v.actionEv?.[i];
   const audit = actionCheck(s, i, actual);
   if (
     !s.combo ||
+    (asksCall && !audit) ||
     !rows.length ||
     s.weights[i] > 1 ||
     v.ev == null ||
@@ -79,13 +83,15 @@ export function HandEvCheck({ visuals }: { visuals: Visual[] }) {
         {t("整手策略 EV", "Hand strategy EV")} {displayBb(v.ev)}
       </b>
       <div>
-        {t("最常走的分支", "Most frequent line")} ·{" "}
+        {asksCall ? t("每次跟注的 EV 构成", "EV per call") : t("最常走的分支", "Most frequent line")} ·{" "}
         {agentActionLabel(s.actions[i])} ·{" "}
         {rows
-          .map((row) => names[row.outcome] + " " + signed(row.ev))
+          .map((row) => names[row.outcome] + " " + (asksCall ? displayBb(row.ev / s.weights[i]) : signed(row.ev)))
           .join(" · ")}
       </div>
-      <div>
+      {asksCall && audit ? <div>
+        {t("跟注频率", "Call frequency")} {resultFrequency(audit.p,audit.p < 0.001 ? 4 : undefined)} · {t("跟注 EV", "Call EV")} {displayBb(audit.actual)}
+      </div> : <div>
         {t("加权贡献", "Weighted contribution")}{" "}
         {displayBb(sum(rows.map((r) => r.ev)))}
         {audit ? (
@@ -109,7 +115,7 @@ export function HandEvCheck({ visuals }: { visuals: Visual[] }) {
                 )}
           </>
         )}
-      </div>
+      </div>}
       {s.fixed &&
         t(
           "按原档固定策略评估，未重新求解。",
