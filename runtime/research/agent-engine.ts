@@ -367,7 +367,7 @@ export async function runAgent(
   const compatibleWire = allowCoachWire && effectiveConfig.provider==="compatible";
   const catalog=createCoachWireCatalog(q,evidence,authorizedTools,!allowCoachWire);
   const compactResponse=catalog.mode==="verified-decision-coach"||catalog.mode==="verified-line-coach";
-  const projectResult=(data:unknown)=>projectionBudget.project(data,{compactActionResponse:compactResponse});
+  const projectResult=(data:unknown)=>projectionBudget.project(data,{compactActionResponse:compactResponse,sampleCards:true});
   const project=(data:unknown)=>projectResult(data).data;
   const coachGuidance=researchSubject.kind==="resolved"
     ?coachEvidenceGuidance({kind:researchSubject.metric.kind,source:"current"}):undefined;
@@ -401,6 +401,7 @@ export async function runAgent(
           : instructions(guidanceTools,q.question)) +
         (isStudyRead?"\n\n"+(guidanceTools.has("view_show")?presentationInstructions+"\n\n":"")+coachInstructions(guidanceTools.has("view_show")):"") +
         (lineOrigin?"\n\n"+lineGuidance:"") +
+        "\n分组示例按 sampleCards 逐手解释。high 含公共牌，未成对就说没成对。straightDraw 的 double-gutshot 是双卡顺，completingRanks 是名义成顺点数，不保证获胜。不同听牌同组只说顺听，不把一种听牌套给全组。" +
         "\n\n" + standaloneAnswerInstruction + "\n\n" + replyLanguageInstruction(q.uiLocale),
     },
   ];

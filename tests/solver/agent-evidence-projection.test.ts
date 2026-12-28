@@ -123,6 +123,33 @@ function fixture() {
   };
   return rangeAnalyzeResult.parse(result);
 }
+test("provider separates draw types by visible combo within its byte cap", () => {
+  const src = fixture();
+  src.proof.identity = {
+    ...identity,
+    rootBoard: ["Qs", "8h", "4d"],
+    board: ["Qs", "8h", "4d", "Ac"],
+    path: [0, 0, "Ac"],
+  };
+  src.groups = src.groups.slice(0, 1);
+  const g = src.groups[0];
+  g.filter.allOf = [];
+  g.samples = ["JdTd", "KsTs"].map((combo) => ({ ...g.samples[0], combo }));
+  const p = projectPublicEvidence(src, { sampleCards: true });
+  const data = p.data as any;
+  assert.deepEqual(data.sampleCards.JdTd, {
+    made: "高牌",
+    high: "A",
+    straightDraw: "double-gutshot",
+    completingRanks: ["9", "K"],
+  });
+  assert.equal(data.sampleCards.KsTs.straightDraw, "gutshot");
+  assert.deepEqual(data.sampleCards.KsTs.completingRanks, ["J"]);
+  const raw = projectPublicEvidence(src);
+  assert.deepEqual(projectPublicEvidence(src, {sampleCards:true,maxBytes:raw.projectedBytes}).data, raw.data);
+  assert.equal((projectPublicEvidence(src, {sampleCards:true,maxBytes:128}).data as any).sampleCards, undefined);
+});
+
 test("typed repetitive-group projection retains source proof, samples, action order, exact zeros and missing values", () => {
   const src = fixture(),
     result = projectPublicEvidence({ ok: true, data: src }),

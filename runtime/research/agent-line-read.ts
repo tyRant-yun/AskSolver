@@ -293,7 +293,7 @@ export async function readDecisionLine(
     if (q.includeValues && !allowGroupValues)
       evidence.values = "按本题授权和选牌范围，仅查分组策略，未请求分组 EV/EQ。";
     evidence.range = projectPublicEvidence(result.data, {
-      maxBytes: 36000,
+      maxBytes: 36000, sampleCards: true,
     }).data;
     panel = "composition";
   } else {

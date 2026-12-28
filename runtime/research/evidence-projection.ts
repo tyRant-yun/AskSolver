@@ -1,3 +1,4 @@
+import { classifyCombo } from "../../src/modules/analysis/hand-classification.ts";
 import {
   rangeAnalyzeResult,
   rangeContrastResult,
@@ -21,7 +22,7 @@ export type EvidenceProjection = {
   // NOT that the solver covered every legal row or materialized every value.
   complete: boolean;
 };
-type Options = { maxBytes?: number; compactActionResponse?: boolean };
+type Options = { maxBytes?: number; compactActionResponse?: boolean; sampleCards?: boolean };
 type Group = RangeAnalyzeResult["groups"][number];
 const bytes = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value) ?? "null", "utf8");
@@ -78,6 +79,36 @@ function group(
       : {}),
   };
 }
+// Nominal completions are properties of individual hands, never of a whole
+// filter. Add only samples already exposed to the provider, within its byte cap.
+function sampleCardFacts(src: RangeAnalyzeResult | RangeContrastResult) {
+  const board = src.proof.identity.board;
+  const groups = "groups" in src ? src.groups : [src.left, src.right];
+  const cards = new Map<string, unknown>();
+  for (const group of groups) {
+    for (const { combo, availability, jointMass } of group.samples) {
+      if (cards.size >= 12) break;
+      if (availability !== "available" || !jointMass || cards.has(combo))
+        continue;
+      const hand = classifyCombo(combo, board, true);
+      if (!hand) continue;
+      const ranks = new Set(
+        [...board, combo.slice(0, 2), combo.slice(2)].map((c) => c[0]),
+      );
+      cards.set(combo, {
+        made: hand.made,
+        ...(hand.made === "高牌"
+          ? { high: [..."AKQJT98765432"].find((r) => ranks.has(r)) }
+          : {}),
+        straightDraw: hand.straightDraw?.kind ?? null,
+        completingRanks:
+          hand.straightDraw?.completions.map((c) => c.rank) ?? [],
+      });
+    }
+  }
+  return Object.fromEntries(cards);
+}
+
 function matrixProjection(
   src: RangeAnalyzeResult | RangeContrastResult,
   samples: boolean,
@@ -332,7 +363,16 @@ export function projectPublicEvidence(
   if (analyze.success || contrast.success) {
     const src = analyze.success ? analyze.data : contrast.data!;
     // Do the column encoding even for small inputs when it is advantageous.
-    const compact = wrap(matrixProjection(src, true, true), wrapped);
+    const columns = matrixProjection(src, true, true);
+    const compact = wrap(columns, wrapped);
+    if (opts.sampleCards) {
+      const sampleCards = sampleCardFacts(src);
+      if (Object.keys(sampleCards).length) {
+        const base = bytes(compact) < originalBytes ? columns : src;
+        const enriched = valid(wrap({ ...base, sampleCards }, wrapped), true);
+        if (enriched) return enriched;
+      }
+    }
     if (bytes(compact) < originalBytes) {
       const exact = valid(compact, true);
       if (exact) return exact;
