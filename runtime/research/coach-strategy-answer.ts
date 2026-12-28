@@ -47,6 +47,7 @@ export function visibleStrategy(
   policy: ValuePolicy,
   extra?: unknown,
   verifiedEquity?: number,
+  includeRange = false,
 ) {
   const id = evidenceIdentity(current),
     v = view.safeParse(current);
@@ -96,6 +97,10 @@ export function visibleStrategy(
     fields.push("EQ " + pct(verifiedEquity));
   if (policy.ev.show && policy.ev.eager && hand?.ev != null)
     fields.push("EV " + Number(hand.ev.toFixed(6)) + " bb");
+  const range = v.data.node.frequencies;
+  if (includeRange && hand && range?.length === id.actions.length &&
+      Math.abs(range.reduce((a,b)=>a+b,0)-1) <= 0.0001)
+    fields.push(en ? "Range" : "整体范围", ...id.actions.map((a,j) => label(a,en) + " " + pct(range[j])));
   return [
     id.seat ? "IP" : "OOP",
     hand?.combo ?? (en ? "Range" : "整体范围"),

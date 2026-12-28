@@ -2,6 +2,8 @@ import { z } from "zod";
 import { operations, type ResearchReply } from "../../contracts/research.ts";
 import { type HarnessNodeIdentity } from "../../contracts/research-harness.ts";
 import { studyCombo } from "../../contracts/solver/offline-study.ts";
+import { verifiedDefense } from "./coach-value-policy.ts";
+import type { defenseRequest } from "./numeric-coach.ts";
 import { displayInput, resolveLine } from "./agent-line.ts";
 import { projectPublicEvidence } from "./evidence-projection.ts";
 import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
@@ -28,7 +30,7 @@ const lineInput = z
     combo: studyCombo.optional().describe("单手必填。contributions 同时查单手行动 EV 和终局构成。"),
     groups: range.groups.optional().describe("仅 groups 必填。沿用 range_analyze 筛选，清除单手选择。"),
     sampleLimit: range.sampleLimit,
-    includeValues: range.includeValues,
+    includeValues: range.includeValues.describe("combo 同时给目标范围频率和实体手牌策略。明确到额后问能否跟注或行动 EV 时传 true，按本轮权限查目标行动 EV。只要频率传 false。"),
     show: z
       .boolean()
       .optional()
@@ -55,7 +57,7 @@ export const lineTool = {
   },
 };
 
-export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；若再问自己面对哪档下注且有多档，先问尺度，明确后再追加 IP:bet-to:实际到额、切回 seat=0。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
+export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。满池是过牌前 potBb × 100 cbb。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，能否跟注按需传 includeValues=true 查 hand.actionEv。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
 
 // Do not let a generic model success message contradict a negative ACK.
 // Keep independent explanation clauses when the model also reports UI success.
@@ -125,6 +127,34 @@ const ackFields = z.object({
   referenceComparison: z.boolean().optional(),
 });
 
+// The line shorthand and individual tools both return this authenticated
+// combo receipt. Count only the named child, never an earlier/current hand.
+export function defenseReading(
+  origin: HarnessNodeIdentity,
+  request: NonNullable<ReturnType<typeof defenseRequest>>,
+  data: unknown,
+) {
+  const id = evidenceIdentity(data, origin.seat);
+  const result = handFields.extend({ node: nodeFields, confirmedLine: z.string().array() }).safeParse(data);
+  if (!id || !result.success || !request.bet || id.studyId !== origin.studyId ||
+      id.gameId !== origin.gameId || id.contextId !== origin.contextId || id.actor !== origin.seat ||
+      id.archiveKind !== origin.archiveKind || id.scope !== origin.scope || id.encoding !== origin.encoding ||
+      !equal(id.board,origin.board) || !equal(id.path.slice(0,-2),origin.path) ||
+      id.path.length !== origin.path.length + 2 || !id.actions.includes("call")) return;
+  const row = result.data;
+  if (!equal(row.confirmedLine.slice(-2), ["OOP:check", "IP:" + request.bet]) ||
+      key(row.combo) !== key(request.combo) || row.seat !== origin.seat ||
+      !equal(row.node.path,id.path) || !equal(row.node.actions,id.actions) ||
+      row.strategy.length !== id.actions.length) return;
+  const rates = row.node.frequencies;
+  return {
+    range: !!rates && rates.length === id.actions.length &&
+      rates.every(x => x >= 0 && x <= 1) && Math.abs(rates.reduce((a,b)=>a+b,0)-1) < 0.0001,
+    actionEv: ["archived-ready", "fixed-policy-ready"].includes(id.valueAvailability) &&
+      row.actionEv?.length === id.actions.length && row.actionEv.every(Number.isFinite),
+  };
+}
+
 type LineReply =
   | Extract<ResearchReply, { ok: false }>
   | {
@@ -145,6 +175,9 @@ async function resolveDecision(
   if (start.length + q.path.length > 96)
     return { ok: false as const, code: "INVALID_PATH", message: "路径过长。" };
   const privateCards: string[] = q.combo?.match(/../g) ?? [];
+  let parent: HarnessNodeIdentity | undefined;
+  let parentPotBb: number | undefined;
+  let facing: { action: string; frequency: number; identity: HarnessNodeIdentity } | undefined;
   const visit = async (at: { studyId: string; path: (number | string)[] }): Promise<ResearchReply> => {
     // A non-acting viewer can authenticate a parent menu but cannot supply
     // the other seat's target identity. Re-read the actual decision for it.
@@ -165,6 +198,16 @@ async function resolveDecision(
     )
       return mismatch;
     const next = q.path[at.path.length - start.length];
+    if (next?.startsWith("IP:bet-to:") && at.path.length + 1 === start.length + q.path.length) {
+      parent = evidenceIdentity(result.data, 1);
+      parentPotBb = n.data.potBb;
+      if (parent && (!equal(parent.actions, n.data.actions) || !equal(parent.path, at.path) ||
+          !(n.data.absoluteReach && n.data.absoluteReach > 0))) return mismatch;
+      const i = n.data.actions.indexOf(next.slice(3));
+      const frequency = n.data.frequencies?.[i];
+      if (parent && frequency != null && frequency >= 0 && frequency <= 1)
+        facing = { action: next, frequency, identity: parent };
+    }
     if (
       new Set([...board, ...privateCards]).size !== board.length + privateCards.length ||
       (n.data.kind === "chance" &&
@@ -208,6 +251,7 @@ async function resolveDecision(
     id.contextId !== origin.contextId ||
     id.archiveKind !== origin.archiveKind ||
     id.encoding !== origin.encoding ||
+    id.scope !== origin.scope ||
     !equal(id.rootBoard, origin.rootBoard) ||
     !equal(id.path, at.path) ||
     !equal(id.board, node.board) ||
@@ -216,7 +260,7 @@ async function resolveDecision(
     id.actor !== q.seat
   )
     return mismatch;
-  return { ok: true as const, at, node, id, line };
+  return { ok: true as const, at, node, id, line, parent, parentPotBb, facing };
 }
 
 export async function readDecisionLine(
@@ -226,12 +270,16 @@ export async function readDecisionLine(
   execute: Read,
   {
     allowShow,
+    showDefense,
     allowGroupValues,
     requestedCombo,
+    defense,
   }: {
     allowShow: boolean;
+    showDefense?: boolean;
     allowGroupValues: boolean;
     requestedCombo?: string;
+    defense?: ReturnType<typeof defenseRequest>;
   },
 ): Promise<LineReply> {
   let input: unknown;
@@ -271,6 +319,7 @@ export async function readDecisionLine(
     start: q.start,
     confirmedSteps: line.line,
   };
+  const defending = defense && q.read === "combo";
   let panel: "strategy" | "composition" | "ev";
   if (q.read === "node") {
     panel = "strategy";
@@ -299,10 +348,21 @@ export async function readDecisionLine(
   } else {
     const hand = { ...requested, combo: q.combo! };
     const parts = q.read === "contributions";
-    const result = await execute("combo.inspect", {
-      ...hand,
-      includeValues: parts || !!q.includeValues,
-    });
+    if (defense && !verifiedDefense(origin, resolved.parent, id, defense.bet))
+      return { ok: false, code: "INVALID_PATH", message: "请核对过牌后的准确下注到额，不用其他尺度或当前节点代替。" };
+    if (defense?.potBb !== undefined && resolved.parentPotBb !== defense.potBb) return mismatch;
+    if (defending && resolved.facing) evidence.facing = resolved.facing;
+    const includeValues = defending
+      ? defense.allowValues && (q.includeValues ?? defense.requireEv)
+      : parts || !!q.includeValues;
+    if (defending && !includeValues)
+      evidence.values = "仅核实策略频率，未读取行动 EV。";
+    let result = await execute("combo.inspect", { ...hand, includeValues });
+    if (defending && includeValues && !result.ok &&
+        ["POLICY_VALUE_UNAVAILABLE", "POLICY_VALUE_WAIT_EXPIRED", "POLICY_VALUE_RESOURCE_LIMIT", "POLICY_VALUE_TIMEOUT"].includes(result.code)) {
+      evidence.values = { ...result, note: "行动 EV 未核实，仅查同一目标的策略。不要重试估值。" };
+      result = await execute("combo.inspect", { ...hand, includeValues: false });
+    }
     if (!result.ok) return result;
     if (!matches(result.data)) return mismatch;
     const reach = z
@@ -322,7 +382,11 @@ export async function readDecisionLine(
       row.data.strategy.length !== id.actions.length
     )
       return mismatch;
-    evidence.hand = { ...row.data, identity: evidenceIdentity(result.data) };
+    const actual = evidenceIdentity(result.data)!;
+    if (defending && includeValues && (!["archived-ready", "fixed-policy-ready"].includes(actual.valueAvailability) ||
+        row.data.actionEv?.length !== id.actions.length || !row.data.actionEv.every(Number.isFinite)))
+      evidence.values ??= { code: "VALUE_UNAVAILABLE", message: "行动 EV 不全，不得推算或补零。" };
+    evidence.hand = { ...row.data, identity: actual };
     panel = parts ? "ev" : "strategy";
     if (parts) {
       // The contribution reader rechecks archive report support (including legacy archives).
@@ -348,12 +412,15 @@ export async function readDecisionLine(
       };
     }
   }
-  if (!q.show || !allowShow)
+  // Only an explicit user display request for this verified target can fill
+  // an omitted show flag. A model-provided false stays read-only.
+  const show = q.show ?? (defending && showDefense);
+  if (!show || !allowShow)
     return {
       ok: true,
       data: {
         ...evidence,
-        display: { status: q.show ? "not-authorized" : "not-requested" },
+        display: { status: show ? "not-authorized" : "not-requested" },
       },
     };
   const reply = await execute("view.show", {

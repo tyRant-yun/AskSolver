@@ -228,6 +228,17 @@ export function confirmsReadMenu(
   // Never convert or replace the returned range, combo or proof identity.
   return sameImmutable(menu, { ...prior, seat: prior.actor });
 }
+// Pending evidence treats a physical pair as unordered. Do not normalize
+// actual receipt/query hashes or collapse strategy and value requests.
+export function readCoverageKey(name: ResearchOperation, input: unknown, strategyOnly = false) {
+  if (name === "combo.inspect") {
+    const q = operations[name].safeParse(input);
+    if (q.success) return name + hash({
+      ...q.data, combo: q.data.combo.match(/../g)!.sort(), includeValues: !strategyOnly && !!q.data.includeValues,
+    });
+  }
+  return name + hash(input);
+}
 function replayInput(
   name: ResearchOperation,
   input: unknown,
@@ -664,14 +675,15 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       }
       const entry = replayInput(name, input),
         key = entry ? entry.operation + entry.querySha256 : name + hash(input);
+      const gap = name === "combo.inspect" ? readCoverageKey(name, input) : key;
       if (!result.ok) {
         const code = safeCodes.test(result.code)
           ? result.code
           : "RESEARCH_FAILED";
-        failed.set(key, code);
+        failed.set(gap, code);
         return;
       }
-      failed.delete(key);
+      if (name !== "combo.inspect") failed.delete(gap);
       if (!receipt || (!entry && name !== "view.current")) return;
       const target = (entry?.input ?? q.focus) as {
         seat?: 0 | 1;
@@ -711,6 +723,16 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
         querySha256: entry?.querySha256 ?? hash({}),
         read: proof.cache === "verified-reuse" ? "verified-reuse" : read,
       });
+      if (name === "combo.inspect") {
+        const row = jsonObject(result.data);
+        if (row.blocked !== true && typeof row.jointMass === "number" && row.jointMass > 0) {
+          failed.delete(gap);
+          // A fresh combined read also carries the hand strategy. The reverse
+          // does not hold: a strategy receipt cannot repair a missing value.
+          if (failed.size && Array.isArray(row.strategy) && row.strategy.length === identity.actions.length)
+            failed.delete(readCoverageKey(name,input,true));
+        }
+      }
       refs.set(key, ref);
       if (entry) {
         replay.set(key, entry);
@@ -746,7 +768,7 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
         ["deferred", "stored-deferred", "absent", "error"].includes(identity.valueAvailability)
       )
         failed.set(
-          key,
+          gap,
           identity.valueAvailability === "absent"
             ? "VALUE_ABSENT_IN_ARCHIVE"
             : "VALUE_UNAVAILABLE",

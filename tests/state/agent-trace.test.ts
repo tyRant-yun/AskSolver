@@ -46,6 +46,17 @@ describe("Agent trace and answer lead", () => {
     expect(html).toContain("77777777");
     expect(html).not.toContain("<details open");
   });
+  it("keeps failed attempts in a completed trace without claiming missing evidence", () => {
+    const b = turnBudget({ provider: "compatible", model: "fixture", key: "" }, "读取组合");
+    const html = render([
+      event,
+      { seq: 2, operation: "combo.inspect", status: "error", code: "RESEARCH_FAILED", durationMs: 1, references: [] },
+      { ...event, seq: 3, operation: "combo.inspect" },
+    ], b.receipt());
+    expect(html).toContain("次尝试失败");
+    expect(html).toContain("RESEARCH_FAILED");
+    expect(html).not.toContain("项未取得");
+  });
   it("shows a typed, readable negative receipt and excluded tool attempts", () => {
     const b = turnBudget(
       {

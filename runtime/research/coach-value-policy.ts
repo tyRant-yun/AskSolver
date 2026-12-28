@@ -105,6 +105,29 @@ export function requestedValueLine(
   return extra.length>0 && JSON.stringify(named)===JSON.stringify(extra);
 }
 
+// The sole same-street extension is check -> the named opening bet -> original
+// player. Both child menus are live inspections from this turn. Never treat a
+// provider's physical indexes or an earlier displayed result as authorization.
+export function verifiedDefense(
+  origin: HarnessNodeIdentity | undefined,
+  parent: HarnessNodeIdentity | undefined,
+  target: HarnessNodeIdentity | undefined,
+  bet: string | undefined,
+) {
+  if (!origin || !parent || !target || !bet ||
+      origin.kind !== "decision" || origin.seat !== 0 || origin.actor !== 0 ||
+      parent.actor !== 1 || parent.seat !== 1 || target.actor !== 0 || target.seat !== 0 ||
+      !target.actions.includes("call") ||
+      ![parent, target].every(i => i.kind === "decision" &&
+        i.studyId === origin.studyId && i.contextId === origin.contextId && i.gameId === origin.gameId &&
+        i.archiveKind === origin.archiveKind && i.scope === origin.scope && i.encoding === origin.encoding &&
+        JSON.stringify(i.board) === JSON.stringify(origin.board) &&
+        JSON.stringify(i.rootBoard) === JSON.stringify(origin.rootBoard))) return false;
+  const samePath = (from: HarnessNodeIdentity, to: HarnessNodeIdentity, action: string) =>
+    JSON.stringify(to.path) === JSON.stringify([...from.path, from.actions.indexOf(action)]);
+  return samePath(origin, parent, "check") && samePath(parent, target, bet);
+}
+
 export function valueLane(
   name: ResearchOperation,
   input: unknown,
