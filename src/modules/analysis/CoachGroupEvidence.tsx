@@ -43,7 +43,8 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
   const [ack,setAck]=useState(false),[status,setStatus]=useState("");
   const request=useRef<AbortController|null>(null);
   const card=useRef<HTMLElement|null>(null);
-  const matched=isGroupSource(focus,identity);
+  const panel=groups.some(g=>g.filter.allOf.some(f=>f.kind==="made"||f.kind==="flush-draw"||f.kind==="straight-draw")) ? "composition" : "strategy";
+  const matched=isGroupSource(focus,identity,panel);
   // If a human changes the study or selected node, the previous location is
   // historical. Returning to it manually does not resurrect our old ACK.
   useEffect(()=>{if(!matched){setAck(false);setStatus("");}},[matched]);
@@ -55,8 +56,8 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
     if(disabled||request.current||!canLocate)return;
     const c=new AbortController();request.current=c;setStatus(t("正在定位…","Locating…"));
     try{
-      const f=await locate({studyId:identity.studyId,path:identity.path,seat:identity.seat,panel:"strategy"},display,c.signal);
-      if(!isGroupSource(f,identity))throw Error(t("未确认来源节点。","The source node was not confirmed."));
+      const f=await locate({studyId:identity.studyId,path:identity.path,seat:identity.seat,panel},display,c.signal);
+      if(!isGroupSource(f,identity,panel))throw Error(t("未确认来源节点。","The source node was not confirmed."));
       setAck(true);setStatus("");
     }catch{
       if(!c.signal.aborted){setAck(false);setStatus(t("无法定位此节点；不会显示为当前筛选。","Could not locate this node; no active filter is claimed."));}

@@ -36,10 +36,10 @@ export function acceptAttempt(prior:z.infer<typeof turnAttempt>|undefined,curren
 // Rendered target is narrower than immutable receipt identity: the workbench
 // can show the underlying actor/node, but does not yet implement typed group
 // predicates. Never say a group filter is selected or render a fake matrix.
-export function isGroupSource(focus:Focus|null,identity:HarnessNodeIdentity){
+export function isGroupSource(focus:Focus|null,identity:HarnessNodeIdentity,panel:"strategy"|"composition"="strategy"){
   return !!focus&&focus.studyId===identity.studyId&&
     JSON.stringify(focus.path)===JSON.stringify(identity.path)&&
-    focus.seat===identity.seat&&focus.panel==="strategy"&&identity.actor===identity.seat;
+    focus.seat===identity.seat&&focus.panel===panel&&identity.actor===identity.seat;
 }
 
 import type {PresentationAck} from "../../../contracts/research-harness";

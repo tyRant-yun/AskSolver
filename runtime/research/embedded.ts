@@ -5,7 +5,7 @@ import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
 import {EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
-import {valuePolicy,hiddenValues,noValueHistory,valueLane} from "./coach-value-policy.ts";
+import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedStoredLine} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
 import {specifiedTarget} from "./action-coach-coverage.ts";
 import {comparisonIntent} from "./comparison-prefetch.ts";
@@ -864,6 +864,7 @@ export function embeddedAgent(
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
+    const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
@@ -924,7 +925,14 @@ export function embeddedAgent(
       if(lane){
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
-        if(name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
+        const explicitRunout = requestedValue?.metric==="ev" && !lifecycle?.recovery &&
+          local.revision===initialRevision && selected?.kind==="combo" &&
+          (name==="combo.inspect"||name==="combo.contributions"||
+            (name==="view.show" && (valueInput as {panel?:string}).panel==="ev")) &&
+          requestedStoredLine(q.question,currentIdentity,
+            verifiedDecisions.get(hash([valueInput.studyId,valueInput.path])),
+            valueInput.combo,selected.combo,valueInput.seat);
+        if(!explicitRunout&&name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
             hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
             (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
@@ -1306,6 +1314,10 @@ export function embeddedAgent(
             message: "研究回执与请求身份不符",
           };
         }
+      }
+      if(result.ok && name==="node.inspect" && verifiedDecisions.size<64){
+        const node=evidenceIdentity(result.data);
+        if(node?.kind==="decision")verifiedDecisions.set(hash([node.studyId,node.path]),node);
       }
       if(!result.ok&&!requestedValue&&input&&valueLane(name,input,currentPolicy))supplementFailed=true;
       if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
