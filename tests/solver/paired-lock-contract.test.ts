@@ -3,6 +3,17 @@ import assert from "node:assert/strict";
 import { z } from "zod";
 import { pairedHeader } from "../../contracts/research-paired-report.ts";
 import { lockPlan, operations } from "../../contracts/research.ts";
+import { descriptions } from "../../runtime/agent/client.ts";
+
+test("agent tools distinguish paired eligibility and result from river archive policy", () => {
+  const preview = descriptions["constraint.preview"];
+  assert.match(preview, /lockReference\.paired/);
+  assert.match(preview, /lockReference\.sourcePolicySha256/);
+  assert.doesNotMatch(preview, /For "unsupported" stop/);
+  assert.match(preview, /river archive.*"exact"/);
+  assert.match(descriptions["job.get"], /node-lock\/2.*report/);
+  assert.match(descriptions["job.get"], /result\.studyId/);
+});
 
 const actions = ["fold", "call"];
 const rows = { "9hTd": { fold: 0.75 } };
