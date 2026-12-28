@@ -4,7 +4,7 @@ import { type HarnessNodeIdentity } from "../../contracts/research-harness.ts";
 import { studyCombo } from "../../contracts/solver/offline-study.ts";
 import { verifiedDefense } from "./coach-value-policy.ts";
 import type { defenseRequest } from "./numeric-coach.ts";
-import { displayInput, resolveLine } from "./agent-line.ts";
+import { displayInput, namedPotBet, resolveLine } from "./agent-line.ts";
 import { projectPublicEvidence } from "./evidence-projection.ts";
 import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
 
@@ -18,10 +18,10 @@ const lineInput = z
       .enum(["root", "current"])
       .describe("root 从本档根按口述还原；current 从本次提问位置继续，原位追问 path=[]。"),
     path: z
-      .array(z.union([displayInput.shape.path.element, z.string().regex(/^(OOP|IP):(bet|raise)$/)]))
+      .array(z.union([displayInput.shape.path.element, z.literal("IP:bet-pot"), z.string().regex(/^(OOP|IP):(bet|raise)$/)]))
       .max(24)
       .describe(
-        displayInput.shape.path.description + " 尺度未知可传 IP:bet 等，仅返回该步真实菜单，不前进。",
+        displayInput.shape.path.description + " 过牌后他打满池直接传 IP:bet-pot，自动核对该节点实际底池与菜单。尺度未知可传 IP:bet 等，仅返回该步真实菜单，不前进。",
       ),
     seat: range.seat.describe("目标行动席 0=OOP，1=IP"),
     read: z
@@ -57,7 +57,7 @@ export const lineTool = {
   },
 };
 
-export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。满池是过牌前 potBb × 100 cbb。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，能否跟注按需传 includeValues=true 查 hand.actionEv。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
+export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。口述过牌后对方打满池，直接用 OOP:check、IP:bet-pot，按真实菜单换算，切勿猜金额。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，能否跟注按需传 includeValues=true 查 hand.actionEv。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
 
 // Do not let a generic model success message contradict a negative ACK.
 // Keep independent explanation clauses when the model also reports UI success.
@@ -197,7 +197,7 @@ async function resolveDecision(
       !equal(n.data.board, board)
     )
       return mismatch;
-    const next = q.path[at.path.length - start.length];
+    const next = namedPotBet(q.path[at.path.length - start.length] ?? "", n.data.potBb);
     if (next?.startsWith("IP:bet-to:") && at.path.length + 1 === start.length + q.path.length) {
       parent = evidenceIdentity(result.data, 1);
       parentPotBb = n.data.potBb;

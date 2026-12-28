@@ -1,4 +1,5 @@
-import { valuePolicy } from "./coach-value-policy.ts";
+import { requestedValueLine, valuePolicy, verifiedDefense } from "./coach-value-policy.ts";
+import type { HarnessNodeIdentity } from "../../contracts/research-harness.ts";
 import { z } from "zod";
 import type { askAgent } from "../../contracts/research-agent.ts";
 import {
@@ -72,22 +73,55 @@ export function namesLaterStreet(question:string, boardLength:number) {
 export function defenseRequest(q: Question, raw: unknown) {
   const origin = evidenceIdentity(raw);
   const text = q.question.normalize("NFKC");
-  const continuation = /(?:过牌|\bcheck(?:ed)?\b)(.*)/isu.exec(text)?.[1];
   if (!origin || !q.focus || q.resultJobId || origin.actor !== 0 || origin.seat !== 0 ||
       q.focus.seat !== 0 || q.focus.studyId !== origin.studyId || !same(q.focus.path, origin.path) ||
-      !origin.actions.includes("check") || theoryOnly.test(text) || namesLaterStreet(text, origin.board.length) ||
-      !continuation || !/(?:下注|打(?!开)|下了|满池|\bbets?\b)/iu.test(continuation) ||
+      !origin.actions.includes("check") || theoryOnly.test(text) || namesLaterStreet(text, origin.board.length)) return;
+  const pot = z.object({ node: z.object({ potBb: z.number().positive() }) }).safeParse(raw).data?.node.potBb;
+  return defenseTerms(q, origin, pot);
+}
+
+// A spoken bet/call → deal → check/bet can begin at the previous street.
+// Authenticate each decision against this turn's actual menus and pot sizes.
+export function dealtDefense(q: Question, origin: HarnessNodeIdentity | undefined,
+  target: HarnessNodeIdentity, combo: string | undefined,
+  lookup: (path: HarnessNodeIdentity["path"]) => { id?: HarnessNodeIdentity; pot?: number }) {
+  const selected = specifiedTarget(q);
+  if (!origin || origin.actor !== 0 || origin.seat !== 0 || !q.focus || q.resultJobId ||
+      q.focus.seat !== 0 || q.focus.studyId !== origin.studyId || !same(q.focus.path, origin.path) ||
+      selected?.kind !== "combo" || theoryOnly.test(q.question) ||
+      !namesLaterStreet(q.question, origin.board.length) ||
+      !requestedValueLine(q.question, origin, target, combo, selected.combo, 0)) return false;
+  const path = target.path;
+  const suffix = path.slice(origin.path.length);
+  if (suffix.length !== 5 || typeof suffix[0] !== "number" || typeof suffix[1] !== "number" ||
+      suffix[2] !== target.board.at(-1) || typeof suffix[2] !== "string") return false;
+  const opening = q.question.normalize("NFKC").match(/(?:我|OOP|BB|I)?\s*(?:打|下注|bet)\s*(?:了|到|至|to)?\s*(\d+(?:\.\d+)?)\s*(?:bb)?[，,\s]*(?:他|对手|BTN|IP|villain|he)?\s*(?:跟|call)/iu);
+  if (!opening) return false;
+  const amount = Number(opening[1]) * 100;
+  if (origin.actions[suffix[0]] !== "bet-to:" + Math.round(amount) ||
+      Math.abs(amount - Math.round(amount)) > 1e-7) return false;
+  const caller = lookup(path.slice(0, -4)).id;
+  const start = lookup(path.slice(0, -2)), parent = lookup(path.slice(0, -1));
+  if (!caller || caller.actor !== 1 || caller.actions[suffix[1]] !== "call" ||
+      caller.contextId !== origin.contextId || !start.id || !start.pot || start.pot !== parent.pot) return false;
+  const terms = defenseTerms(q, start.id, start.pot);
+  return !!terms?.allowValues && verifiedDefense(start.id, parent.id, target, terms.bet);
+}
+
+function defenseTerms(q: Question, origin: HarnessNodeIdentity, pot?: number) {
+  const text = q.question.normalize("NFKC");
+  const continuation = /(?:过牌|\bcheck(?:ed)?\b)(.*)/isu.exec(text)?.[1];
+  if (!continuation || !/(?:下注|打(?!开)|下了|满池|\bbets?\b)/iu.test(continuation) ||
       !/(?:跟|接|防|弃牌|对手|他|面对|\b(?:IP|BTN|call|defend|facing|villain|opponent)\b)/iu.test(continuation)) return;
   const target = specifiedTarget(q);
   if (target?.kind !== "combo") return;
   const rules = valuePolicy(text);
   const metric = requestedNumeric(text);
   const need = metric?.metric === "ev" ||
-    /(?:能|该|可以|值得|要不要|应该|还能|还要).{0,4}(?:接|跟|防)|怎么防|如何防|\b(?:can|should|could|do)\s+(?:I|we)\s+(?:still\s+)?(?:call|defend|continue)\b/iu.test(text);
+    /(?:能|该|可以|值得|要不要|应该|还能|还要|舍得|忍心).{0,4}(?:接|跟|防|扔|弃)|怎么防|如何防|\b(?:can|should|could|do)\s+(?:I|we)\s+(?:still\s+)?(?:call|defend|continue|fold)\b/iu.test(text);
   const bets = [...continuation.matchAll(
     /满池|(?:100\s*%|一倍)\s*底池|\b(?:bets?\s+(?:the\s+)?pot|pot[- ]sized? bet)\b|(?:打|下注|下了|bets?)\s*(?:了|到|至|to)?\s*(\d+(?:\.\d+)?)\s*(cbb|bb|%|成|倍)?(?![\dA-Za-z%成倍]|\.\d)/giu,
   )];
-  const pot = z.object({ node: z.object({ potBb: z.number().positive() }) }).safeParse(raw).data?.node.potBb;
   const [, amount, unit] = bets[0] ?? [];
   const scale = unit?.toLowerCase();
   const fullPot = !amount || scale === "%" && Number(amount) === 100;

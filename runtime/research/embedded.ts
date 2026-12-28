@@ -72,7 +72,7 @@ import { secretText, sameImmutable } from "./turn-recovery.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import {defenseRequest,currentNumericPlan,requestedNumeric,storedValueCheck,numericProof} from "./numeric-coach.ts";
+import {dealtDefense,defenseRequest,currentNumericPlan,requestedNumeric,storedValueCheck,numericProof} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -483,6 +483,7 @@ export function embeddedAgent(
     let basis: unknown[] | undefined;
     let contributions: string | undefined;
     const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
+    const decisionPots = new Map<string,number>();
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     let latestHand:unknown;
     const local: LocalView = {
@@ -968,7 +969,12 @@ export function embeddedAgent(
           requestedValueLine(q.question,currentIdentity,
             inspected,
             valueInput.combo,selected.combo,valueInput.seat);
-        const defenseRead = scenario==="defense-line" && name==="combo.inspect" &&
+        const defenseRead = scenario==="resolved-combo-line" && name==="combo.inspect" &&
+          !lifecycle?.recovery && local.revision===initialRevision && valueInput.seat===0 &&
+          valueInput.includeValues && inspected && dealtDefense(q,currentIdentity,inspected,valueInput.combo,path=>{
+            const key=hash([inspected.studyId,path]);
+            return {id:verifiedDecisions.get(key), pot:decisionPots.get(key)};
+          }) || scenario==="defense-line" && name==="combo.inspect" &&
           valueInput.includeValues && defense?.allowValues && !lifecycle?.recovery &&
           local.revision===initialRevision && valueInput.seat===currentIdentity?.seat &&
           keyOf(valueInput.combo)===keyOf(defense.combo) && inspected &&
@@ -1391,7 +1397,13 @@ export function embeddedAgent(
       }
       if(result.ok && name==="node.inspect" && verifiedDecisions.size<64){
         const node=evidenceIdentity(result.data);
-        if(node?.kind==="decision")verifiedDecisions.set(hash([node.studyId,node.path]),node);
+        if(node?.kind==="decision"){
+          const key=hash([node.studyId,node.path]);
+          verifiedDecisions.set(key,node);
+          const pot=(result.data as {potBb?:number}).potBb;
+          if(typeof pot==="number" && Number.isFinite(pot) && pot>0)decisionPots.set(key,pot);
+          else decisionPots.delete(key);
+        }
       }
       if(readOperations.has(name)){
         const key=readCoverageKey(name,input);

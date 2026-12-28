@@ -994,7 +994,7 @@ test("integrated service: canonical default group query, real coach event, scope
     );
     assert(
       p.bodies[0].messages[0].content.includes(
-        "Coach the player, not the engineer.",
+        "Start with the player's instinct",
       ),
     );
   } finally {

@@ -341,7 +341,7 @@ export async function runAgent(
   const allowGroupValues = valueRules.ev.access==="on-demand" && valueRules.eq.access==="on-demand" &&
     ((!q.focus?.combo && lineSubject?.kind!=="combo") || !!requestedNumeric(q.question));
   const noDisplay = /(?:别|不要|无需|不用|不必|禁止|不想|不许|不需|不能|don't|do not|never|without).{0,12}(?:调出|调到|展示|打开|点开|切换|切到|切屏|跳转|跳到|放(?:在)?一起|并排|open|show|display|switch)|只读|read.only/i.test(q.question);
-  const handNavigation = /(?:调到|切到|跳到)(?:这里|这儿|这个节点|这条线)|点开(?:这手|看看)/u.test(q.question);
+  const handNavigation = /(?:调到|切到|跳到)(?:这里|这儿|这个节点|这条线)|点开(?:这手|看看|[。！？.!?]|$)/u.test(q.question);
   const groupNavigation = /策略分组|分组策略|分组面板|放(?:在)?一起看|并排(?:展示|看)|side.by.side|strategy groups?/iu.test(q.question);
   const wantsDisplay = !noDisplay && valueRules.ev.show && valueRules.eq.show &&
     (handNavigation || /(?:调出|展示|打开|切换到|带我看|放(?:在)?一起看|并排(?:展示|看)|\b(?:open|show me|display|bring up)\b)/i.test(q.question));
@@ -1317,7 +1317,8 @@ export async function runAgent(
                 }
                 const defenseCombo = defense && name==="combo.inspect";
                 if (defenseCombo && (input as {includeValues:boolean}).includeValues) defenseValueRequested=true;
-                const read = await execute(name, input, defenseCombo ? "defense-line" : undefined);
+                const read = await execute(name, input, defenseCombo ? "defense-line" :
+                  name === "combo.inspect" ? "resolved-combo-line" : undefined);
                 if (name === "view.show") lineDisplays.add(displayKey(input));
                 // A failed child already has a trace. A plan validation failure
                 // after reading valid prefixes still needs its own disposition.

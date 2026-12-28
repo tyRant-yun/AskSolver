@@ -85,6 +85,16 @@ const headed =
 const fence = String.fromCharCode(96).repeat(3);
 
 describe("Teaching answer first", () => {
+  it("keeps the poker explanation and takeaway ahead of a figure", () => {
+    const story = "这手先弃。\n\n这个价格假设能直接摊牌。\n\n他河牌还能推，你未必能看到底牌。\n\n下一次先看跟完还剩多少后手。";
+    const html = render(story);
+    expect(html.indexOf("下一次先看")).toBeGreaterThan(0);
+    expect(html.indexOf("下一次先看")).toBeLessThan(html.indexOf('data-presentation-version="1"'));
+    const text = story + "\n\n## 核对\n\n读数。";
+    const { lead, rest } = splitAnswerForPresentation(text);
+    expect(lead.trim()).toBe(story);
+    expect(lead + rest).toBe(text);
+  });
   it("splits heading and short opening paragraph as one exact block, retains CRLF", () => {
     for (const text of [headed, headed.replaceAll("\n", "\r\n")]) {
       const p = splitAnswerLead(text);

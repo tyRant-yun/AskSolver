@@ -413,6 +413,10 @@ test(
       assert.deepEqual(a.acks, ["rendered"]);
       const b = await ask({ ...first, show: undefined }, question.replace("帮我调出", "不要调到这里，只解释"));
       assert.deepEqual(b.acks, []);
+      const c = await ask({ ...first, show: undefined }, question.replace("帮我调出这手的EV构成。","这手的EV构成帮我点开。"));
+      assert.deepEqual(c.acks, ["rendered"]);
+      const d = await ask(first, question.replace("帮我调出这手的EV构成。","说说EV构成，不要点开。"));
+      assert.deepEqual(d.acks, []);
     });
     await t.test("one tool round per question, verified receipts and observed coverage", async (t) => {
       const a = await ask(first);
@@ -457,6 +461,29 @@ test(
           operations: [a.ops, b.ops],
         }),
       );
+    });
+    await t.test("spoken previous-street bet/call binds the named turn check/bet before valuation", async () => {
+      lazy = true;
+      const read = { ...defense, start:"root", path:[...steps,...defense.path], show:false };
+      const text = "翻牌我打了 4.5，他跟。转牌 K♥ 我拿 8♦8♥ 过牌，他打满池。这手你舍得扔吗？";
+      try {
+        const ok = await ask(read, text);
+        assert.equal(ok.receipt.ok, true, JSON.stringify(ok.receipt).slice(0,250));
+        assert.equal(ok.receipt.data.hand.actionEv[1], -1.25);
+        const named = { ...read, path:[...steps,"OOP:check","IP:bet-pot"] };
+        const sized = await ask(named, text);
+        assert.equal(sized.receipt.data.hand.actionEv[1], -1.25);
+        assert.equal(sized.receipt.data.confirmedSteps.at(-1), "IP:bet-to:2900");
+        wrongPot=true;
+        try {
+          const bad = await ask(named, text);
+          assert.equal(bad.receipt.code,"INVALID_PATH");
+        } finally {wrongPot=false;}
+        for (const bad of [text.replace("4.5","3"),text.replace("满池","半池"),text.replace("K♥","K♦"),text+"不要计算EV"]) {
+          const result = await ask(read, bad);
+          assert(!result.receipt.data?.hand?.actionEv, bad);
+        }
+      } finally {lazy=false;}
     });
     await t.test("defense after a check returns range, hand, action EV and display in one round", async (t) => {
       lazy = true;
