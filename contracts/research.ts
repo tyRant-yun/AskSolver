@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { presentationPanel } from "./research-harness.ts";
+import { handClass, presentationPanel } from "./research-harness.ts";
 import { lockLimitDetail } from "./solver/lock-budget.ts";
 import { matchesPolicyLimit, policyLimitDetail } from "./solver/policy-evaluation.ts";
 import { rangeAnalyzeQuery,rangeContrastQuery } from "./research-matrix.ts";
@@ -98,6 +98,7 @@ export const operations = {
   "view.show": z.strictObject({
     ...node,
     panel: presentationPanel,
+    hand: handClass.optional(),
     seat: seat.optional(),
     combo: combo.optional(),
   }),

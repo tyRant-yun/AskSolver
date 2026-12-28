@@ -72,7 +72,7 @@ const studyGuidance=(display:boolean)=>`读解与展示
 · 行动线归因优先 range_lineage：沿真实档案前缀，检查自身权重、相容对手质量、联合份额和每步行动。缺档、阻断、零到达、量化和显示筛选是不同情况；根前不倒推。没有追溯回执时只说机制或假设，不说 Solver 已剔除某牌。
 · evBySeat 是 OOP 与 IP 两人的整体价值，绝不对应各动作。只有 combo.actionEv 或组合行的 actionEv 可按 actions 对齐。没有全范围单动作 EV 就说没有。禁止将全局误差当作局部置信区间。用简洁的短段落和要点，关键结论可加粗。实体牌只用标准牌码如 AsKd，避免工具名和长标识。selection 是本轮用户明确指定的牌，优先于历史和画面。牌类不是实体牌，无花色不猜。除非用户明确另行比较，不替换任何一张。按用户指定字数精简。
 · 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。 对策略优先档，valueStatus=deferred 表示本回执未请求固定策略求值，不代表其他窗口从未计算，更不是0；stored-deferred 表示已保存价值但尚未读取，绝不是0；先答已核实频率。解释混频、损失或纠偏有必要时，可按需用 combo_inspect 等传 includeValues=true 核对同档同节点同席同策略的值。只引用已核验值，说明质量，GPU 未全局评估要明说。查不到仍答频率。固定策略求值不是重求解。
-· ${display?"需要展示、定位或结合其他节点讲解时，核实后用 view_show。strategy 展示指定席及可达组合，非行动席仅解释范围和可用数值，不能借用行动席策略。":""}先用 capabilities_get 核实当前档的 reportCapabilities，转河行动席明确要求拆 EV 且支持 contributions 时，单手用 combo_contributions，全范围用 range_report 的 includeContributions=true 且省略 hand。每份均按首个动作×终局拆分，加权合计核对 totalEv，不能当作纯动作 EV 或摊牌胜率。普通节点仍可 deferred。发牌节点查 chance_report，按全范围解释概率${display?"，展示 report 省略 seat 和 combo。只有 status=shown 且 evidence 匹配才说已展示，referenceComparison=true 才说附原档对照。":"。"}失败给出可复查路径。`;
+· ${display?"需要展示、定位或结合其他节点讲解时，核实后用 view_show。策略或行动线矩阵看整格时传 hand（如 77、AKo），不传 combo；看具体花色才传 combo，二者互斥。strategy 展示指定席及可达组合，非行动席仅解释范围和可用数值，不能借用行动席策略。":""}先用 capabilities_get 核实当前档的 reportCapabilities，转河行动席明确要求拆 EV 且支持 contributions 时，单手用 combo_contributions，全范围用 range_report 的 includeContributions=true 且省略 hand。每份均按首个动作×终局拆分，加权合计核对 totalEv，不能当作纯动作 EV 或摊牌胜率。普通节点仍可 deferred。发牌节点查 chance_report，按全范围解释概率${display?"，展示 report 省略 seat 和 combo。只有 status=shown 且 evidence 匹配才说已展示，referenceComparison=true 才说附原档对照。":"。"}失败给出可复查路径。`;
 const rangeGuidance=`输入范围
 · OOP 3bet、IP 开池者按绝对分位描述跟注区间（如前 A% 混合 4bet 其余跟，A% 到 B% 全跟，其后弃）必须使用 threeBetBands。continueTopPct 填 B，fourBetTopPct 填 A，fourBetMixPct 填带内 4bet 比例。不要把顶端剩余比例当全局跟注率。调用后用 actions 核对 4bet + call 覆盖所有继续牌，报告两种分母。若只是跟注总量则用 threeBet。
 · explicit 如 AA,AKs:50,8c8d，权重为百分数。仅 OOP 3bet、IP 开池跟注可用 threeBet。Top 为 1326 中的启发式候选带，Mix 为带内比例，callBasis open 按开池量，all 按 1326，先扣 4bet 容量。极化、多步或花色特例用 line。各席 base 后 overrides 绝对替换，steps 按该席经历依次条件化。pct 与 rivalPct 同分母且合计不超 100，先分 25% 再跟余量的 40% 应填跟 30、竞争 25。groups 互斥且整组替换默认分配，仅目标进入下一步。trace 核对实体权重，已在树内的行动勿重复乘。`;
@@ -114,7 +114,7 @@ const embedded = {
   ...descriptions,
   "view.current": "读取本次提问的工作台选择与证据，不依赖外部共享。",
   "view.show":
-    "工作台须等 status=shown。决策节点 strategy 任一席；行动席用 ranges 展示双方权益曲线，composition 展示策略分组，lineage 展示手牌行动线到达率，ev 展示转河 EV 构成。发牌节点用 report，省略席位和手牌。先读取数字再展示。",
+    "工作台须等 status=shown。strategy/lineage 要看整格传 hand（如 77、AKs），具体花色传 combo，不得同时传入。决策节点 strategy 任一席；行动席用 ranges 展示双方权益曲线，composition 展示策略分组，lineage 展示手牌行动线到达率，ev 展示转河 EV 构成。发牌节点用 report，省略席位和手牌。先读取数字再展示。",
   "constraint.preview":
     "配对实验须查 lock.paired 和节点的 lockReference.paired，按 node-lock/2 使用手动逐组合频率。省略 paired 只预览河牌派生档，root 和 path 从原档根算起。例：对手面对下注多弃 10 个百分点，用 equilibrium 和 {kind:'aggregate',action:'fold',deltaPp:10}。仅提出计划。",
   "job.cancel":

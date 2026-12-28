@@ -549,6 +549,12 @@
     padding-top: 14px;
     border-top: 1px solid var(--line);
   }
+  /* Leave space below a short reply so the current question can align with
+     the top of the reading pane without showing the previous node's figures. */
+  & .rl-tutor-turn + .rl-tutor-turn:last-child {
+    min-height: 100%;
+    box-sizing: border-box;
+  }
   & .rl-tutor-question {
     width: fit-content;
     max-width: 95%;

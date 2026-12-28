@@ -6,6 +6,8 @@
 
 每次用 node.inspect 核实当前 actor、动作顺序与路径。需要具体手牌时，先 combo.inspect 确认 jointMass 正值。view.show 与 node.inspect 一样以真实档案摘要和物理路径定位，另加 panel。MCP 名为 view_show。
 
+策略和行动线矩阵中，玩家要看整格或全部花色时传 `hand:"77"` 或 `hand:"AKo"`，省略 `combo`，核对 `evidence.hand`。具体花色才传 `combo` 并省略 `hand`。未指定花色时不能替玩家选一个组合来代表整格，其他面板不传 `hand`。
+
 - strategy 展示决策节点的范围矩阵。指定 combo 时还可选行动席 seat。对手在行动要先展示对手视角，不能把未行动的英雄当成它。举例 {"studyId":"完整摘要","path":[],"panel":"strategy","seat":0,"combo":"KdKh"}。
 - ev 展示转牌或河牌可用的 EV 构成，针对行动席。要解读单手来源，还要用 combo.contributions，别把范围表首行当成玩家的牌。
 - ranges 展示双方权益曲线。需要比较两席时，在同一节点按席读取 range.equity，传 includeDistribution=true。十档从低到高，按相容联合到达权重加权。target 用 hand 时，一次拿到该牌类有权重的各花色和高于、等于它的范围份额。分布缺失时不要用均值猜排名。

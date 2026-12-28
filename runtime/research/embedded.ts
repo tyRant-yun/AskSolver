@@ -101,6 +101,7 @@ export type LocalView = {
     status: "shown" | "prepared";
     panel: Target["panel"];
     seat?: 0 | 1;
+    hand?: string;
     combo?: string;
   }>;
 };
@@ -335,7 +336,7 @@ export function embeddedAgent(
               status: "prepared",
               panel: target.panel,
               seat: target.seat,
-              combo: target.combo,
+              ...(target.hand?{hand:target.hand}:{}), combo: target.combo,
             };
           },
         });
@@ -496,7 +497,7 @@ export function embeddedAgent(
         const proof=parsed?.data;
         if(proof&&(proof.identity.studyId!==target.study.slice(6)||JSON.stringify(proof.identity.path)!==JSON.stringify(path)||
           (proof.panel==="ev"&&proof.identity.actor!==target.seat)||proof.identity.seat!==target.seat||proof.panel!==target.panel||
-          keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
+          proof.hand!==target.hand||keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
           throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
         const endAck = latency.begin("displayAck", undefined, undefined, id);
         type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
@@ -531,6 +532,7 @@ export function embeddedAgent(
             const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
               JSON.stringify(f.path)===JSON.stringify(path)&&
               (target.seat===undefined||f.seat===target.seat)&&
+              (!target.hand||(f.hand===target.hand&&!f.combo))&&
               (!target.combo||keyOf(f.combo)===keyOf(target.combo));
             if(!matches){end({status:"stale"});return;}
             if(!proof){end({status:"accepted",focus:f,actual:null});return;}
@@ -574,7 +576,7 @@ export function embeddedAgent(
             ]);
             verifyGuard();
             const i=fresh.ok?evidenceIdentity(fresh.data,proof.identity.seat):undefined;
-            const actual=presentationTarget.safeParse({identity:i,panel:result.actual?.panel, ...(result.actual?.combo?{combo:result.actual.combo}:{})});
+            const actual=presentationTarget.safeParse({identity:i,panel:result.actual?.panel, ...(result.actual?.hand?{hand:result.actual.hand}:{}), ...(result.actual?.combo?{combo:result.actual.combo}:{})});
             if(!fresh.ok||!actual.success||JSON.stringify(actual.data)!==JSON.stringify(proof)||JSON.stringify(actual.data)!==JSON.stringify(result.actual)){
               publish(fresh.ok?"stale":"unavailable");
               throw problem("EVIDENCE_MISMATCH","Rendered position no longer matches the authenticated archive.");
@@ -596,7 +598,7 @@ export function embeddedAgent(
           status: "shown",
           panel: target.panel,
           seat: target.seat,
-          combo: target.combo,
+          ...(target.hand?{hand:target.hand}:{}), combo: target.combo,
         };
       },
     };

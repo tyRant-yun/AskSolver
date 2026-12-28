@@ -369,7 +369,7 @@ export function HuResearchWorkbench(e: Props) {
   let [n, r] = k.useState<Tab>(e.presentation?.panel === "lineage" ? "strategy" : e.presentation?.panel ?? "strategy"),
     [i, a] = k.useState<Inspect>(`combos`),
     [o, s] = k.useState(() =>
-      e.presentation?.combo ? comboHand(e.presentation.combo) : "AA",
+      e.presentation?.combo ? comboHand(e.presentation.combo) : e.presentation?.hand ?? "AA",
     ),
     [orientation, setOrientation] = useStudyPreference(
       "riverline.path.v1",
@@ -794,6 +794,7 @@ export function HuResearchWorkbench(e: Props) {
   const requested = e.presentation?.combo;
   const strategyReady =
     D && re.length > 0 && e.metric === "strategy" &&
+    (!e.presentation?.hand || (o===e.presentation.hand && activeHand===o && !e.hero && usable.length>0)) &&
     (!requested || (i === "combos" && !!actual?.row &&
       comboKey(actual.combo) === comboKey(requested)));
   const visiblePanel = n === "strategy" && showActionLine && loadActionLine ? "lineage" : n;
@@ -811,7 +812,7 @@ export function HuResearchWorkbench(e: Props) {
         : visiblePanel === "composition" ? D && ee && e.actor === e.player
         : visiblePanel === "ranges" ? rangeReady
         : visiblePanel === "strategy" ? strategyReady : undefined,
-    {panel:visiblePanel,combo:actual?.row?.combo},
+    {panel:visiblePanel,hand:o,combo:actual?.row?.combo},
   );
   const showActions = D && !selected?.reason;
   const showHands = () => (

@@ -122,7 +122,7 @@ export function OfflineTurnWorkbenchSource({
     () =>
       presentation?.combo
         ? { hand: comboHand(presentation.combo), combo: presentation.combo }
-        : {},
+        : presentation?.hand ? {hand:presentation.hand} : {},
   );
   const [reportPosition, setReportPosition] = useState<string | null | undefined>(
     presentation?.panel === "report" ? null : undefined,

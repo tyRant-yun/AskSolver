@@ -35,6 +35,7 @@ export function matchesLocatedFocus(
     JSON.stringify(shown.path) === JSON.stringify(semanticPath) &&
     shown.panel === command.panel &&
     (command.seat === undefined || shown.seat === command.seat) &&
+    (!command.hand || (shown.hand === command.hand && !shown.combo)) &&
     (!command.combo ||
       shown.combo?.match(/../g)?.sort().join("") ===
         command.combo.match(/../g)?.sort().join(""))

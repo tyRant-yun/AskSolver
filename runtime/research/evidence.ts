@@ -182,6 +182,8 @@ export function bindEvidence(
     case "view.show": {
       const a = ref(r.evidence);
       expect(a, ref(q));
+      if (readObject(r.evidence).hand !== q.hand || (q.hand && a.combo))
+        throw problem("EVIDENCE_MISMATCH", "展示回执与请求的手牌类别不符");
       return [a];
     }
     case "theory.lookup": {

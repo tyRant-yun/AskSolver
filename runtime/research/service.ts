@@ -206,7 +206,9 @@ export function researchService(
         const sameGrant = access.capture();
         let { observation: n } = await read.inspect(q.studyId, q.path,undefined,false,false,local?.signal,q.seat);
         const study = "study-" + q.studyId;
-        let selected: { seat?: 0 | 1; combo?: string } = {};
+        if(q.hand && (q.combo || (q.panel!=="strategy" && q.panel!=="lineage")))
+          throw problem("INVALID_INPUT","手牌类别仅用于策略或行动线矩阵，请勿同时指定具体组合。");
+        let selected: { seat?: 0 | 1; combo?: string; hand?: string } = {};
         if(q.panel==="ev" || q.panel==="report"){
           const caps=n.reportCapabilities??await reportSupport(studies,q.studyId,false);
           if(q.panel==="report"?!caps.chance:!caps.evBreakdown)
@@ -235,7 +237,12 @@ export function researchService(
               "请选择可达决策节点的行动席，EV 构成仅支持转牌与河牌",
             );
           selected = { seat: q.seat ?? n.actor };
-          if (q.combo) {
+          if (q.hand) {
+            const { report } = await read.inspect(q.studyId, q.path, selected.seat,false,false,local?.signal);
+            if (!report?.rows.some(r=>r.handClass===q.hand && !r.blocked && r.jointMass>0))
+              throw problem("COMBO_NOT_FOUND", "此手牌类别缺少有效到达");
+            selected.hand = q.hand;
+          } else if (q.combo) {
             const { report } = await read.inspect(q.studyId, q.path, selected.seat,false,false,local?.signal);
             const reversed = q.combo.slice(2) + q.combo.slice(0, 2);
             const row = report?.rows.find(
@@ -310,7 +317,7 @@ export function researchService(
         if(local?.authorizationScopeSha256&&local.guardRead&&local.signal&&q.panel!=="report"){
           const i=n.harnessIdentity;
           if(!i)throw problem("EVIDENCE_MISMATCH","The archive cannot prove an authenticated display identity.");
-          const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.combo?{combo:selected.combo}:{})});
+          const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.hand?{hand:selected.hand}:{}),...(selected.combo?{combo:selected.combo}:{})});
           if(!parsed.success||i.kind!=="decision"||i.studyId!==q.studyId||
             JSON.stringify(i.path)!==JSON.stringify(q.path)||i.seat!==selected.seat||(q.panel==="ev"&&i.actor!==selected.seat))
             throw problem("EVIDENCE_MISMATCH","The display target is not the authenticated decision.");

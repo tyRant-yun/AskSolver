@@ -23,6 +23,7 @@ export type Target = {
   initialPath: string;
   panel: z.infer<typeof presentationTarget>["panel"];
   seat?: 0 | 1;
+  hand?: string;
   combo?: string;
   /** Only a trusted, authenticated embedded decision target has this proof. */
   proofTarget?: z.infer<typeof presentationTarget>;
@@ -105,6 +106,7 @@ export function presentation(now = Date.now, timeout = 15000) {
     return {
       status: "shown" as const,
       panel: target.panel,
+      ...(target.hand?{hand:target.hand}:{}),
       combo: target.combo,
       seat: target.seat,
     };

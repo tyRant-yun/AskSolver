@@ -2,7 +2,8 @@ import {z} from "zod";
 import {studyCombo} from "./solver/offline-study.ts";
 import {actionId,canonicalNodeTarget,evidenceProof,fraction,harnessVersion,mass,metricNumber,physicalCard,rowAvailability} from "./research-harness.ts";
 
-export const handClass=z.string().regex(/^[2-9TJQKA]{2}[so]?$/).refine(h=>h[0]===h[1]?h.length===2:h.length===3&&"AKQJT98765432".indexOf(h[0])<"AKQJT98765432".indexOf(h[1]));
+import {handClass} from "./research-harness.ts";
+export {handClass};
 const suit=z.enum(["c","d","h","s"]);
 const selector=z.discriminatedUnion("kind",[
  z.strictObject({kind:z.literal("hand-class"),hands:handClass.array().min(1).max(24)}),

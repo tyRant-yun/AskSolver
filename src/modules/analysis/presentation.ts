@@ -1,9 +1,9 @@
 import { createContext, useEffect } from "react";
 import { z } from "zod";
-import { harnessVersion,harnessNodeIdentity,presentationPanel,presentationTarget,type HarnessNodeIdentity } from "../../../contracts/research-harness";
+import { handClass,harnessVersion,harnessNodeIdentity,presentationPanel,presentationTarget,type HarnessNodeIdentity } from "../../../contracts/research-harness";
 import type {Focus} from "./research-focus";
 import type { ArchivedStudyView, OfflineTurnView } from "../../../contracts/solver/offline-turn-source";
-import { comboKey } from "./workbench-data";
+import { comboHand, comboKey } from "./workbench-data";
 import { connectAnalysis } from "./client";
 
 const viewerKey = "riverline.research.presentation.viewer";
@@ -27,6 +27,7 @@ export const target = z.object({
   study: z.string().regex(/^study-[0-9a-f]{64}$/),
   initialPath: z.string().regex(/^(?:\d+(?:\.\d+)*)?$/),
   seat: seat.optional(),
+  hand: handClass.optional(),
   combo: z
     .string()
     .regex(/^(?:[AKQJT2-9][shdc]){2}$/i)
@@ -35,9 +36,11 @@ export const target = z.object({
   comparison: comparison.optional(),
   proofTarget:presentationTarget.optional(),
 }).superRefine((command,ctx)=>{
+  if(command.hand&&(command.combo||(command.panel!=="strategy"&&command.panel!=="lineage")))
+    ctx.addIssue({code:"custom",message:"Invalid matrix selection"});
   const p=command.proofTarget;
   if(p&&(command.study!=="study-"+p.identity.studyId||command.panel!==p.panel||
-    command.seat!==p.identity.seat||command.combo!==p.combo||p.querySha256!==undefined))
+    command.seat!==p.identity.seat||command.hand!==p.hand||command.combo!==p.combo||p.querySha256!==undefined))
     ctx.addIssue({code:"custom",message:"Presentation source claim does not match command"});
 });
 const response = z.object({ active: z.boolean(), command: target.nullable() });
@@ -78,17 +81,19 @@ export function matchesProofFocus(focus:Focus|null,actual:ActualPresentation) {
   const i=actual.identity;
   return !!focus&&focus.studyId===i.studyId&&same(focus.path,i.path)&&
     focus.seat===i.seat&&focus.panel===actual.panel&&
+    (!actual.hand||(focus.hand===actual.hand&&!focus.combo))&&
     (!actual.combo||!!focus.combo&&comboKey(focus.combo)===comboKey(actual.combo));
 }
 /** Construct a receipt only from independent loaded identity AND the panel's
  * verified actual selection. An unsupported filter is never acknowledged. */
 export function actualPresentation(
   requested:ActualPresentation,loaded:HarnessNodeIdentity|undefined,
-  selection: {panel:Presentation["panel"];combo?:string}|undefined,
+  selection: {panel:Presentation["panel"];hand?:string;combo?:string}|undefined,
 ):ActualPresentation|undefined {
-  if(!loaded||!selection||requested.querySha256!==undefined)return;
+  if(!loaded||!selection||(requested.hand&&selection.combo)||requested.querySha256!==undefined)return;
   const parsed=presentationTarget.safeParse({
     identity:loaded,panel:selection.panel,
+    ...(requested.hand?{hand:selection.hand}:{}),
     ...(requested.combo!==undefined?{combo:selection.combo}:{}),
   });
   const expected=presentationTarget.safeParse(requested);
@@ -98,7 +103,7 @@ export function actualPresentation(
 }
 export function matchesPresentation(
   view: OfflineTurnView | undefined,
-  { study, initialPath, seat, combo, panel, comparison,proofTarget }: Presentation,
+  { study, initialPath, seat, combo, hand, panel, comparison,proofTarget }: Presentation,
 ) {
   if (
     view?.nonterminalEv !== "ARCHIVED" ||
@@ -116,7 +121,7 @@ export function matchesPresentation(
   if (panel === "report")
     return (
       view.kind === "chance" && (capabilities?.chance ?? view.study.reports) &&
-      !combo && !comparison
+      !hand && !combo && !comparison
     );
   if (
     view.kind !== "decision" ||
@@ -145,6 +150,7 @@ export function matchesPresentation(
     (row) =>
       row.availability === (view.actor === view.player ? "available" : "not-actor") &&
       (row.conditionalProbability ?? 0) > 0 &&
+      (!hand || comboHand(row.combo) === hand) &&
       (!combo || comboKey(row.combo) === comboKey(combo)),
   );
 }
@@ -155,6 +161,7 @@ export function previousPresentationValues(
   if (!view || !focus || focus.panel !== "strategy" || command.panel !== "strategy" ||
       focus.studyId !== view.identity || !same(focus.path, view.study.path) ||
       focus.seat !== view.player || (command.seat ?? view.actor) !== view.player ||
+      (command.hand && command.hand !== focus.hand) ||
       (focus.combo ? comboKey(focus.combo) : null) !== (command.combo ? comboKey(command.combo) : null) ||
       !["ready", "equity-ready", "stored-ready"].includes(String(view.study.valueStatus)) ||
       !matchesPresentation(view, {...command, proofTarget: undefined})) return;
@@ -270,7 +277,7 @@ export function startPresentation(
 export function usePresentationResult(
   presentation: Presentation | undefined,
   ready: boolean | undefined,
-  selection?:{panel:Presentation["panel"];combo?:string},
+  selection?:{panel:Presentation["panel"];hand?:string;combo?:string},
 ) {
   const finish = presentation?.finish;
   const proof=presentation?.proofTarget;

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { operations } from "../../contracts/research.ts";
-import { actualPresentation } from "../../src/modules/analysis/presentation.ts";
+import { comboHand } from "../../src/modules/analysis/workbench-data.ts";
+import { actualPresentation, matchesProofFocus } from "../../src/modules/analysis/presentation.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { ArchivedStudyView } from "../../contracts/solver/offline-turn-source.ts";
@@ -42,6 +43,26 @@ const command = target.parse({
   seat: 0,
   panel: "strategy",
   combo,
+});
+
+test("matrix cells require the verified class without silently choosing a suit", () => {
+  const hand=comboHand(combo);
+  const other=hand==="AA"?"77":"AA";
+  const identity=loadedHarnessIdentity(base)!;
+  const panel="lineage" as const;
+  const proofTarget={identity,panel,hand};
+  const cell={...command,combo:undefined,hand,panel,proofTarget};
+  assert.ok(target.safeParse(cell).success);
+  assert.ok(matchesPresentation(base,cell));
+  assert.equal(target.safeParse({...cell,hand:other}).success,false);
+  assert.equal(target.safeParse({...cell,combo}).success,false);
+  assert.equal(target.safeParse({...cell,hand:"KAo"}).success,false);
+  assert.deepEqual(actualPresentation(proofTarget,identity,{panel,hand}),proofTarget);
+  assert.equal(actualPresentation(proofTarget,identity,{panel,hand:other}),undefined);
+  assert.equal(actualPresentation(proofTarget,identity,{panel,hand,combo}),undefined);
+  assert.equal(matchesProofFocus({...focus,panel,combo:undefined,hand},proofTarget),true);
+  assert.equal(matchesProofFocus({...focus,panel,combo:undefined,hand:other},proofTarget),false);
+  assert.equal(matchesProofFocus({...focus,panel,hand},proofTarget),false);
 });
 
 test("a repeat strategy location needs the actual visible selection, including job result and physical combo", () => {
