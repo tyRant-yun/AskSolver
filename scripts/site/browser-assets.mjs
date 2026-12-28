@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 const SITE = new URL("../../site/", import.meta.url);
 const MANIFEST = new URL("./browser-assets.json", import.meta.url);
 const names = ["strategy.js", "strategy.css", "home.css", "site.css", "install.js", "site.js", "sandbox.js"];
-const dependent = new Set(["site.js", "sandbox.js"]);
+const dependent = new Set(["site.js"]);
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const pathFor = name => new URL(name, SITE);
 function artifact(name, bytes) {

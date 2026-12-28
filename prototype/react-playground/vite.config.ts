@@ -7,8 +7,8 @@ import { resolve } from "node:path";
 const root = fileURLToPath(new URL("./", import.meta.url));
 const samples = resolve(root, "../../site/samples");
 const index = readFileSync(resolve(samples, "index.json"));
-const catalog=JSON.parse(index.toString("utf8")) as {cases:Record<string,{paths:Record<string,unknown>}>};
-const exported=["index.json",...Object.entries(catalog.cases).flatMap(([id,c])=>[id+".input.json",...Object.keys(c.paths).map(key=>id+"-"+key+".json")])];
+const catalog=JSON.parse(index.toString("utf8")) as {cases:Record<string,{paths:Record<string,{file:string}>}>};
+const exported=["index.json",...Object.entries(catalog.cases).flatMap(([id,c])=>[id+".input.json",...[...new Set(Object.values(c.paths).map(p=>id+"-"+p.file+".json"))]])];
 if(exported.some(name=>!/^[a-z0-9.-]+\.json$/.test(name)))throw Error("Unexpected public sample name");
 export default defineConfig({
   root, base:"./",publicDir:false,

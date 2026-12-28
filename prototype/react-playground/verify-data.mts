@@ -12,14 +12,14 @@ globalThis.fetch=async(input)=>{
 };
 const {readIndex,readNode,rowsFor,actionsFor,sizeContext,availableKey,hasChild}=await import("./adapter.ts");
 const meta=await readIndex();let nodes=0, decisions=0, chance=0, lockNodes=0, playable=0, missing=0, compared=0;
-for(const id of ["bb77","river-lock"] as const) for(const [key,{path}] of Object.entries(meta.cases[id].paths)){
+for(const id of ["astra"] as const) for(const [key,{path}] of Object.entries(meta.cases[id].paths)){
  const n=await readNode(meta,id,path);nodes++; assert.equal(availableKey(meta,id,path),key);
  if(n.kind==="chance"){chance++;continue}
  decisions++;sizeContext(n);assert.equal(actionsFor(n).length,n.actions.length);for(const i of n.actions.keys())hasChild(meta,id,path,i)?playable++:missing++;
- for(const locked of n.locked?[false,true]:[false]){
-  if(locked)lockNodes++;
+ {
+  assert.ok(n.board.length<=4);
   for(const seat of [0,1] as const){
-   const selected=rowsFor(n,locked,seat);const state=locked?n.locked!:n.original;
+   const selected=rowsFor(n,seat);const state=n.original;
    const positive=selected.filter(r=>(r.conditionalProbability??0)>0);
    assert.ok(positive.length>0);
    const mass=positive.reduce((a,r)=>a+r.conditionalProbability!,0);assert.ok(Math.abs(mass-1)<1e-10);
@@ -33,5 +33,5 @@ for(const id of ["bb77","river-lock"] as const) for(const [key,{path}] of Object
   }
  }
 }
-assert.equal(nodes,81); assert.equal(lockNodes,6);
+assert.equal(nodes,404); assert.equal(lockNodes,0);
 console.log({nodes,decisions,chance,lockNodes,playable,missing,compared});

@@ -23,10 +23,10 @@ import {
 } from "./shell.mjs";
 import { cardHtml, fmt, pct } from "../../site/strategy.js";
 const notes = repo + "/releases/tag/" + r.tag;
-const names = ["bb77", "river-lock"];
-const [flop, river] = names.map((id) =>
-  sample(id + "-root.json", catalog.cases[id].paths.root.sha256),
-);
+const readSpot = key => {
+  const ref=catalog.cases.astra.paths[key];
+  return sample("astra-"+ref.file+".json",ref.sha256)[key];
+};
 const chapters = [
   [0, "翻牌与范围", "Flop and ranges"],
   [8.5, "组合矩阵", "Combo matrix"],
@@ -49,9 +49,9 @@ function movie(en, t, media) {
   <p>${t("从对七出发，跟着行动线看权益、转牌报告与摊牌贡献，再把练习中的决定送回研究台。", "Start with pocket sevens. Follow equity, turn cards and showdown contributions, then bring a practice decision back to the workbench.")}</p>
   <p class="caption">${t("0.4.0 实机 · 普通话 · 中英字幕", "Recorded on 0.4.0 · Mandarin · EN / 中文 captions")}</p>
   <details><summary>${t("影片与在线案例的区别", "How the film differs from this study")}</summary>
-  <p>${t("同一翻牌和尺度。影片用了部分权重范围，BB 的 77 权重为 25%。在线案例中列出的牌类均为满权重。报告路径为 5.63 bb 后跟注，练习里的 16.88 bb 是另一处决定。", "The board and bet sizes match. The film weights BB’s sevens at 25%. The sandbox uses full weights. The report follows a 5.63 bb bet and a call. Practice shows a different 16.88 bb decision.")}</p>
+  <p>${t("短片展示早期桌面版。当前体验使用另一份 HU 3-bet 解，翻牌底池 20 bb，有效后手 90 bb。","This earlier desktop film uses a different study. The interactive HU 3-bet pot starts with 20 bb and 90 bb behind.")}</p>
   <p>${t("影片里的转牌报告和 EV 构成读取了 0.3.8 生成的补充数值档。研究助手只展示提问草稿。", "The film reads turn and EV reports from an additional 0.3.8 value archive. The coach scene shows a draft question only.")}</p></details>
-  ${more("sandbox/?case=bb77", t("研究同一翻牌", "Explore this flop"))}</div>
+  ${more("sandbox/?case=astra", t("研究同一翻牌", "Explore this flop"))}</div>
   <div class="cinema">
   <div class="screen"><a class="poster" id="play-film" href="${media}ranges.mp4" aria-label="${t("播放 48 秒宣传片", "Play the 48-second film")}"><img src="${media}ranges.jpg" width="1920" height="1080" alt="${t("两席范围的权益曲线", "Equity curves for both players")}" loading="lazy">
   <span>${play} ${t("播放短片", "Play film")}</span></a>
@@ -63,49 +63,45 @@ function movie(en, t, media) {
  </section>`;
 }
 function nativeHero(en,t,media){
- return `<figure class="native-preview"><iframe id="native-workbench" title="${t("固定解研究工作台","Fixed solution Research workbench")}" src="sandbox/?case=bb77&amp;embed=1" loading="eager"></iframe></figure>`;
+ return `<figure class="native-preview"><iframe id="native-workbench" title="${t("固定解研究工作台","Fixed solution Research workbench")}" src="sandbox/?case=astra&amp;embed=1" loading="eager"></iframe></figure>`;
 }
 function capabilities(t){
  const cards=[
  ["01",t("本地求解","Local solving"),t("CPU 与受支持的 NVIDIA GPU；在自己的电脑完成解算。","CPU and supported NVIDIA GPU solving on your own computer."),"windows/"],
  ["02",t("范围工作室","Range Studio"),t("构造并调整翻前范围，为翻后分析建模。","Build and edit preflop ranges for postflop studies."),"quick-start/"],
- ["03",t("策略与行动线","Strategy & action paths"),t("按花色组合检查频率、EV、权益，并沿已导出行动线研究转河牌。","Inspect combo frequencies, EV and equity, then follow exported turn and river branches."),"sandbox/?case=bb77"],
- ["04",t("锁点与对手偏离","Node locking"),t("比较同一牌局中原始策略与已预计算的对手偏离。","Compare original and precomputed opponent deviations."),"sandbox/?case=river-lock&node=bet&view=locked"],
+ ["03",t("策略与行动线","Strategy & action paths"),t("按花色组合检查频率、EV、权益，并逐张比较转牌策略。","Inspect combo frequencies, EV and equity, then compare turn cards."),"sandbox/?case=astra"],
+ ["04",t("锁点与对手偏离","Node locking"),t("在桌面版锁定行动频率，另存实验并比较策略变化。","Lock action frequencies and compare a separate experiment on desktop."),"windows/"],
  ["05",t("AI 教练","AI coach"),t("根据求解证据解释策略；桌面内置或通过 CLI/MCP 接入。","Discuss solver evidence in the built-in coach or through CLI/MCP."),"#guide"],
  ["06",t("练习与复盘","Practice & review"),t("从桌面练习的一次决策回到研究，重新审视牌局。","Revisit a desktop practice decision in the Research workbench."),"#film"],
  ];
  return `<section class="wrap capabilities" aria-labelledby="cap-title"><p class="kicker">${t("核心能力","CORE CAPABILITIES")}</p><h2 id="cap-title">${t("从求解、研究，到理解策略","From solving to understanding")}</h2><div class="cap-grid">${cards.map(([n,title,copy,href])=>`<a class="cap-card" href="${href.replaceAll("&","&amp;")}"><span>${n}</span><h3>${title}</h3><p>${copy}</p><b>${t("了解更多","Explore")} ↗</b></a>`).join("")}</div></section>`;
 }
 function intro(t) {
-  const v = flop.original.rows[0].find((x) => x[0] === "7s7h");
+  const v = readSpot("1-1-ac").original.rows[0].find(x=>x[0]==="7s7h");
   return `<section id="features" class="wrap studies" aria-labelledby="study-title">
  <p class="kicker">${edition(t)}　/　${t("互动研究", "Interactive studies")}</p>
  <h2 id="study-title">${t("换一个条件，策略怎么变？", "Change one thing. What moves?")}</h2>
- <p>${t("直接读两份本机 CPU 预计算结果。网页不上传牌谱，不运行求解，也不需要 API。", "Explore two precomputed CPU studies. No hand upload, browser solve or API key.")}</p>
+ <p>${t("BB 对 BTN，翻牌 Q♠ 8♥ 4♦，底池 20 bb，有效后手 90 bb。选择一手牌，从翻牌走到转牌。","BB vs BTN on Q♠ 8♥ 4♦. Start with 20 bb in the pot and 90 bb behind. Pick a hand and play through the turn.")}</p>
  <div class="chapter-row"><div class="chapter-copy"><span class="index-no">01</span><div>
  <h3>${t("下得少，就差很多吗？", "Does a rare bet cost more?")}</h3>
- <p>${t("7♠7♥ 很少下 16.88 bb。固定后续策略，两种下注的期望值却只差约 ", "With 7♠7♥, the 16.88 bb bet is rare. Hold the continuation fixed and the bets differ by about ")}<b>${fmt(v[6][1] - v[6][2], 5)} bb</b>${t("。换成 7♠7♦ 再比较。", ". Now try 7♠7♦.")}</p>
- ${more("sandbox/?case=bb77&amp;combo=7s7h&amp;compare=7s7d", t("并排比较两个组合", "Compare two combos"))}
+ <p>${t("转牌 A♣，7♠7♥ 有 83.36% 的时候过牌。打 40% 底池，EV 却只少了约 ","On A♣, 7♠7♥ checks 83.36% of the time. Betting 40% pot gives up only about ")}<b>${fmt(v[6][0]-v[6][1],3)} bb</b>${t("。",".")}</p>
+ ${more("sandbox/?case=astra&amp;node=1-1-ac&amp;combo=7s7h",t("比较过牌和小注","Compare check and bet"))}
  </div></div>
- <div class="next-cards"><b>${t("下注 5.63 bb → 跟注 → 转牌", "Bet 5.63 bb → Call → Turn")}</b>
- <div class="turn-rows">${["2c", "Kc"]
-   .map((c) => {
-     const key = "turn-" + c.toLowerCase(),
-       ref = catalog.cases.bb77.paths[key],
-       x = sample("bb77-" + key + ".json", ref.sha256).original.frequencies[1];
-     return `<a href="sandbox/?case=bb77&amp;node=${key}">${cardHtml(c)}<span class="mini-meter"><i style="width:${x * 100}%"></i></span><b>${pct(x)}</b> ↗</a>`;
-   })
-   .join("")}</div>
- <small>${t("转牌 BB 全范围下注频率", "BB range bet frequency on the turn")}</small> ${more("sandbox/?case=bb77&amp;node=to-turn", t("全部 49 张", "All 49 turns"))}
+ <div class="next-cards"><b>${t("翻牌下注 33% 底池 → 跟注","Bet 33% pot → Call")}</b>
+ <div class="turn-rows">${["Ac","2c","Kc"].map(c=>{
+ const key="1-1-"+c.toLowerCase(),x=1-readSpot(key).original.frequencies[0];
+ return `<a href="sandbox/?case=astra&amp;node=${key}">${cardHtml(c)}<span class="mini-meter"><i style="width:${100*x}%"></i></span><b>${pct(x)}</b> ↗</a>`;
+ }).join("")}</div>
+ <small>${t("BB 全范围转牌下注频率","BB range bet frequency")}</small> ${more("sandbox/?case=astra&amp;node=1-1",t("全部 49 张转牌","All 49 turns"))}
  </div></div>
  <div class="chapter-row" id="case"><div class="chapter-copy"><span class="index-no">02</span><div>
- <h3>${t("对手多弃牌，我怎么调？", "What if IP overfolds?")}</h3>
- <p>${t("在另一手 20 bb 的河牌局，IP 面对 15 bb 时，用原解权重把弃牌率提高 10 个百分点。重算后，先行动方会拿哪些新组合下注？", "In a separate 20 bb river study, add ten percentage points to IP’s fold rate facing 15 bb, using the original weights. Which hands does OOP start betting?")}</p>
- ${more("sandbox/?case=river-lock", t("对比原解与锁定结果", "Compare both solutions"))}
+ <h3>${t("明明有四成权益，为什么还要弃？","Why fold with 40% equity?")}</h3>
+ <p>${t("转牌过牌后，BTN 打满池。跟完还有一轮行动。换成 9♦9♠，看看跟注和弃牌还差多少。","BB checks and BTN bets pot. There is still a river to play. Switch to 9♦9♠ and compare calling with folding.")}</p>
+ ${more("sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9d9s", t("对照 77 和 99","Compare 77 and 99"))}
  </div></div>
- <div class="comparison-tease"><div>${river.board.map(cardHtml).join("")}</div>
- <p>${pct(river.original.frequencies[1], 2)} <span>→</span> ${pct(river.locked.frequencies[1], 2)}</p>
- <small>${t("OOP 首注频率 · 此假设仅适用该树与范围", "OOP opening bet frequency · specific to this tree and these ranges")}</small></div></div></section>`;
+ <div class="comparison-tease"><div>${["Qs","8h","4d","Ac"].map(cardHtml).join("")}</div>
+ <p>40.84% <span>→</span> −1.85 bb</p>
+ <small>${t("7♠7♥ 权益与跟注 EV · 固定后续策略","7♠7♥ equity and call EV · fixed continuation")}</small></div></div></section>`;
 }
 
 function install(t) {
@@ -135,8 +131,8 @@ export function renderHome(en) {
     "AskSolver | Open-source postflop poker solver",
   );
   const desc = t(
-    "下载本地德州扑克 GTO 求解器，或在线比较同一手牌的组合、下注频率和行动 EV，沿转牌报告与节点锁定查看策略变化。",
-    "Download the free desktop poker solver or explore two solved hands online. Compare suit combinations, action EV, turn cards and node locks.",
+    "下载本地德州扑克 GTO 求解器，或在线比较同一手牌的组合、下注频率和行动 EV，从翻牌走到转牌。",
+    "Download the free desktop poker solver or explore a HU 3-bet pot online. Compare suits, action EV and 49 turns.",
   );
   const nav = [
     ["features", t("案例", "Studies")],
@@ -214,7 +210,7 @@ ${withdrawn ? `<a class="home-primary" href="windows/">${withdrawal(t).status}</
 <a class="home-secondary" href="${repo}"><span aria-hidden="true">★</span> GitHub Star</a>
 </div>
 <p class="hero-version">${withdrawn ? withdrawal(t).safety : `${r.tag} · ${r.platform} · <a href="windows/">${t("安装校验", "Verify EXE")}</a>`}</p>
-<div class="hero-explore"><a href="sandbox/?case=bb77">${t("在线体验", "Try fixed study")} ${arrow}</a><a href="#film" data-watch>${play} ${t("观看产品短片", "Watch film")}</a></div>
+<div class="hero-explore"><a href="sandbox/?case=astra">${t("在线体验", "Try fixed study")} ${arrow}</a><a href="#film" data-watch>${play} ${t("观看产品短片", "Watch film")}</a></div>
 </div>
 ${nativeHero(en,t,media)}
 </section>
@@ -225,7 +221,7 @@ ${intro(t)}
 <section class="wrap extra" id="guide">
 <div><p class="kicker">${t("可选接入", "Optional")}　/　CLI · MCP</p>
 <h2>${t("带着问题回到这手牌", "Ask about the hand")}</h2></div>
-<div><blockquote>${t("“BB 常下大注，为什么偏偏这手 77 用小注？”", "“BB usually bets big. Why does this combo of sevens bet small?”")}</blockquote>
+<div><blockquote>${t("“我过牌，他打满池。我的 77 有四成权益，怎么跟了还亏？”","“I checked and he bet pot. Why does calling lose money with 40% equity?”")}</blockquote>
 <p>${t("查解、预检和 CPU 求解都可离线完成。可选用内置助手或通过 Skill、CLI、MCP 连接自己的 Agent。先授予只读访问，核对局面和来源后再决定是否授权计算。", "Inspect a study, run preflight and solve on CPU offline. Optionally connect the built-in coach or your own agent through the skill, CLI or MCP. Start with read access. Verify the spot and evidence before granting compute access.")}</p>
 <p class="caption">${t("连接在线模型时，问题及所选上下文会发往配置的服务商。AI API 费用由服务商另计。", "Online models receive your question and selected context. AI API fees are billed separately by your provider.")}</p>
 ${more(repo + "/blob/main/docs/research-agent.md", t("研究接口文档", "Research interface guide"))}
@@ -234,13 +230,8 @@ ${withdrawn ? "" : `<details><summary>${t("让 Agent 协助安装", "Install wit
 ${install(t)}
 <section class="wrap reading" id="evidence">
 <h2>${t("继续研究", "Further reading")}</h2>
-<div><p>${t("早期教学记录与实测，版本及数据以各文原始回执为准。", "Earlier studies and benchmarks. Each uses its own recorded version and evidence.")}</p>
-<div class="read-links">${more("study-first-query/", t("河牌组合回执", "River combo receipt"))}${more("study-bb77/", t("对七的原始案例", "Original sevens study"))}${more("study-river-lock/", t("总频率锁定", "Aggregate lock"))}${more("study-gpu-benchmark/", t("GPU 首查", "First GPU query"))}${more("performance/", t("性能实测", "Benchmarks"))}</div>
-<details><summary>${t("旧版实机画面与证据", "Earlier workbench and evidence")}</summary>
-<p>${t("9♣6♠2♦A♣3♥ · 历史教学档回放，OOP 过牌 59.8%，7♥7♠ 过牌 98.1%。与在线两例各自独立。", "9♣6♠2♦A♣3♥ · An earlier study replay. OOP checks 59.8% of its range and 98.1% with 7♥7♠. Separate from both online studies.")}</p>
-<a href="${media}workbench.webp"><img src="${media}workbench.webp" loading="lazy" alt="${t("历史河牌工作台", "Historical river workbench")}"></a>
-<div class="read-links">${more(media + "evidence-panel.webp", t("证据面板", "Evidence panel"))}${more(media + "workbench-evidence.json", t("回执原文", "Receipt"))}</div>
-</details></div></section>
+<div><p>${t("网页开放翻牌与转牌。要设置自己的范围、计算河牌或调用 AI 教练，请使用桌面版。","Explore the flop and turn online. Set custom ranges, solve the river and ask the AI coach on desktop.")}</p>
+<div class="read-links">${more("quick-start/",t("复现牌局","Study setup"))}${more("windows/",t("安装桌面版","Install desktop"))}${more("study-gpu-benchmark/",t("GPU 首查","First GPU query"))}${more("performance/",t("性能实测","Benchmarks"))}</div></div></section>
 </main>
 <footer class="bottom"><div class="wrap">${brand(media, "#top")}<div><a href="${repo}/blob/main/LICENSE">AGPL-3.0</a><a href="${repo}/blob/main/docs/site-release.md">${t("分发记录", "Distribution")}</a><a href="known-issues/">${t("已知问题", "Known issues")}</a><a href="${repo}/issues/new?template=bug.yml">${t("反馈问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("合作", "Collaborate")}</a></div></div></footer>
 </body></html>

@@ -1,29 +1,29 @@
 {
   "withdrawn": false,
   "release": {
-    "tag": "v0.5.2",
-    "file": "AskSolver-0.5.2-win-x64.exe",
-    "skill": "asksolver-research-0.5.2.zip",
-    "bytes": 283137750,
-    "sha256": "5ed5582bf6c63aa34034436060106ff75be104b3ffb7faef2a2fca35e457bbe3",
+    "tag": "v0.5.3",
+    "file": "AskSolver-0.5.3-win-x64.exe",
+    "skill": "asksolver-research-0.5.3.zip",
+    "bytes": 283167637,
+    "sha256": "4f37ad7891fae31f41ae02e908d5a70ccf2531fcfe65f1bc8b3f5806a4235384",
     "delta": {
-      "baseTag": "v0.5.1",
-      "base": "616b537783dfe7224a4cf222823c46a9d52ed60324e603c0b829dd35f8e9b9fd",
-      "targetTicketHash": "2bb15432be15f9b201cebcec92ebc0704fcf9740ce77085cee623fc16074c07c",
-      "targetTag": "v0.5.2",
-      "targetZipHash": "58fc6a26b9593bbc9c476ad95acb8790bc664db3474a92dce8de08594abfdc55",
-      "targetZipBytes": 278018450,
-      "bytes": 2585980,
-      "hash": "98083af73f1b2352205f058cfa62f889efe039a6a712c3cb488895c75a350e8e",
-      "ticketHash": "a848eb267fd2df4e277845cae431418237585959a1814b8ede58587126831c3f"
+      "baseTag": "v0.5.2",
+      "base": "58fc6a26b9593bbc9c476ad95acb8790bc664db3474a92dce8de08594abfdc55",
+      "targetTicketHash": "bea294744ca2ccb176d8d6a64f5d055a7112207349b58a79819c21f8de6b5421",
+      "targetTag": "v0.5.3",
+      "targetZipHash": "94bc205494286483586157bf7fbbd9075b3d2a492b90586d6242071925aec001",
+      "targetZipBytes": 278048337,
+      "bytes": 6798114,
+      "hash": "c3a134a66b82455dd60baa642d2aa444d6123ecad7982e2fc4e5f47636dd458e",
+      "ticketHash": "a36901f0832e5b3a3a8cd19604029808e688eb0698120cb0dd189af8732bf5b6"
     },
-    "label": "v0.5.2",
-    "source": "b2a337e6cd5b3e2b4ade72e71c7a21e30d9d0a2e",
+    "label": "v0.5.3",
+    "source": "39be45a82f5452dec4887cdf3a3ff827872a99f3",
     "date": "2026-12-28",
     "platform": "Windows 11 x64",
     "signed": false,
     "manualInstall": true,
-    "skillSha256": "8d2e117485f0e28983f095f57c8f19ad4d01c4d1af2a163cd1bed06ffc2338b4",
-    "serial": "4"
+    "skillSha256": "2663c885bd75fd640b608d7a10c86b43efcc9f50222c903ca8846082b97b4294",
+    "serial": "5"
   }
 }

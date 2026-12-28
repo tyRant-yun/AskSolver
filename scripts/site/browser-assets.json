@@ -17,9 +17,9 @@
       "bytes": 8315
     },
     "site.css": {
-      "file": "site.2096cf98932bd4d8.css",
-      "sha256": "2096cf98932bd4d8a262b328b5ca292c3c99d4d5571c8b5d6d2d5569d610d801",
-      "bytes": 32747
+      "file": "site.77a70eae0d4a8bf2.css",
+      "sha256": "77a70eae0d4a8bf23b4dfbf352dfe75fda53164c4a83da2dfc022732a55a8ae7",
+      "bytes": 33054
     },
     "install.js": {
       "file": "install.740bcd036cb3facf.js",
@@ -27,14 +27,14 @@
       "bytes": 719
     },
     "site.js": {
-      "file": "site.6a57eb9fba96a743.js",
-      "sha256": "6a57eb9fba96a743266b916da97f7a4af6a25d2d68a2105bda00c3fbc6f9fabe",
-      "bytes": 3200
+      "file": "site.d9c850b605d9ab12.js",
+      "sha256": "d9c850b605d9ab127e894ca5066e6513909ee29d466a5a01272f0a81cfc6321b",
+      "bytes": 3201
     },
     "sandbox.js": {
-      "file": "sandbox.9f33ef57e4b43c2a.js",
-      "sha256": "9f33ef57e4b43c2a261fde7480ab7d7751fa96db1bd9402b3b0c18a66ec0cf16",
-      "bytes": 13463
+      "file": "sandbox.a147ebe0005fa446.js",
+      "sha256": "a147ebe0005fa446dbaa803b81b9e95b7db5b6cca242151a4ddc997af420be57",
+      "bytes": 144
     }
   },
   "previous": {
@@ -49,9 +49,9 @@
       "bytes": 4221
     },
     "home.css": {
-      "file": "home.98c7fadb469efa81.css",
-      "sha256": "98c7fadb469efa81146a1e11f732b3a3302ba1b5db0cdd7e91eafed1e049db61",
-      "bytes": 6504
+      "file": "home.209389efc368580a.css",
+      "sha256": "209389efc368580a59353bd4160eaec82882b5a2daea5d29da095b20acf68592",
+      "bytes": 8315
     },
     "site.css": {
       "file": "site.2096cf98932bd4d8.css",
@@ -64,14 +64,14 @@
       "bytes": 719
     },
     "site.js": {
-      "file": "site.6a57eb9fba96a743.js",
-      "sha256": "6a57eb9fba96a743266b916da97f7a4af6a25d2d68a2105bda00c3fbc6f9fabe",
-      "bytes": 3200
+      "file": "site.d9c850b605d9ab12.js",
+      "sha256": "d9c850b605d9ab127e894ca5066e6513909ee29d466a5a01272f0a81cfc6321b",
+      "bytes": 3201
     },
     "sandbox.js": {
-      "file": "sandbox.9f33ef57e4b43c2a.js",
-      "sha256": "9f33ef57e4b43c2a261fde7480ab7d7751fa96db1bd9402b3b0c18a66ec0cf16",
-      "bytes": 13463
+      "file": "sandbox.a147ebe0005fa446.js",
+      "sha256": "a147ebe0005fa446dbaa803b81b9e95b7db5b6cca242151a4ddc997af420be57",
+      "bytes": 144
     }
   }
 }

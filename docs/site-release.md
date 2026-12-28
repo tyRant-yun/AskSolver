@@ -10,24 +10,25 @@ DesktopV1 正式版提供一个独立 EXE，另有完整更新 ZIP、两份更�
 
 ## Windows x64
 
-**[v0.5.2 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.2)**，公开日期 2026-12-28 UTC，源码提交 [b2a337e6cd5b3e2b4ade72e71c7a21e30d9d0a2e](https://github.com/tyRant-yun/AskSolver/commit/b2a337e6cd5b3e2b4ade72e71c7a21e30d9d0a2e)。
+**[v0.5.3 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.3)**，公开日期 2026-12-28 UTC，源码提交 [39be45a82f5452dec4887cdf3a3ff827872a99f3](https://github.com/tyRant-yun/AskSolver/commit/39be45a82f5452dec4887cdf3a3ff827872a99f3)。
 
 | 公开附件 | 用途 |
 |---|---|
-| [AskSolver-0.5.2-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-0.5.2-win-x64.exe) | 独立安装包，283137750 字节，SHA-256 `5ed5582bf6c63aa34034436060106ff75be104b3ffb7faef2a2fca35e457bbe3` |
-| [asksolver-research-0.5.2.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/asksolver-research-0.5.2.zip) | 选装研究 Skill，SHA-256 `8d2e117485f0e28983f095f57c8f19ad4d01c4d1af2a163cd1bed06ffc2338b4` |
+| [AskSolver-0.5.3-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/AskSolver-0.5.3-win-x64.exe) | 独立安装包，283167637 字节，SHA-256 `4f37ad7891fae31f41ae02e908d5a70ccf2531fcfe65f1bc8b3f5806a4235384` |
+| [asksolver-research-0.5.3.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/asksolver-research-0.5.3.zip) | 选装研究 Skill，SHA-256 `2663c885bd75fd640b608d7a10c86b43efcc9f50222c903ca8846082b97b4294` |
 | AskSolver-desktop-win-x64.zip | 完整更新包 |
 | AskSolver-desktop-win-x64.ticket | 更新包票据 |
 | AskSolver-desktop-win-x64.installers.ticket | 安装包票据 |
-| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) | 上述五个附件的摘要 |
+| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) | 上述五个附件的摘要 |
 
 EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。
 
-首次安装请下载 EXE。提供以 v0.5.1 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。
+首次安装请下载 EXE。提供以 v0.5.2 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。
 
-[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md)
+[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.5.3/INSTALL-AGENT.md)
 
-可选增量包：v0.5.1 的匹配 ZIP → v0.5.2，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-desktop-win-x64.from-616b537783dfe7224a4cf222823c46a9d52ed60324e603c0b829dd35f8e9b9fd.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-desktop-win-x64.from-616b537783dfe7224a4cf222823c46a9d52ed60324e603c0b829dd35f8e9b9fd.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.delta.txt)。差分附件已验证，不代表每个旧客户端都可自动消费；请按本版发行说明及实际更新器能力选择传输。
+
+可选增量包：v0.5.2 的匹配 ZIP → v0.5.3，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/AskSolver-desktop-win-x64.from-58fc6a26b9593bbc9c476ad95acb8790bc664db3474a92dce8de08594abfdc55.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/AskSolver-desktop-win-x64.from-58fc6a26b9593bbc9c476ad95acb8790bc664db3474a92dce8de08594abfdc55.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.delta.txt)。差分附件已验证，不代表每个旧客户端都可自动消费；请按本版发行说明及实际更新器能力选择传输。
 
 ### v0.3.9 已撤回
 
@@ -60,7 +61,7 @@ GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内�
 
 - [分发状态和安装参数](../scripts/site/distribution.json)由[撤回保护](../scripts/site/withdrawal.mjs)一起核对。暂停期间保留 v0.3.9 的历史身份，站点、AI 索引和两份 README 均不得提供下载或代装入口。恢复后仍须在已知问题中保留旧版本撤回原因和工作区保护说明。
 - [内容入口](../scripts/site/content.mjs)中的 `release` 由同一数据文件提供。使用固定标签。只将实测过的产品行为归入发行说明，单独标注示例、历史实验和源码能力。
-- `showcase` 独立管理界面版本、展示图、分支读数、影片和章节。替换主案例须更新 [研究参数](../site/media/case.json)、双方输入文本、原始界面取材、文字中的牌面和行动树、图片剪裁、两份字幕和上手文档。参数文件只允许原创公开教学输入，不含可载入的研究存档。网页读数按同一固定解的 IP **整体范围**记录，不得用单个组合的频率替代。
+- 官网样本以 [数据清单](../site/samples/index.json) 为准。只从独立证据目录投影已核对的翻牌与转牌，禁止发布原始存档、河牌及设备信息。影片标注实际录制版本。
 - `features` 与 `extras` 中可按项修改双语文案、替换图片或设置 `enabled: false`。至少保留一个分析视图。扩展功能状态用 `preview` 表示新版演示，`local` 表示开发环境演示。确认公开包可用后才改为 `public`。练习画面来自补齐 PokerKit 0.7.8 规则环境的独立副本。未承诺下载版练习依赖齐全。当前独立 CPU 引擎可查看行动 EV，未把终局 EV 归因列为可用功能。
 - [模板](../scripts/site/build.mjs)和[指南](../scripts/site/guides.mjs)生成双语首页、安装页、入门页、性能页、AI 索引、robots 和 sitemap。不要只改生成文件。样式和交互入口分别为 `site/site.css`、`site/site.js`。图片按原界面等比压缩，组合展示使用同一帧裁切。新增公开文件须检查 [站点白名单](../scripts/check-release-site.mjs)。原视频和旧图片保留历史路径。
 - 生成后执行以下命令。静态文件无需服务器端运行时。预览视频章节时使用支持 HTTP Range 的本地服务器。
@@ -91,7 +92,7 @@ git diff --check
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$exe = Join-Path $proof 'public/AskSolver-0.5.2-win-x64.exe'
+$exe = Join-Path $proof 'public/AskSolver-0.5.3-win-x64.exe'
 @{ status = (Get-AuthenticodeSignature -LiteralPath $exe).Status.ToString()
    sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
 } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath (Join-Path $proof 'publisher.json')
@@ -126,6 +127,6 @@ git diff --check
 
 ### 首页与当前源码证据
 
-首页由 `scripts/site/home.mjs` 生成，中文和英文共享模板，视觉样式集中在 `site/home.css`。`site/media/workbench.webp`、`site/media/evidence-panel.webp` 来自正式 `/solver/real` 界面和现有教学解；`site/media/workbench-evidence.json` 记录源码提交、档案、行动线、工具数值和回放限制。展示的是当前主线的本机工具回执，不是模型在线演示、新解算或已发行安装包。更换截图必须同期更新证据并实际渲染验收。
+首页由 `scripts/site/home.mjs` 生成。首页读数、内嵌矩阵及独立工作台都绑定同一份公开样本。变更数据后按[站点构建说明](../scripts/site/README.md)同步生成两种语言并验证。
 
 社交分享图更新后运行 `node scripts/site/build-share-cards.mjs`，再重建静态网站；分享图 URL 使用图片内容哈希。

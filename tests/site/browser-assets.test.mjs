@@ -40,12 +40,14 @@ test("All published language routes bind exact immutable CSS/JS bytes (including
    seen.add(name);
   }
  }
- for(const name of ["site.js","sandbox.js"]){
+ {
+   const name="site.js";
    const actual=readFileSync("site/"+browserAsset(name),"utf8");
    assert(actual.includes('from "./'+browserAsset("strategy.js")+'"'));
    assert(!actual.includes('from "./strategy.js"'));
  }
  for(const name of ["site.css","home.css","strategy.css","install.js","site.js"])assert(seen.has(browserAsset(name)),name);
+ assert.match(readFileSync("site/"+browserAsset("sandbox.js"),"utf8"),/case=astra&from=archive/);
  assert(!seen.has(browserAsset("sandbox.js")),"Legacy sandbox module cannot replace the native bundle");
 });
 test("sandbox entries reject misresolved, stale or mixed bundle URLs",()=>{

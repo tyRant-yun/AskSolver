@@ -132,3 +132,13 @@ html,body,#root{min-height:100%;margin:0}
 
 html[data-native-embed],html[data-native-embed] body,html[data-native-embed] #root{min-width:0!important;width:100%!important;max-width:100%!important}
 @media(max-width:520px){.mini-study footer{flex-wrap:wrap}.mini-study footer a{margin-left:auto}}
+.demo-prompt{background:var(--workspace-panel);color:var(--workspace-text);border:1px solid var(--workspace-line);border-radius:16px;max-width:min(425px,94vw);padding:0;margin:auto;box-shadow:0 20px 64px #0002}
+.demo-prompt::backdrop{background:#151b2570}
+.demo-prompt>div{padding:clamp(16px,4vw,28px);text-align:left;font-size:15px;line-height:1.6}
+.demo-prompt h2{margin:8px 0;font-size:22px}.demo-prompt small,.demo-prompt p{color:var(--workspace-muted)}
+.demo-prompt p{margin-bottom:14px}.demo-prompt p+a{color:var(--workspace-accent);font-weight:600}
+.demo-prompt footer{display:flex;flex-wrap:wrap;justify-content:flex-end;margin-top:24px;gap:10px}
+.demo-cases strong{font-size:13px;margin:0 8px}.demo-report,.demo-upsell{padding:16px;overflow:auto;max-height:100%}
+.demo-report button{margin:3px;min-width:95px}.demo-report button:hover,.demo-studybar button:hover{border-color:var(--workspace-accent)}
+.demo-report p{margin:10px 0;color:var(--workspace-muted)}
+@media(max-width:600px){.demo-cases strong{display:none}.demo-header{gap:4px}.demo-prompt footer{margin-top:14px}}

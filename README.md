@@ -7,11 +7,11 @@
 
 开源的单挑翻后 Solver + AI 教练。自己定义范围与行动树，在本机求解、复盘，让每个解释回到策略证据。
 
-**[下载 Windows 11 x64 安装包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-0.5.2-win-x64.exe)**
+**[下载 Windows 11 x64 安装包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/AskSolver-0.5.3-win-x64.exe)**
 
-[在线体验固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=bb77) · [官网](https://tyrant-yun.github.io/AskSolver/) · [给项目 Star](https://github.com/tyRant-yun/AskSolver) · [English](README.en.md)
+[在线体验固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra) · [官网](https://tyrant-yun.github.io/AskSolver/) · [给项目 Star](https://github.com/tyRant-yun/AskSolver) · [English](README.en.md)
 
-[正式发行 v0.5.2](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.2) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
+[正式发行 v0.5.3](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.3) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
 
 </div>
 
@@ -34,17 +34,17 @@ AskSolver 连接这些问题与可检查的本机求解结果。它并不需要�
 ## 快速开始
 
 ### 不安装：体验一手牌
-[打开 77 固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=bb77)，进入 Q♠ 8♥ 4♦ 的 3-bet 底池。选择手牌、切换具体花色，再沿行动线走到转牌；右侧说明与这些公开的预计算节点绑定。这个入口让你先了解 AskSolver 怎样读解，不假装正在运行 Solver 或实时模型。
+[打开 77 固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra)，进入 Q♠ 8♥ 4♦ 的 3-bet 底池。选择手牌、切换具体花色，再沿行动线走到转牌；右侧说明与这些公开的预计算节点绑定。这个入口让你先了解 AskSolver 怎样读解，不假装正在运行 Solver 或实时模型。
 
 ### 在 Windows 上研究自己的牌
 
 1. 从上方下载正式安装包，下载目录中用 PowerShell 校验对应的发布清单：
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.2-win-x64.exe
+   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.3-win-x64.exe
    ```
 
-   比对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) 中完整文件名和摘要，确认无误后执行。EXE 没有 Windows 发布者签名；项目的更新票据是另一层校验，不要关闭系统安全保护。
+   比对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) 中完整文件名和摘要，确认无误后执行。EXE 没有 Windows 发布者签名；项目的更新票据是另一层校验，不要关闭系统安全保护。
 2. 打开桌面研究工作台，新建局面。输入公共牌、底池、有效后手和位置；从 Range Studio 编辑或导入双方范围。
 3. 设置每街允许的下注及加注尺度，确认求解资源预检。选择 CPU 或符合条件的 NVIDIA GPU Beta；同一棵树的求解与存档使用相同输入语义。
 4. 求解、保存并打开研究。先查看策略矩阵和行动线，再查看某个组合的 EV / EQ、对手范围、以及不同公共牌上的分支。
@@ -90,9 +90,7 @@ GPU Beta 当前适用于受支持的无抽水、等有效后手翻牌局面。�
 
 ### 5. AI 教练：问为什么，回到证据
 
-[![Solver 原始节点证据与 AI 研究界面在同一工作台中显示](site/media/workbench.webp)](site/media/workbench.webp)
-
-*较早版本公开教学存档的实际工作台画面：历史证据只读回放，非实时模型回答。* [原始截图证据](site/media/workbench-evidence.json)。这手河牌与首屏的翻牌案例不是同一个研究。
+[试用当前互动工作台](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra&node=1-1-ac)。AI 教练在桌面版中使用。
 
 内置助手读取用户已选择或授权的研究与节点，沿真实路径查询策略、范围、EV / EQ、阻断关系和更早街的行动信息。它既可以回答问题，也可以协助构造研究：
 
@@ -138,37 +136,16 @@ flowchart TD
 
 **保存策略，而不是强制保存每个节点的所有估值。** 新生产路径保存完整策略，打开后按所选节点读取或计算 EV / EQ；独立的质量审计与过去的有值存档格式并未因此混作新的默认写入路径。这样把求解、持续性、存储和查询各自的证据分开，保证缺失值不会伪装成零。[架构](docs/architecture.md) · [策略档决策](docs/design/policy-publication-lifecycle.md) · [研究接口](docs/research-agent.md)
 
-## 两个真实研究案例
+## 在线研究一手 HU 3-bet 底池
 
-### 案例 A：77 应不应该下大注？
+[打开互动牌局](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra) · [查看设置步骤](https://tyrant-yun.github.io/AskSolver/quick-start/)
 
-[查看交互式固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=bb77)。BB 对 BTN 的 3-bet 底池，翻牌 Q♠ 8♥ 4♦，底池 22.5 bb、有效后手 89 bb。
+BB 对 BTN，翻牌 Q♠ 8♥ 4♦，底池 20 bb，有效后手 90 bb。下注 33% 底池并跟注后，从全范围报告中选择 49 张转牌。
 
-| 指标 | 这个研究的结果 |
-| --- | ---: |
-| BB 整个范围小注 5.63 bb | 40.17% |
-| 7♠7♥ 小注频率 | 92.42% |
-| 7♠7♦ 小注频率 | 77.11% |
-| 7♠7♥ 小注 EV | 3.96685 bb |
-| 7♠7♥ 大注 16.88 bb EV | 3.96203 bb |
+- [转牌 A♣](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra&node=1-1-ac&combo=7s7h)。BB 有 66.31% 继续下注，7♠7♥ 却有 83.36% 过牌。打 40% 底池与过牌只差约 0.025 bb。
+- [过牌后面对满池](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra&node=1-1-ac-0-2&combo=7s7h&compare=9d9s)。7♠7♥ 有 40.84% 权益，跟注 EV 却是 −1.85 bb。换成 9♦9♠ 再比较。
 
-同为 77，阻断关系和范围权重可能不同；两下注 EV 差约 **0.00481 bb**，较少选用大注不等于大注一定是严重错误。这是同一解的固定策略点估计，不是该求解精度的普遍承诺。
-
-继续点 **小注 → 跟注 → K♣**。未指定底牌的报告含 49 张合法转牌；固定两张底牌后，分母已经不同。 [实际输入、复现流程与停止条件](docs/examples/0.5-studies.md)
-
-### 案例 B：如果对手多弃牌 10 个百分点？
-
-[打开河牌固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=river-lock)。J♠ 7♦ 2♣ 9♥ 4♠ 上，OOP 向 20 bb 底池下注 15 bb。假设 IP 比原解多弃 **10 个百分点**，桌面 Node Lock 预览受影响的 160 个组合并生成派生解。
-
-[![实际 Node Lock 预览、派生研究及结果](docs/media/v0.5/river-lock.gif)](docs/media/v0.5/river-lock.gif)
-
-| 看哪个量 | 原解 | 锁定后 |
-| --- | ---: | ---: |
-| 以原到达权重定义的 IP 弃牌率 | 45.433% | 目标 55.433% |
-| 以各自新旧到达权重观察的 IP 弃牌率 | 45.433% | 实际 53.529% |
-| OOP 在河牌根节点下注 15 bb | 22.482% | 52.012% |
-
-原权重下的目标与新策略下的实际频率是两个不同的问题。反事实只对所给范围、筹码和行动树成立；派生解不能继承原解的精度。 [复现实验并核对新旧范围](docs/examples/0.5-studies.md)
+网页只开放翻牌和转牌的选定分支。数据取自 448 轮策略，EV 按固定后续打法估算，未评估全局精度。河牌和 Node Lock 实验请下载桌面版自行计算。
 
 ## Performance & Benchmarks · 数字可以核对，而不是只看宣传
 
@@ -176,7 +153,7 @@ flowchart TD
 
 | 已公开证据 | 结果及边界 |
 | --- | --- |
-| [77 案例](docs/examples/0.5-studies.md) | 0.5.0 候选真实小树：395,892 节点，134,582,266 B 存档 |
+| [互动研究输入](site/samples/astra.input.json) | 底池 20 bb、有效后手 90 bb，选定翻牌与转牌分支 |
 | [Node Lock 案例](docs/examples/0.5-studies.md) | 同一候选中河牌基准档与派生档重新生成，分别逐字节验证 |
 | [Windows 候选真实启动](docs/examples/0.5-studies.md) | 首开 6.146 s、重开 1.617 s；各一次观测，并非硬件受控分布 |
 | [历史 CUDA W4 对照](https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/) | 固定输入与同树目标，两个开发牌面上平均 121.36 → 106.09 s、75.74 → 66.39 s；非当前正式版的速度保证 |
@@ -190,7 +167,7 @@ flowchart TD
 | 使用方式 | 如何开始 |
 | --- | --- |
 | 内置 AI | 桌面研究中打开助手、选择模型、提供你的 API key；手动求解始终可离线使用 |
-| Codex / Claude Code | 下载与产品同版的 [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/asksolver-research-0.5.2.zip)，按 [安装说明](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md) 接入 |
+| Codex / Claude Code | 下载与产品同版的 [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/asksolver-research-0.5.3.zip)，按 [安装说明](https://github.com/tyRant-yun/AskSolver/blob/v0.5.3/INSTALL-AGENT.md) 接入 |
 | 工程集成 | 通过本机 CLI 或 MCP 使用共享研究服务，先授只读，检查真实当前研究与节点，再按需允许计算和约束 |
 
 接入后可以从你的真实局面开始对话，例如：
