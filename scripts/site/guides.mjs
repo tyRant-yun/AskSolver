@@ -1,14 +1,30 @@
+import { catalog, sample } from "./check-samples.mjs";
 import { browserAsset } from "./browser-assets.mjs";
 import { sandbox } from "./sandbox.mjs";
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
 import { studySlugs, studyGuide } from "./study-guides.mjs";
-import { agentSetup, desktopCopy, base, repo, release as r, showcase } from "./content.mjs";
+import { agentSetup, desktopCopy, base, repo, release as r } from "./content.mjs";
 import { withdrawn, withdrawal, windowsStatus } from "./withdrawal.mjs";
 
 export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs, "sandbox/"];
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
+
+function studyRanges(t) {
+  const { root } = sample("astra-root.json", catalog.cases.astra.paths.root.sha256);
+  const fields = root.original.rows.map((rows, seat) => {
+    const title = seat === 0 ? "BB · OOP" : "BTN · IP";
+    const weights = rows.map(([combo, reach]) => {
+      if (!/^([AKQJT2-9][cdhs]){2}$/.test(combo) || !(reach > 0 && reach <= 1)) throw Error("Invalid root range");
+      return combo + ":" + Number((100 * reach).toFixed(8));
+    });
+    return `<label>${title} · ${weights.length}<textarea readonly rows="4" spellcheck="false">${weights.join(", ")}</textarea></label>`;
+  });
+  return `<details class="study-ranges"><summary>${t("复制双方翻牌范围","Copy the flop ranges")}</summary>
+<p>${t("展开后分别全选并复制到桌面版的百分比输入框。权重已排除与翻牌冲突的组合，仅适用于该翻牌。","Select all in each field and copy to the desktop range editor in percent mode. These weights exclude cards blocked by this flop. Use them only on this board.")}</p>
+${fields.join("")}</details>`;
+}
 
 function desktopSetup(t) {
   const copy = desktopCopy(t);
@@ -48,15 +64,15 @@ export function guide(slug, en) {
   const image = base + "media/" + shareAsset(en);
   const heading = perf ? perf.heading : setup
     ? t("安装与校验", "Install and verify")
-    : t("用一手 AA 研究河牌", "Study pocket aces on the river");
+    : t("从翻牌走到转牌", "From the flop to the turn");
   const title = perf ? perf.title : setup
     ? t(
         "AskSolver Windows 独立安装包、文件校验与工作区",
         "AskSolver for Windows | Verify the installer and keep your studies",
       )
     : t(
-        "德州扑克河牌求解教程｜范围、行动树与 EV · AskSolver",
-        "River poker solver tutorial | Ranges, bet sizes and EV · AskSolver",
+        "HU 3-bet 底池｜范围、转牌与 EV · AskSolver",
+        "HU 3-bet pot | Ranges, turn cards and EV · AskSolver",
       );
   const desc = perf ? perf.desc : setup
     ? t(
@@ -64,8 +80,8 @@ export function guide(slug, en) {
         "Verify the standalone Windows x64 EXE and research skill, install DesktopV1 with bundled CEF, and keep existing workspaces intact.",
       )
     : t(
-        "用 AA、QQ 对 KK 练习单挑河牌求解。设置带权范围和半池下注，读取组合频率和行动 EV，再用完整案例比较三种下注尺度。",
-        "Solve AA and QQ against KK on the river. Enter weighted ranges, build a half-pot bet, read action EV and compare three bet sizes in a second example.",
+        "比较 49 张转牌，读懂 77 面对满池时的权益与跟注 EV，再在桌面端建立自己的研究。",
+        "Explore 49 turns, compare equity and call EV for pocket sevens against a pot-sized bet, then set up your own solve on desktop.",
       );
   const steps = perf ? perf.steps : setup && !r.offline ? desktopSetup(t) : setup
     ? [
@@ -113,54 +129,11 @@ export function guide(slug, en) {
         ],
       ]
     : [
-        [
-          t("输入双方范围", "Enter two ranges"),
-          t(
-            "在「局面与双方范围」设置两人河牌局面。底池为 2 bb，双方有效后手 10 bb。按示例分别填入先行动方 OOP 和后行动方 IP 的范围。",
-            "Start a heads-up river study in 局面与双方范围. Set the pot to 2 bb and the effective stack to 10 bb. Enter separate ranges for the out-of-position (OOP) and in-position (IP) players.",
-          ),
-          t(
-            "QcQd:50 表示 Q♣Q♦ 以一半权重进入范围。下注频率要等求解后再看。",
-            "QcQd:50 gives Q♣Q♦ half weight in the input range. You will read the betting frequency after solving.",
-          ),
-        ],
-        [
-          t("只允许一次半池下注", "Allow one half-pot bet"),
-          t(
-            "在「行动树」将 OOP 河牌下注设为 50%，即 1 bb。OOP 过牌后 IP 的下注栏和双方加注栏均留空。切到「计算」，选择 CPU，点击「预检资源」，通过后点击「开始分析并保存」。",
-            "In 行动树 set the OOP river bet to 50% (1 bb). Leave the IP bet after a check and both raise menus empty. In 计算 choose CPU, run preflight (预检资源), then solve and save (开始分析并保存).",
-          ),
-        ],
-        [
-          t("从 AA 切换到 KK", "Follow the bet to KK"),
-          t(
-            "在矩阵选 AA，再选 QQ，比较过牌与下注的频率和行动 EV。沿 1 bb 下注进入下一节点，查看 KK 的跟注与弃牌。要重看这手牌，可以从「打开研究」返回存档。",
-            "Select AA and QQ in the grid. Compare check and bet frequencies and the EV of each action. Follow the 1 bb bet to see how KK calls or folds. Reopen the saved result from 打开研究.",
-          ),
-        ],
-        [
-          t("再试官网的三种尺度", "Try three bet sizes"),
-          t(
-            "另建无抽水河牌研究，牌面 Q♥ 8♥ 5♣ 2♠ J♦，底池 10 bb，有效后手 30 bb。使用下方范围，OOP 下注设为 33%、75%、125%，OOP 过牌后 IP 可下注 75%，双方不加注。",
-            "Start a separate no-rake river study on Q♥ 8♥ 5♣ 2♠ J♦ with 10 bb in the pot and 30 bb effective. Use the ranges below. Allow OOP to bet 33%, 75% or 125% and IP to bet 75% after a check. Disable raises.",
-          ),
-          t(
-            "官网 CPU 示例在这三个分支的 IP 整体跟注率依次为 ",
-            "In the recorded CPU example, IP calls across the whole range at ",
-          ) +
-            showcase.actions.map((a) => a.call + "%").join(t("、", ", ")) +
-            t(
-              "。它们只描述这组范围和行动树。",
-              " respectively. These results apply only to these inputs.",
-            ),
-          [
-            link(root + "media/OOP.txt", "OOP · 377"),
-            link(root + "media/IP.txt", "IP · 264"),
-            link(root + "media/case.json", t("完整参数", "Inputs")),
-            link("../#case", t("对照频率", "Compare frequencies")),
-          ].join("　"),
-        ],
-      ];
+       [t("先看起手范围","Inspect both ranges"),t("单挑，BB 在前、BTN 在后。点开策略矩阵中的 77，再在组合区选择 7♠7♥。切到详情，比较双方的权益曲线。","Heads up, BB acts before BTN. Select 77 in the strategy matrix and inspect 7♠7♥. Open Range details to compare equity curves.")],
+       [t("选一张转牌","Pick a turn"),t("翻牌下注 33% 底池，BTN 跟注。公开牌报告列出 49 张候选牌。转牌 A♣ 上，BB 范围有 66.31% 继续下注，但 7♠7♥ 有 83.36% 选择过牌。","Bet 33% pot on the flop and call as BTN. Explore 49 cards in the report. On A♣, BB bets 66.31% of the range while 7♠7♥ checks 83.36%."),link("../sandbox/?case=astra&amp;node=1-1-ac",t("查看 A♣","Inspect A♣"))],
+       [t("比较行动 EV","Compare action EV"),t("过牌后对手打满池。7♠7♥ 有 40.84% 权益，跟注 EV 却是 −1.85 bb。还有河牌行动，跟注不能保证摊牌。换成 9♦9♠，跟注和弃牌已接近打平。","Check and face a pot-sized bet. 7♠7♥ has 40.84% equity but a call EV of −1.85 bb. There is another street to play. Switch to 9♦9♠ and compare its near-break-even call with folding."),link("../sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9d9s",t("查看跟注 EV","Inspect call EV"))],
+       [t("在桌面版计算河牌","Solve the river on desktop"),t("网页只提供翻牌与转牌选定分支。这份解计算了 448 轮，未评估全局精度。安装桌面版后新建研究，输入牌面、底池、后手和双方范围，配置各街行动树，预检资源后计算并保存。可从翻牌 33% 和 75%、转牌 40% 和 100% 底池开始。范围、加注和停止条件会影响结果。","Online coverage ends on the turn. This 448-iteration study has no global accuracy assessment. On desktop create a study with the board, pot, stacks and both ranges. Configure the tree, check resources, then solve and save. Start with 33% and 75% pot on the flop, 40% and 100% on the turn. Ranges, raises and stopping criteria affect the result."),link("../windows/",t("下载与校验","Download and verify"))]
+    ];
   const breadcrumbs = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -221,15 +194,14 @@ ${r.offline ? `<p>${link(dir + r.offline.file, t("完整离线版", "Offline EXE
 <p>SHA-256</p><code>${r.offline.sha256}</code>
 ` : ""}${agentSetup(t)}
 ${link(dir + "SHA256.txt", "SHA256.txt")}　${link(repo + "/releases/tag/" + r.tag, t("发布说明", "Release notes"))}`
-      : `<h2>${t("河牌设置", "River setup")}</h2>
-<div class="board"><span class="c">2♣</span><span class="d">3♦</span><span class="h">7♥</span><span class="s">9♠</span><span class="c">J♣</span></div>
-<p>${t("底池", "Pot")} 2 bb　${t("有效后手", "Effective")} 10 bb</p>
-<p>OOP</p><code>AcAd:100,QcQd:50</code><p>IP</p><code>KcKd:100</code>
-${link(root + "examples/river-ranges.txt", t("打开范围文本", "Open range text"))}`
+      : `<h2>HU 3-bet · BB vs BTN</h2><div class="board"><span class="s">Q♠</span><span class="h">8♥</span><span class="d">4♦</span></div>
+<p>${t("底池","Pot")} 20 bb　${t("有效后手","Effective")} 90 bb</p>
+${link("../sandbox/?case=astra",t("打开研究工作台","Open the study"))}
+${slug === "quick-start/" ? studyRanges(t) : ""}`
   }</aside>
 <ol>${steps.map(([title, ...lines]) => `<li><h2>${title}</h2>${lines.map((line) => (line.startsWith("<code>") ? line : `<p>${line}</p>`)).join("")}</li>`).join("")}</ol>
 </div>
-<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../study-first-query/", t("读懂第一次河牌查询", "Read your first river query")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", withdrawn ? t("撤回说明 →", "Withdrawal notice →") : t("安装与校验 →", "Install and verify →"))}</div>
+<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../sandbox/?case=astra", t("进入互动牌局", "Open interactive study")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("牌局入门 →", "Study tutorial →")) : link("../windows/", withdrawn ? t("撤回说明 →", "Withdrawal notice →") : t("安装与校验 →", "Install and verify →"))}</div>
 </main>
 </body></html>
 `;

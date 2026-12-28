@@ -4,7 +4,7 @@
 
 ## Use AskSolver
 
-- [v0.5.2 Windows setup and optional research skill](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md). Standalone EXE with CEF. No external WebView2. Verify both downloads against SHA256.txt for this tag. Wait for the user to grant read-only access.
+- [v0.5.3 Windows setup and optional research skill](https://github.com/tyRant-yun/AskSolver/blob/v0.5.3/INSTALL-AGENT.md). Standalone EXE with CEF. No external WebView2. Verify both downloads against SHA256.txt for this tag. Wait for the user to grant read-only access.
 - DesktopV1 is separate. Keep older workspaces in place. No automatic upgrade or migration from PolicyV1. v0.3.9 remains withdrawn. Do not install it or overwrite studies with an older version.
 - [Research skill](https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
@@ -34,3 +34,7 @@
 - [Historical evidence](https://github.com/tyRant-yun/AskSolver/blob/main/docs/task-packs/README.md): Dated task reports, scoped to their recorded builds.
 - [Solver](https://github.com/tyRant-yun/AskSolver-Core): Algorithms and native storage formats.
 - [Bot](https://github.com/tyRant-yun/AskSolver-Bot): Practice opponents and strategy packages.
+
+## Interactive study
+
+- [中文](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra) · [English](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra). Q♠ 8♥ 4♦, 20 bb pot, 90 bb behind. Selected flop and turn nodes only. Use the Windows application for river solves, AI and Node Lock.

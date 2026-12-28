@@ -2,7 +2,7 @@ import { sample, catalog } from "./check-samples.mjs";
 import { handText, handHtml, pct, fmt, ribbon } from "../../site/strategy.js";
 import { edition } from "./shell.mjs";
 
-const f = sample("bb77-root.json", catalog.cases.bb77.paths.root.sha256);
+const f = sample("astra-root.json", catalog.cases.astra.paths.root.sha256).root;
 const sevens = catalog.hands["77"].map((c) =>
   f.original.rows[0].find((x) => x[0] === c),
 );
@@ -66,7 +66,7 @@ export function liveExample(t) {
   const [combo, , , , , strategy, actionEv] = sevens[0],
     ranges = f.original.frequencies;
   const bar = (values) => ribbon(f.actions, f.order, values);
-  const legend = [t("过牌", "Check"), "5.63 bb", "16.88 bb"];
+  const legend = [t("过牌", "Check"), "33%", "75%"];
   return `<figure class="felt" aria-labelledby="felt-title">
  <svg class="suitdefs" width="0" height="0" aria-hidden="true"><defs>${Object.entries(
    suitPaths,
@@ -76,7 +76,7 @@ export function liveExample(t) {
        `<symbol id="pip-${s}" viewBox="0 0 24 24"><path fill="currentColor" d="${path}"/></symbol>`,
    )
    .join("")}</defs></svg>
- <figcaption id="felt-title"><span>${edition(t)} · ${t("已解示例", "Solved example")}</span><span>BB <i>vs</i> BTN　·　22.5 bb</span></figcaption>
+ <figcaption id="felt-title"><span>${edition(t)} · ${t("已解示例", "Solved example")}</span><span>BB <i>vs</i> BTN　·　20 bb</span></figcaption>
  <div class="deal">
  <div><div class="community" role="img" aria-label="${handText(f.board.join(""))}">${f.board.map(face).join("")}</div><small>${t("翻牌", "FLOP")}</small></div>
  <span class="felt-ring" aria-hidden="true"></span>
@@ -90,5 +90,5 @@ export function liveExample(t) {
  <div class="mini-choices" role="group" aria-label="${t("切换 77 组合", "Switch sevens")}">
  ${sevens.map(([c, , , , , s, e], i) => `<button type="button" data-hand="${c}" data-mix="${s.join()}" data-gap="${Math.abs(e[1] - e[2])}" aria-label="${handText(c)}" aria-pressed="${i === 0}">${handHtml(c)}</button>`).join("")}
  </div>
- <footer><span>${t("两注 EV 差", "Bet EV gap")} <b id="hero-gap">${fmt(Math.abs(actionEv[1] - actionEv[2]), 5)} bb</b></span><a id="open-hand" href="sandbox/?case=bb77&amp;combo=${combo}">${t("进入这手牌", "Open this hand")} →</a></footer></figure>`;
+ <footer><span>${t("两注 EV 差", "Bet EV gap")} <b id="hero-gap">${fmt(Math.abs(actionEv[1] - actionEv[2]), 5)} bb</b></span><a id="open-hand" href="sandbox/?case=astra&amp;combo=${combo}">${t("进入这手牌", "Open this hand")} →</a></footer></figure>`;
 }

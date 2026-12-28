@@ -30,7 +30,7 @@ for (const button of document.querySelectorAll("[data-hand]")) {
     const { hand, mix, gap } = button.dataset,
       values = mix.split(",").map(Number);
     const order = [1, 2, 0],
-      palette = ["check", "bet-to:563", "bet-to:1688"];
+      palette = ["check", "bet-to:660", "bet-to:1500"];
     document
       .querySelectorAll("[data-hand]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
@@ -43,7 +43,7 @@ for (const button of document.querySelectorAll("[data-hand]")) {
     $("#pocket-row").innerHTML =
       `<strong>${handHtml(hand)}</strong>${order.map((i) => `<span>${pct(values[i])}</span>`).join("")}${ribbon(palette, order, values)}`;
     $("#hero-gap").textContent = fmt(Number(gap), 5) + " bb";
-    $("#open-hand").href = "sandbox/?case=bb77&combo=" + hand;
+    $("#open-hand").href = "sandbox/?case=astra&combo=" + hand;
   });
 }
 

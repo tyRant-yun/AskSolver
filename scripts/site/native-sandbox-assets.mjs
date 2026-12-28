@@ -23,7 +23,7 @@ function validatePublicData(group){
  const expected=new Map([["samples/index.json",null]]);
  for(const[id,c]of Object.entries(index.cases)){
    assert(/^[a-z0-9-]+$/.test(id));expected.set("samples/"+id+".input.json",null);
-   for(const[key,record]of Object.entries(c.paths)){assert(/^[a-z0-9-]+$/.test(key));expected.set("samples/"+id+"-"+key+".json",record.sha256);}
+   for(const[key,record]of Object.entries(c.paths)){assert(/^[a-z0-9-]+$/.test(key));const part=record.file??key;assert(/^[a-z0-9-]+$/.test(part));expected.set("samples/"+id+"-"+part+".json",record.sha256);}
  }
  const actual=group.files.filter(f=>f.name.startsWith("samples/"));assert.equal(actual.length,expected.size);
  for(const f of actual){assert(expected.has(f.name),"Uncatalogued public sample");const bytes=readFileSync(resolve(dir,f.name));const hash=sha(bytes);
@@ -44,14 +44,16 @@ export function syncNativeSandbox(check=false){
  if(check){assert.deepEqual(nativeSandboxManifest().current,next,"Native demo bundle must be rebuilt from changed source");return;}
  const old=read();if(old)nativeSandboxManifest();
  for(const f of files){const dest=resolve(root,next.id,f.name),source=readFileSync(resolve(dir,f.name));mkdirSync(dirname(dest),{recursive:true});if(existsSync(dest))assert(readFileSync(dest).equals(source));else writeFileSync(dest,source);}
+ // Retain one generation only within the same public data contract.
  const previous=old?(old.current.id===next.id?old.previous:old.current):null;
- if(old?.previous&&old.previous.id!==previous?.id&&old.previous.id!==next.id){
-   const dir=resolve(root,old.previous.id);
-   for(const f of old.previous.files)unlinkSync(resolve(dir,f.name));
+ const retired=previous&&!previous.files.some(f=>f.name==="samples/astra-root.json");
+ for(const group of [old?.previous,retired?previous:null].filter(g=>g&&g.id!==next.id&&(retired||g.id!==previous?.id))){
+   const dir=resolve(root,group.id);
+   for(const f of group.files)unlinkSync(resolve(dir,f.name));
    for(const dirName of ["assets","samples"])rmdirSync(resolve(dir,dirName));
    rmdirSync(dir);
  }
- writeFileSync(manifestPath,JSON.stringify({version:1,current:next,previous},null,2)+"\n");
+ writeFileSync(manifestPath,JSON.stringify({version:1,current:next,previous:retired?null:previous},null,2)+"\n");
  nativeSandboxManifest();
 }
 if(process.argv[1]&&resolve(process.argv[1])===resolve("scripts/site/native-sandbox-assets.mjs"))syncNativeSandbox(process.argv.includes("--check"));

@@ -7,11 +7,11 @@
 
 Open-source heads-up postflop solver and AI coach. Define your ranges and betting tree, solve locally, then ask why using the same evidence.
 
-**[Download the Windows 11 x64 installer](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-0.5.2-win-x64.exe)**
+**[Download the Windows 11 x64 installer](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/AskSolver-0.5.3-win-x64.exe)**
 
-[Explore a precomputed study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=bb77) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Star on GitHub](https://github.com/tyRant-yun/AskSolver) · [简体中文](README.md)
+[Explore a precomputed study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Star on GitHub](https://github.com/tyRant-yun/AskSolver) · [简体中文](README.md)
 
-[Stable release v0.5.2](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.2) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
+[Stable release v0.5.3](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.3) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
 
 </div>
 
@@ -34,17 +34,17 @@ AskSolver is for **off-table study, review and research**, not real-time assista
 ## Quick Start
 
 ### Without installing: explore a hand
-[Open the precomputed 77 study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=bb77), a 3-bet pot on Q♠ 8♥ 4♦. Select a hand, switch between physical suits, and follow the action line to the turn. The explanation is tied to the public, precomputed nodes. This lets you see how AskSolver reads a solution without pretending that a new solve or a live model is running in the browser.
+[Open the precomputed 77 study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra), a 3-bet pot on Q♠ 8♥ 4♦. Select a hand, switch between physical suits, and follow the action line to the turn. The explanation is tied to the public, precomputed nodes. This lets you see how AskSolver reads a solution without pretending that a new solve or a live model is running in the browser.
 
 ### Study your own hand on Windows
 
 1. Download the stable installer above. In your download folder, check its published SHA-256 in PowerShell:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.2-win-x64.exe
+   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.3-win-x64.exe
    ```
 
-   Compare the complete filename and digest with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) before running it. The EXE has no Windows publisher signature; the project's signed update tickets are a separate mechanism. Do not disable Windows security protections.
+   Compare the complete filename and digest with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) before running it. The EXE has no Windows publisher signature; the project's signed update tickets are a separate mechanism. Do not disable Windows security protections.
 2. Open the desktop research workbench and create a study. Supply the board, pot, effective remaining stacks and position. Edit or import both ranges in Range Studio.
 3. Specify the legal bet and raise menus and check resource preflight. Choose CPU or an applicable NVIDIA GPU Beta configuration. Solving and saving use the same input semantics.
 4. Solve, save and open the study. Start with the strategy matrix and action line, then inspect a physical combo's EV, EQ, the opposing range and public-card branches.
@@ -90,9 +90,7 @@ It supports reconstructable river experiments and [budgeted CPU flop/turn window
 
 ### 5. AI coach: ask why, then return to the evidence
 
-[![A real solver node and research assistant shown together in the workbench](site/media/workbench.webp)](site/media/workbench.webp)
-
-*Earlier-version public teaching archive, shown as read-only evidence replay, not a live model response.* [Original capture evidence](site/media/workbench-evidence.json). This river hand is different from the flop study at the top.
+[Try the current interactive workbench](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra&node=1-1-ac). AI coaching is available on desktop.
 
 The built-in assistant reads the selected or authorized study and node, then follows the real path to inspect strategies, ranges, EV/EQ, blockers and earlier-street action evidence. It can both answer and help construct experiments:
 
@@ -138,37 +136,16 @@ flowchart TD
 
 **Save the strategy, not mandatory value planes for every node.** New production solves save the complete policy, then read or evaluate EV/EQ at selected nodes. Independent quality audits and older valued formats remain distinct from the new default writer. This separates evidence for calculation, persistence, storage and reading so that missing values do not masquerade as zeros. [Architecture](docs/architecture.md) · [Policy archive lifecycle](docs/design/policy-publication-lifecycle.md) · [Research API](docs/research-agent.md)
 
-## Two Reproducible Studies
+## Explore a HU 3-bet pot
 
-### Case A: should pocket sevens bet big?
+[Open the interactive study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra) · [Set up your own solve](https://tyrant-yun.github.io/AskSolver/en/quick-start/)
 
-[Explore the precomputed study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=bb77). BB versus BTN in a 3-bet pot on Q♠ 8♥ 4♦, with 22.5 bb in the pot and 89 bb remaining.
+BB vs BTN on Q♠ 8♥ 4♦, with 20 bb in the pot and 90 bb behind. Bet 33% pot and call, then choose from 49 possible turn cards in the range report.
 
-| Measure | Result in this study |
-| --- | ---: |
-| BB range uses the small 5.63 bb bet | 40.17% |
-| 7♠7♥ uses small bet | 92.42% |
-| 7♠7♦ uses small bet | 77.11% |
-| Small-bet EV with 7♠7♥ | 3.96685 bb |
-| Large 16.88 bb bet EV with 7♠7♥ | 3.96203 bb |
+- [A♣ turn](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra&node=1-1-ac&combo=7s7h). BB bets 66.31% of its range. With 7♠7♥, checking 83.36% of the time, a 40% pot bet costs just 0.025 bb relative to checking.
+- [Check and face a pot-sized bet](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra&node=1-1-ac-0-2&combo=7s7h&compare=9d9s). Pocket sevens have 40.84% equity, yet calling has an EV of −1.85 bb. Compare 9♦9♠ before committing to the river.
 
-Two physical combinations in the same hand class can have different blockers and weights. The two actions differ by about **0.00481 bb**; a less-used size isn't necessarily a serious error. These are fixed-policy point estimates for this solve, not a universal precision guarantee.
-
-Follow **small bet → call → K♣**. The public report without specified hole cards contains 49 legal turn cards; fixing two cards changes that denominator. [Actual inputs, reproduction and stopping criteria](docs/examples/0.5-studies.md)
-
-### Case B: what changes if the opponent folds 10 percentage points more?
-
-[Open the precomputed river study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=river-lock). On J♠ 7♦ 2♣ 9♥ 4♠, OOP bets 15 bb into 20 bb. Suppose IP folds **10 percentage points more**. Node Lock previews 160 affected combos and produces a derived study.
-
-[![Actual Node Lock preview, derived study and result](docs/media/v0.5/river-lock.gif)](docs/media/v0.5/river-lock.gif)
-
-| Measure | Baseline | With the lock |
-| --- | ---: | ---: |
-| IP fold, baseline reach weights | 45.433% | 55.433% target |
-| IP fold, each solution's own reach weights | 45.433% | 53.529% observed |
-| OOP bets 15 bb at the river root | 22.482% | 52.012% |
-
-A target under original weights and a realized frequency under changed reach are different questions. The counterfactual only applies to the chosen ranges, stacks and tree; the derived study does not inherit the baseline's accuracy. [Rebuild the experiment and compare the two inputs](docs/examples/0.5-studies.md)
+The web study covers selected flop and turn branches from a 448-iteration strategy. EV assumes fixed continuation. Global accuracy was not assessed. Solve the river or run Node Lock experiments on desktop.
 
 ## Performance & Benchmarks: inspect the evidence, not just a number
 
@@ -176,7 +153,7 @@ We distinguish solving, policy writing, startup, first visible node and complete
 
 | Public evidence | Result and scope |
 | --- | --- |
-| [77 study](docs/examples/0.5-studies.md) | Actual small tree from the 0.5.0 candidate: 395,892 nodes, 134,582,266 B archive |
+| [Interactive HU study](site/samples/astra.input.json) | 20 bb, 90 bb behind, selected flop and turn branches |
 | [Node Lock study](docs/examples/0.5-studies.md) | Baseline and derived river archives regenerated on the same candidate and independently compared byte for byte |
 | [Actual Windows candidate startup](docs/examples/0.5-studies.md) | 6.146 s first launch, 1.617 s reopen; one observation each, not a controlled distribution |
 | [Historical CUDA W4 comparison](https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/) | Fixed inputs and target: 121.36 → 106.09 s and 75.74 → 66.39 s on two development boards; not a stable-product performance guarantee |
@@ -190,7 +167,7 @@ Check the two public example projections offline using `node docs/examples/check
 | Integration | How to start |
 | --- | --- |
 | Built-in AI | Open the assistant in the desktop workbench, select a model and configure your API key; manual solver tools remain available offline |
-| Codex / Claude Code | Download the release-matched [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/asksolver-research-0.5.2.zip) and follow the [installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md) |
+| Codex / Claude Code | Download the release-matched [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/asksolver-research-0.5.3.zip) and follow the [installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.5.3/INSTALL-AGENT.md) |
 | Engineering integration | Use the shared local research service via CLI or MCP; begin with read-only access and verify the current study/node before permitting compute or constraints |
 
 Start the conversation from your actual spot. For example:

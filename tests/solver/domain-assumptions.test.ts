@@ -21,7 +21,7 @@ import {
   riverSummary,
 } from "./domain-evaluation.ts";
 import { publicCases05 } from "./domain-public-05.ts";
-import catalog from "../../site/samples/index.json" with { type: "json" };
+import catalog from "./fixtures/public-05/index.json" with { type: "json" };
 
 const reply = (message: unknown) => Response.json({ choices: [{ message }] });
 const model = {
@@ -249,7 +249,7 @@ test("0.5.0 public replays use the indexed candidate files, quality and lock wei
     ["river-lock-root", river.paths.root],
     ["river-lock-bet", river.paths.bet],
   ] as const) {
-    const raw = readFileSync(`site/samples/${name}.json`);
+    const raw = readFileSync(`tests/solver/fixtures/public-05/${name}.json`);
     assert.equal(hash(raw), entry.sha256);
     const sample = JSON.parse(raw.toString());
     assert.deepEqual(sample.path, entry.path);

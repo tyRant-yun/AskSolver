@@ -25,6 +25,11 @@ ${["", ...slugs]
 </urlset>
 `;
 for (const [path, content] of Object.entries({
+  // Old bookmarks remain usable without retaining the retired data or indexing it.
+  ...Object.fromEntries(["study-bb77","study-first-query","study-river-lock"].flatMap(page=>["","en/"].map(lang=>{
+    const to="../sandbox/?case=astra&amp;from=archive";
+    return [lang+page+"/index.html",`<!doctype html><html lang="${lang?"en":"zh-Hans"}"><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${to}"><title>AskSolver</title><a href="${to}">${lang?"Open the current study":"打开当前牌局"}</a></html>\n`];
+  }))),
   "index.html": renderHome(false),
   "en/index.html": renderHome(true),
   ...Object.fromEntries(

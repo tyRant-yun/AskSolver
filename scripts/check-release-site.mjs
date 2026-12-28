@@ -17,7 +17,6 @@ import {
   desktopWorkspace,
   agentGuide,
   skillFile,
-  showcase,
   base,
   repo,
 } from "./site/content.mjs";
@@ -57,57 +56,21 @@ function checkPaused(content, path, en) {
       assert(content.includes(term), path + " missing " + term);
   }
 }
-const evidence = JSON.parse(read("media/workbench-evidence.json"));
-assert.equal(evidence.build.dirty, false);
-assert.match(evidence.build.productCommit, /^[0-9a-f]{40}$/);
-assert.match(evidence.studyId, /^[0-9a-f]{64}$/);
-assert.equal(evidence.scope, "complete-subtree");
-assert.equal(evidence.board.length, 5);
-assert.match(evidence.combo, /^(?:[2-9TJQKA][cdhs]){2}$/);
-for (const values of [evidence.comboStrategy, evidence.rangeFrequencies]) {
-  assert.equal(values.length, evidence.actions.length);
-  assert(values.every((p) => Number.isFinite(p) && p >= 0 && p <= 1));
-  assert(Math.abs(values.reduce((sum, p) => sum + p, 0) - 1) < 1e-6);
-}
-assert.equal(evidence.actionEv.length, evidence.actions.length);
-assert(evidence.actionEv.every(Number.isFinite));
-for (const path of ["index.html", "en/index.html"]) {
-  const html = read(path);
-  for (const image of ["workbench.webp", "evidence-panel.webp", "workbench-evidence.json"]) assert(html.includes(image));
-  const check = evidence.actions.indexOf("check");
-  assert(check >= 0);
-  assert(html.includes((100 * evidence.comboStrategy[check]).toFixed(1) + "%"));
-  assert(html.includes((100 * evidence.rangeFrequencies[check]).toFixed(1) + "%"));
-}
-const readInputs = JSON.parse(read("media/case.json"));
-assert(readInputs.build.productCommit.startsWith(showcase.source));
-assert.equal(readInputs.build.dirty, false);
-assert.deepEqual(readInputs.board, showcase.board);
-assert.equal(readInputs.potBB, showcase.pot);
-assert.equal(readInputs.effectiveStackBB, showcase.stack);
-assert.equal(
-  readInputs.streetMenus.river[0].bet,
-  showcase.actions.map((a) => a.percent + "%").join(","),
-);
-for (const [i, seat] of readInputs.rangeOrder.entries()) {
-  const rows = read("media/" + seat + ".txt")
-    .trim()
-    .split(",");
-  assert.deepEqual(
-    Object.fromEntries(
-      rows.map((row) => {
-        const [combo, weight] = row.split(":");
-        return [combo, (Number(weight) * readInputs.rangeWeightBasis) / 100];
-      }),
-    ),
-    readInputs.ranges[i],
-  );
-}
+// Bind both landing pages to the currently playable spot, not historical stills.
 checkSamples();
+const turn = JSON.parse(read("samples/astra-turn-ac-1-1.json"));
+const combo = n=>n.original.rows[0].find(r=>r[0]==="7s7h");
+const sevens=combo(turn["1-1-ac"]), defense=combo(turn["1-1-ac-0-2"]);
+for(const path of ["index.html","en/index.html"]){
+  const html=read(path);
+  for(const value of [(100*sevens[5][0]).toFixed(2)+"%",(sevens[6][0]-sevens[6][1]).toFixed(3)+" bb",
+    (100*defense[3]).toFixed(2)+"%", "−"+Math.abs(defense[6][1]).toFixed(2)+" bb"])
+    assert(html.includes(value),path+" missing "+value);
+  assert(!/case=(bb77|river-lock)/.test(html),path);
+}
 const mediaNames = [
   "ranges.jpg", "ranges.mp4", "ranges-en.vtt", "ranges-zh.vtt",
-  "aces.svg", "asksolver.svg", "case.json", "OOP.txt", "IP.txt", "workbench.webp", "evidence-panel.webp", "workbench-evidence.json",
-  "share.png", "share-en.png", showcase.hero + ".webp", showcase.combo + ".webp",
+  "asksolver.svg", "share.png", "share-en.png",
 ];
 for (const name of mediaNames)
   assert(/^[a-z0-9.-]+\.(?:png|jpg|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
@@ -119,7 +82,10 @@ const noticePolicy = JSON.parse(readFileSync("runtime/notice-production.json", "
 if (includesFeed || noticePolicy.stage !== "disabled" || deploy)
   execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",deploy?(publishNotice?"--prepare-publication":"--prepare-deploy"):"--local",join("site",signedFeed)], {stdio:"inherit"});
 const nativeDirs=new Set(nativeSandboxFiles().flatMap(file=>{const parts=file.split("/");return parts.slice(0,-1).map((_,i)=>parts.slice(0,i+1).join("/"));}));
+const bookmarks=["study-bb77","study-first-query","study-river-lock"].flatMap(page=>[page,"en/"+page]);
+for(const path of bookmarks)assert(read(path+"/index.html").includes("sandbox/?case=astra&amp;from=archive"));
 const allowed = new Set([
+  ...bookmarks.map(path=>path+"/index.html"),
   ...(includesFeed ? [signedFeed] : []),
   ".nojekyll",
   "index.html",
@@ -136,7 +102,6 @@ const allowed = new Set([
   "sitemap.xml",
   "windows-installation.md",
   "quick-start.md",
-  "examples/river-ranges.txt",
   ...mediaNames.map((n) => "media/" + n),
 ]);
 function checkDirectory(dir = "") {
@@ -149,7 +114,7 @@ function checkDirectory(dir = "") {
           "media",
           "en",
           "samples",
-          "examples",
+          ...bookmarks,
           ...(includesFeed ? ["notices","notices/v1"] : []),
           ...slugs.flatMap((slug) => [slug.slice(0, -1), "en/" + slug.slice(0, -1)]),
         ].includes(path)||nativeDirs.has(path),
@@ -311,10 +276,10 @@ for (const language of ["", "en/"]) {
   const heroActions = page.match(/<div class="hero-actions">([\s\S]*?)<\/div>/)?.[1];
   assert(heroActions?.includes('class="home-primary" href="' + (withdrawn ? 'windows/' : exe) + '"'), path);
   assert(heroActions?.includes('class="home-secondary" href="' + repo + '"'), path);
-  assert(page.includes('src="sandbox/?case=bb77&amp;embed=1"'),path);
+  assert(page.includes('src="sandbox/?case=astra&amp;embed=1"'),path);
   assert(page.includes('class="nav-github" href="' + repo + '"'), path);
   const explore=page.match(/<div class="hero-explore">([\s\S]*?)<\/div>/)?.[1];
-  assert(explore?.includes('href="sandbox/?case=bb77"') && explore.includes('href="#film"'),path);
+  assert(explore?.includes('href="sandbox/?case=astra"') && explore.includes('href="#film"'),path);
   assert(page.indexOf(heroActions)<page.indexOf(explore),path);
   assert(page.includes(language ? "AI API fees are billed separately" : "AI API 费用由服务商另计"), path);
   assert(!/aggregateRating|"review"/.test(page), path + " must not claim reviews");
@@ -343,7 +308,11 @@ for (const language of ["", "en/"]) {
 }
 for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
   if (href.startsWith(base))
-    assert(allowed.has(href.slice(base.length) + "index.html"), href);
+    {
+      const target = new URL(href);
+      assert(allowed.has(target.pathname.slice(new URL(base).pathname.length) + "index.html"), href);
+      if (target.search) assert.equal(target.search, "?case=astra", href);
+    }
   else if (href.startsWith(repo + "/blob/main/"))
     assert(lstatSync(href.slice((repo + "/blob/main/").length)).isFile(), href);
   else
@@ -356,8 +325,6 @@ for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
 }
 assert.equal(titles.size, 2 * (1 + slugs.length));
 assert.equal(descriptions.size, 2 * (1 + slugs.length));
-for (const a of showcase.actions)
-  assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));
 if (withdrawn) {
   checkPaused(read("windows-installation.md"), "windows-installation.md", false);

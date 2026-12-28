@@ -2,11 +2,11 @@
 // on-disk action order intact (check comes first in this build).
 import { z } from "zod";
 import { describeDomainModel } from "../../runtime/research/domain-assumptions.ts";
-import catalog from "../../site/samples/index.json" with { type: "json" };
-import flop from "../../site/samples/bb77-root.json" with { type: "json" };
-import input from "../../site/samples/bb77.input.json" with { type: "json" };
-import river from "../../site/samples/river-lock-root.json" with { type: "json" };
-import facing from "../../site/samples/river-lock-bet.json" with { type: "json" };
+import catalog from "./fixtures/public-05/index.json" with { type: "json" };
+import flop from "./fixtures/public-05/bb77-root.json" with { type: "json" };
+import input from "./fixtures/public-05/bb77.input.json" with { type: "json" };
+import river from "./fixtures/public-05/river-lock-root.json" with { type: "json" };
+import facing from "./fixtures/public-05/river-lock-bet.json" with { type: "json" };
 
 const { gameId, scoreSource, targetMet, halfCbb, targetCbb } =
   catalog.cases.bb77;
@@ -105,7 +105,7 @@ export const publicCases05 = [
   {
     id: "bb77-mixing-v05",
     source:
-      "site/samples/bb77-root.json (0.5.0 candidate, site/samples/index.json)",
+      "tests/solver/fixtures/public-05/bb77-root.json (0.5.0 candidate, tests/solver/fixtures/public-05/index.json)",
     question:
       "这份解里 7s7h 和 BB 全范围各有多少小注？两种下注的 EV 差能证明严格优劣吗？",
     evidence: bbView,
@@ -119,7 +119,7 @@ export const publicCases05 = [
   {
     id: "river-lock-v05",
     source:
-      "site/samples/river-lock-root.json, site/samples/river-lock-bet.json (0.5.0 candidate, site/samples/index.json)",
+      "tests/solver/fixtures/public-05/river-lock-root.json, tests/solver/fixtures/public-05/river-lock-bet.json (0.5.0 candidate, tests/solver/fixtures/public-05/index.json)",
     question:
       "IP 多弃 10 个百分点后，新到达下弃牌多少？OOP 起点 EV 变化多少？解除约束后还满足原来 0.05% 底池的门槛吗？",
     evidence: summary,

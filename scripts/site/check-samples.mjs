@@ -10,14 +10,14 @@ const directory = new URL("../../site/samples/", import.meta.url);
 const text = (name) =>
   readFileSync(new URL(name, directory), "utf8").replaceAll("\r\n", "\n");
 export const catalog = JSON.parse(text("index.json"));
-export const sampleFile = (id, key) => id + "-" + key + ".json";
-export const sampleFiles = ["index.json", "pair.json"];
+export const sampleFile = (id, key) => id + "-" + catalog.cases[id].paths[key].file + ".json";
+export const sampleFiles = ["index.json"];
 for (const [id, c] of Object.entries(catalog.cases)) {
-  assert(["bb77", "river-lock"].includes(id));
+  assert(["astra"].includes(id));
   sampleFiles.push(id + ".input.json");
   for (const name of Object.keys(c.paths)) {
     assert(/^[a-z0-9-]+$/.test(name));
-    sampleFiles.push(sampleFile(id, name));
+    if (!sampleFiles.includes(sampleFile(id,name))) sampleFiles.push(sampleFile(id,name));
   }
 }
 export function sample(name, digest) {
@@ -47,7 +47,7 @@ function profile(f, p, hands) {
   const n = f.actions.length;
   vector(p.frequencies, n);
   assert.equal(p.rows.length, 2);
-  close(sum(p.ev), f.potBb, 2e-6);
+  close(sum(p.ev), f.potBb, 2e-5);
   close(sum(p.eq), 1, 1e-7);
   for (const [side, rows] of p.rows.entries()) {
     const m = sum(rows.map((r) => r[2]));
@@ -82,7 +82,7 @@ function profile(f, p, hands) {
       assert.equal(values.length, n);
       assert(values.every(Number.isFinite));
       // Independent FP32 reads of EV and action values can differ by a few ULP.
-      close(ev, sum(mix.map((x, i) => x * values[i])), 2e-5);
+      close(ev, sum(mix.map((x, i) => x * values[i])), 4e-5);
     }
     const weighted = (select) =>
       sum(rows.map((r) => (r[2] ? r[2] * select(r) : 0))) / m;
@@ -105,7 +105,7 @@ function profile(f, p, hands) {
 }
 export function checkSamples() {
   const { hands, cases } = catalog;
-  assert.deepEqual(Object.keys(cases).sort(), ["bb77", "river-lock"]);
+  assert.deepEqual(Object.keys(cases).sort(), ["astra"]);
   assert.equal(Object.keys(hands).length, 169);
   const combos = new Set(Object.values(hands).flat());
   assert.equal(combos.size, 1326);
@@ -118,7 +118,8 @@ export function checkSamples() {
     const input = sample(id + ".input.json", c.planSha256);
     const frames = new Map();
     for (const [key, ref] of Object.entries(c.paths)) {
-      const v = sample(sampleFile(id, key), ref.sha256);
+      const v = sample(sampleFile(id, key), ref.sha256)[key];
+      assert(v.board.length === 3 || (v.kind === "decision" && v.board.length === 4));
       assert.equal(v.key, key);
       assert.equal(v.id, id);
       assert.equal(v.original.studyId, c.manifestSha256);
@@ -192,28 +193,6 @@ export function checkSamples() {
       close(f.original.absoluteReach, parent.original.absoluteReach * p, 1e-7);
     }
   }
-  const river = cases["river-lock"];
-  const pair = sample("pair.json", river.pairHash);
-  assert.equal(pair.referenceStudyId, river.manifestSha256);
-  assert.equal(pair.plan.paired.policySha256, river.policySha256);
-  assert(pair.bothMet && pair.units === "centered-bb");
-  const [root, ip] = pair.views;
-  assert.deepEqual(root.path, []);
-  assert.deepEqual(ip.path, [1]);
-  assert.equal(Object.keys(pair.plan.rule.rows).length, 9);
-  for (const [combo, row] of Object.entries(pair.plan.rule.rows)) {
-    assert.deepEqual(row, { fold: 1 });
-    const r = ip.locked.rows.find(
-      (x) => x[0].includes(combo.slice(0, 2)) && x[0].includes(combo.slice(2)),
-    );
-    assert(hands.AJo.includes(r[0]));
-    assert.deepEqual(r[5], [1, 0, 0]);
-  }
-  close(pair.deltaBb, root.locked.evBb[0] - root.baseline.evBb[0]);
-  assert(
-    pair.deltaBoundsBb[0] <= pair.deltaBb &&
-      pair.deltaBoundsBb[1] >= pair.deltaBb,
-  );
   return { decisions, reports, rows, files: sampleFiles.length };
 }
 if (

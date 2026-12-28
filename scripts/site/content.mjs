@@ -66,24 +66,6 @@ export function agentSetup(t) {
 }
 
 // UI captures and study material have an independent lifecycle.
-export const showcase = {
-  source: "7007e10",
-  hero: "hero",
-  combo: "combo",
-  board: ["Qh", "8h", "5c", "2s", "Jd"],
-  pot: 10,
-  stack: 30,
-  actions: [
-    { stake: "3.3", percent: 33, call: "72.8", fold: "27.2" },
-    { stake: "7.5", percent: 75, call: "54.7", fold: "45.3" },
-    {
-      stake: "12.5",
-      percent: 125,
-      call: "41.5",
-      fold: "58.5",
-    },
-  ],
-};
 // local = development environment only. Set enabled:false to remove a module.
 export const features = [
   {
