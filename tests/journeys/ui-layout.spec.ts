@@ -23,6 +23,30 @@ for (const viewport of studyLayoutViewports) {
     await page.setViewportSize(viewport);
     await page.goto("/solver/real?new=1");
     await verifyStudyStepLayout(page);
+    const launcher = page.locator(".rl-tutor-launch");
+    await expect(launcher).toBeVisible();
+    await expect.poll(async () => Math.round((await launcher.boundingBox())!.width)).toBe(58);
+    await expect.poll(async () => Math.round((await launcher.boundingBox())!.y)).toBe(8);
+  });
+
+  test(`English setup navigation remains clickable with assistant at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/solver/real?new=1");
+    await page.locator(".product-language-select").selectOption("en");
+    const editor = page.getByRole("region", { name: "Study setup panel", exact: true });
+    const launcher = page.locator(".rl-tutor-launch");
+    await expect(launcher).toBeVisible();
+    await expect.poll(async () => Math.round((await launcher.boundingBox())!.width)).toBe(58);
+    await expect.poll(async () => Math.round((await launcher.boundingBox())!.y)).toBe(8);
+    await expect(launcher.locator(".rl-coach-launch-label")).toBeHidden();
+    await editor.getByRole("button", { name: "Configure action tree →", exact: true }).click();
+    await expect(editor.getByRole("tab", { name: "Action tree", exact: true })).toHaveAttribute("aria-selected", "true");
+    await editor.getByRole("button", { name: "Compute settings →", exact: true }).click();
+    await expect(editor.getByRole("tab", { name: "Compute", exact: true })).toHaveAttribute("aria-selected", "true");
+    await editor.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(editor.getByRole("tab", { name: "Action tree", exact: true })).toHaveAttribute("aria-selected", "true");
+    await editor.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(editor.getByRole("tab", { name: "Situation and ranges", exact: true })).toHaveAttribute("aria-selected", "true");
   });
 }
 

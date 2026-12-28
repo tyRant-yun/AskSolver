@@ -1,6 +1,7 @@
 import { checkSamples, sampleFiles } from "./site/check-samples.mjs";
 import { shareAsset } from "./site/brand.mjs";
 import { browserAsset, browserFiles } from "./site/browser-assets.mjs";
+import { nativeSandboxFiles } from "./site/native-sandbox-assets.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
 import { slugs } from "./site/guides.mjs";
@@ -117,6 +118,7 @@ if(publishNotice&&!deploy)throw Error("Explicit --publish-notice requires --depl
 const noticePolicy = JSON.parse(readFileSync("runtime/notice-production.json", "utf8"));
 if (includesFeed || noticePolicy.stage !== "disabled" || deploy)
   execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",deploy?(publishNotice?"--prepare-publication":"--prepare-deploy"):"--local",join("site",signedFeed)], {stdio:"inherit"});
+const nativeDirs=new Set(nativeSandboxFiles().flatMap(file=>{const parts=file.split("/");return parts.slice(0,-1).map((_,i)=>parts.slice(0,i+1).join("/"));}));
 const allowed = new Set([
   ...(includesFeed ? [signedFeed] : []),
   ".nojekyll",
@@ -129,6 +131,7 @@ const allowed = new Set([
   "site.js",
   "install.js",
   ...browserFiles(),
+  ...nativeSandboxFiles(),
   "robots.txt",
   "sitemap.xml",
   "windows-installation.md",
@@ -149,7 +152,7 @@ function checkDirectory(dir = "") {
           "examples",
           ...(includesFeed ? ["notices","notices/v1"] : []),
           ...slugs.flatMap((slug) => [slug.slice(0, -1), "en/" + slug.slice(0, -1)]),
-        ].includes(path),
+        ].includes(path)||nativeDirs.has(path),
         path,
       );
       checkDirectory(path + "/");
@@ -308,6 +311,7 @@ for (const language of ["", "en/"]) {
   const heroActions = page.match(/<div class="hero-actions">([\s\S]*?)<\/div>/)?.[1];
   assert(heroActions?.includes('class="home-primary" href="' + (withdrawn ? 'windows/' : exe) + '"'), path);
   assert(heroActions?.includes('class="home-secondary" href="' + repo + '"'), path);
+  assert(page.includes('src="sandbox/?case=bb77&amp;embed=1"'),path);
   assert(page.includes('class="nav-github" href="' + repo + '"'), path);
   const explore=page.match(/<div class="hero-explore">([\s\S]*?)<\/div>/)?.[1];
   assert(explore?.includes('href="sandbox/?case=bb77"') && explore.includes('href="#film"'),path);
