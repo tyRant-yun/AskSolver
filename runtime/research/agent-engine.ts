@@ -32,7 +32,7 @@ import { presentationInstructions } from "./agent-presentation.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { lineagePrefetch } from "./range-lineage.ts";
 import {lineAttributionIntent,lineAttributionPlan,lineAttributionReceipt,lineAttributionMissingText,attributionGuidance} from "./line-attribution.ts";
-import {specifiedTarget,actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./action-coach-coverage.ts";
+import {specifiedTarget,suitNavigation,actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./action-coach-coverage.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,requestsPreview,wireBreakdown} from "./coach-wire-catalog.ts";
@@ -117,7 +117,7 @@ const embedded = {
   ...descriptions,
   "view.current": "读取本次提问的工作台选择与证据，不依赖外部共享。",
   "view.show":
-    "工作台须等 status=shown。strategy/lineage 要看整格传 hand（如 77、AKs），具体花色传 combo，不得同时传入。决策节点 strategy 任一席；行动席用 ranges 展示双方权益曲线，composition 展示策略分组，lineage 展示手牌行动线到达率，ev 展示转河 EV 构成。发牌节点用 report，省略席位和手牌。先读取数字再展示。",
+    "工作台须等 status=shown。strategy/lineage 要看整格传 hand（如 77、AKs），具体花色传 combo，不得同时传入。决策节点 strategy 任一席；行动席用 ranges 展示双方权益曲线（先按两席分别查 range_equity，target.kind=range、includeDistribution=true。横轴按各自到达权重从弱到强，纵轴是对对方范围的权益，图中线交点读 equityAtRangePercentile.p50，不是权益分桶占比），composition 展示策略分组，lineage 展示手牌行动线到达率，ev 展示转河 EV 构成。发牌节点用 report，省略席位和手牌。先读取数字再展示。",
   "constraint.preview":
     "配对实验须查 lock.paired 和节点的 lockReference.paired，按 node-lock/2 使用手动逐组合频率。省略 paired 只预览河牌派生档，root 和 path 从原档根算起。例：对手面对下注多弃 10 个百分点，用 equilibrium 和 {kind:'aggregate',action:'fold',deltaPp:10}。仅提出计划。",
   "job.cancel":
@@ -831,6 +831,7 @@ export async function runAgent(
         ...(defenseLine ? { defenseLine } : {}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
         ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
+        ...(wantsDisplay && suitNavigation(q) ? {suitNavigation:{...suitNavigation(q),instruction:"Read named combos on this node before showing primary only. Do not reuse the prior hand or repeat the request. Use verified previous betting range for blocker claims."}} : {}),
         question: q.question,
         selection: q.selection,
         ...(intentPayload?{researchIntent:intentPayload}:{}),
@@ -865,6 +866,7 @@ export async function runAgent(
           ...(lineRequired?{lineAttribution:linePayload()}:{}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
           ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
+        ...(wantsDisplay && suitNavigation(q) ? {suitNavigation:{...suitNavigation(q),instruction:"Read named combos on this node before showing primary only. Do not reuse the prior hand or repeat the request. Use verified previous betting range for blocker claims."}} : {}),
           localTheory:knowledge.payload(),
           instruction:"Answer once, directly, with concise public reasoning and a visible conclusion. No tools, no new actions, no invented numbers. Use only verified public evidence for this node. If evidence is unavailable, give qualified general theory or ask a focused clarification; never present unverified numbers, comparisons or execution as facts. Distinguish unavailable from zero.",
         }),

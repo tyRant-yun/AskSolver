@@ -22,7 +22,7 @@ import { ArchiveSource } from "./archive-source";
 import { ArchiveRangeTransfer } from "./ArchiveRangeTransfer";
 import s from "./RealAnalysisPage.module.css";
 import { ArchiveReadiness } from "./ArchiveReadiness";
-import { lazyMetricCacheKey, useArchiveQuery } from "./archive-query";
+import { lazyMetricCacheKey, useArchiveQuery, verifiedPreviousValues } from "./archive-query";
 import {
   VisibleArchive, matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
@@ -164,7 +164,14 @@ export function OfflineTurnWorkbenchSource({
   }, [visibleArchive, profile, view, state.restorableValues, presentation?.finish]);
   // Restoring local numbers after the strategy-only ACK does not upgrade
   // that receipt. Its identity remains the independently read strategy.
-  const proofView = deferred && !presentation?.finish ? state.base : view;
+  // The two range series can reuse a fully evaluated policy from the
+  // workbench cache. Authenticate that upgrade against this fresh strategy
+  // before binding its deferred source. The plot still requires both series.
+  const sameRangeSource = useMemo(() => availability === "deferred" &&
+    presentation?.panel === "ranges" && view?.nonterminalEv === "ARCHIVED" &&
+    state.base?.nonterminalEv === "ARCHIVED" && view.study.valueStatus === "ready" &&
+    !!verifiedPreviousValues(state.base,view), [availability,presentation?.panel,state.base,view]);
+  const proofView = deferred && (!presentation?.finish || sameRangeSource) ? state.base : view;
   const target =
     presentation && matchesPresentation(proofView, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(proofView)}:{})}

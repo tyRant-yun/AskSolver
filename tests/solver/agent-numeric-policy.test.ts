@@ -1021,6 +1021,7 @@ test("EQ distribution uses joint mass and preserves ties, max equity and unknown
     {combo:"2d2c",jointMass:0,eq:null,blocked:false},
   ];
   const d = equityDistribution(rows, combo => combo.startsWith("7"));
+  assert.deepEqual(d?.equityAtRangePercentile,{p10:.5,p25:.5,p50:.5,p75:1,p90:1});
   assert.deepEqual(d?.decileShares,[0,0,0,0,0,0.75,0,0,0,0.25]);
   assert.equal(d?.hands.length,2);
   assert.equal(d?.hands[0].higherShare,0.25);

@@ -72,6 +72,10 @@ export const equityResult = z
     distribution: z.strictObject({
       // 10 equal-width EQ intervals, weighted by compatible joint reach.
       decileShares: z.array(fraction).length(10),
+      // Y values on the workbench EQ staircase at ascending range percentiles.
+      equityAtRangePercentile: z.strictObject({
+        p10:fraction, p25:fraction, p50:fraction, p75:fraction, p90:fraction,
+      }).refine(q=>q.p10<=q.p25 && q.p25<=q.p50 && q.p50<=q.p75 && q.p75<=q.p90).optional(),
       hands: z.array(z.strictObject({
         combo: z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/),
         equity: fraction,
