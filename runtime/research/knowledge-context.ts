@@ -495,7 +495,11 @@ export function knowledgeContext(question: string, context: Context = {}) {
     requested,
     clarification:
       route.kind === "skip" && route.reason === "ambiguous-unit"
-        ? route.clarification ?? (/\p{Script=Han}/u.test(question)
+        ? route.clarification ?? (
+          /花色|[黑红]桃|方[块片]|梅花|[♠♥♦♣]/.test(question) &&
+          /[大小]注/.test(question) && !lockInstruction.test(question)
+          ? "你说的是换花色后，选这个下注尺度的次数变了，还是想改下注金额？如果是次数，我会按行动频率比较。"
+          : /\p{Script=Han}/u.test(question)
           ? "这里的百分比是下注金额占底池的比例、某个动作的选择频率，还是整体频率的百分点变动？请明确分母后再分析。"
           : "Does this percentage mean bet size as a fraction of the pot, action probability, or an aggregate frequency change in percentage points? Please specify the unit.")
         : undefined,

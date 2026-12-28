@@ -100,7 +100,7 @@ function defaultLauncher(width: number, height: number) {
   return { x: Math.max(8, innerWidth - 8 - width), y: Math.max(8, innerHeight - 8 - height), anchor:"viewport" };
 }
 
-export function useAssistantPosition(open: boolean, docked: boolean) {
+export function useAssistantPosition(open: boolean, docked: boolean, narrow: boolean) {
   const root = useRef<HTMLElement>(null);
   const point = useRef<typeof defaults | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -145,6 +145,8 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
     }
   }
   useLayoutEffect(() => {
+    // The resize event can precede React removing data-narrow. Measure again
+    // after the full-viewport panel switches back to its floating dimensions.
     point.current ??= initial();
     setMoveTarget(point.current.x > 0.5 ? "left" : "right");
     flush();
@@ -202,7 +204,7 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
       drag.current = null;
       if (pinned) document.body.style.removeProperty("--rl-assistant-inset");
     };
-  }, [open, docked]);
+  }, [open, docked, narrow]);
   function flip() {
     const p = point.current;
     if (!p) return;

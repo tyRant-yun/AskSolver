@@ -269,6 +269,11 @@ test("simple reads and explicit refusal do not trigger teaching lookups; ambiguo
   assert.equal(model, 0);
   assert.equal(tools, 0);
 });
+test("ambiguous suit comparisons ask about the two possible readings without guessing", () => {
+  const q = "我把红桃7换成梅花7，大注怎么就从5%多变成28%了？";
+  assert.match(knowledgeContext(q, {focus: sizing.focus}).clarification ?? "", /换花色.*次数.*金额/);
+  assert.equal(knowledgeContext(q.replace("大注", "大注频率"), sizing).clarification, undefined);
+});
 test("actual current SQLite prefetch sends amount, policy and percentage-point requests to the appropriate teaching entries", async () => {
   const repo = theoryRepository();
   try {

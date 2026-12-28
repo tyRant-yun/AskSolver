@@ -302,7 +302,7 @@ export function ResearchBubble({
   }, [focus, active, local]);
 
   const { root, handle, moved, flip, moveTarget, gesture, reset } =
-    useAssistantPosition(open, pinned);
+    useAssistantPosition(open, pinned, narrow);
   const moveLabel =
     moveTarget === "left"
       ? aiUi("将浮动窗口移到左侧")
