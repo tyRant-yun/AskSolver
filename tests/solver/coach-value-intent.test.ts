@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
-import { requestedNumeric } from "../../runtime/research/numeric-coach.ts";
+import { namesLaterStreet, requestedNumeric } from "../../runtime/research/numeric-coach.ts";
+
+test("a future board does not prefetch or require EV at the current street",()=>{
+  assert.ok(namesLaterStreet("转牌A♣，我这手7♠7♥的EV构成",3));
+  assert.ok(namesLaterStreet("河牌发了Td后",4));
+  assert.ok(!namesLaterStreet("转牌A♣，我这手7♠7♥的EV构成",4));
+  assert.ok(!namesLaterStreet("过牌以后转牌怎么办？先看看这里的EV",3));
+});
 
 test("frequency is the first answer, not a permission switch", () => {
   for (const q of [

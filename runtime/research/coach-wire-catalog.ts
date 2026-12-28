@@ -3,6 +3,12 @@ import {lineAttributionIntent} from "./line-attribution.ts";
 import { evidenceIdentity } from "./turn-recovery.ts";
 
 type Tool = { function: { name: string } };
+// A positive preflight request can use a current, scoped capabilities receipt
+// on the first model turn. This is never a decision to preview or submit.
+export function requestsPreview(question: string) {
+  return /预检|计算方案|\b(?:preflight|preview)\b|(?:solve|constraint)_preview/iu.test(question)
+    && !/(?:不要|不用|无需|别|不必|禁止|不想|不做|不许|do not|don't|without|never|no\b).{0,16}(?:预检|计算方案|读取|调用|工具|查能力|preflight|preview|read|tools?|capabilit)|只(?:解释|讲|讨论)|仅(?:解释|讨论)|theory only|explain only/iu.test(question);
+}
 type CoachWireQuestion = {
   question: string;
   focus: (Omit<ResearchFocus,"path"> & {path: readonly (string|number)[]}) | null;
@@ -59,7 +65,8 @@ export function createCoachWireCatalog<T extends Tool>(
     current.length <= 320 && group.test(current) && read.test(current) && !other.test(current) &&
     (!referent || (!!prior && group.test(prior) && read.test(prior) && !other.test(prior)));
   const ordinary = !forceFull ? coachReadIntent(q,evidence) : undefined;
-  const chosen = ordinary === "decision" ? decisionTools : ordinary === "line" ? lineTools : allowed;
+  const chosen = ordinary === "decision" ? decisionTools : ordinary === "line" ? lineTools :
+    /权益|胜率|\beq\b|equit(?:y|ies)/iu.test(current) ? new Set([...allowed, "range_equity"]) : allowed;
   const narrow = allTools.filter(t => chosen.has(t.function.name));
   const discovery = narrow.some(t => t.function.name === "capabilities_get");
   // Never narrow an older/partial host or lose an operation needed by the intent.
@@ -121,7 +128,7 @@ export function wireBreakdown(request: unknown) {
         for(const k of ["question","selection","researchIntent","actionResponseRequirement"]){if(Object.hasOwn(data,k))bins.currentQuestion+=escapedValue(data[k]);}
         for(const k of ["evidence"]){if(Object.hasOwn(data,k))bins.currentEvidence+=escapedValue(data[k]);}
         for(const k of ["localTheory","knowledgePreference"]){if(Object.hasOwn(data,k))bins.localKnowledge+=escapedValue(data[k]);}
-        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence","lineAttribution","numericEvidence"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
+        for(const k of ["prefetchedCapabilities","prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence","lineAttribution","numericEvidence"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
         for(const k of ["priorUserQuestions"]){if(Object.hasOwn(data,k))bins.visibleHistory+=escapedValue(data[k]);}
         for(const k of ["recoveredVerifiedEvidence","verified"]){if(Object.hasOwn(data,k))bins.recoveredEvidence+=escapedValue(data[k]);}
         continue;

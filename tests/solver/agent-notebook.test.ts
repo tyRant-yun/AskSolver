@@ -175,7 +175,7 @@ test("a check-call must never resolve to bet-call even at the same pot", async (
       /先换策略.*\+5.000 pp.*再换到达权重.*-2.000 pp/.test(line),
     ),
   );
-  assert(report.some((line) => /原权重下与目标差：0.000 pp/.test(line)));
+  assert(report.some((line) => /^原权重下与目标差[： ]0\.000 pp$/.test(line)));
   assert.match(report[0], /原权重下实现 48.000%，新到达下 46.000%.*\+3.000 pp/);
 });
 test("combo evidence separates range, individual strategy and terminal buckets", () => {
@@ -203,6 +203,10 @@ test("combo evidence separates range, individual strategy and terminal buckets",
   });
   assert.match(metrics!, /过牌 · 范围 99.100% · 单手 98.800% · 动作 EV 26.190/);
   assert.match(metrics!, /摊牌（含输赢）/);
+  const strategyOnly = comboMetrics({ ...row, ev: null, actionEv: null });
+  assert.match(strategyOnly!, /本条组合回执未提供单手 EV/);
+  assert.doesNotMatch(strategyOnly!, /未知 bb/);
+  assert.match(comboMetrics({ ...row, ev: 0 })!, /单手 EV 0\.000 bb/);
   assert.equal(comboMetrics({ ...row, jointMass: 0 }), undefined);
 });
 

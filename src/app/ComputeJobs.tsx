@@ -8,7 +8,8 @@ import { url } from "../modules/analysis/study-file-info";
 import { residentJobDiagnostic } from "../modules/analysis/gpu-adapter";
 import { Board } from "../shared/ui";
 import "./compute-jobs.css";
-import {ActivityProvider, DesktopViews, activeTask, useDesktopActivity} from "./DesktopActivity";
+import {ActivityProvider, DesktopViews, useDesktopActivity} from "./DesktopActivity";
+import { activeTask } from "./desktop-status";
 
 const text={
   en:{title:"Computations",running:"Running",saved:"Saved",cancelled:"Cancelled",failed:"Failed",interrupted:"Interrupted",recovery:"Recovery available",empty:"No recent computations.",close:"Close computations",cancel:"Cancel",cancelWaiting:"Cancellation requested",open:"Open result",openPolicy:"Open retained strategy",identity:"Frozen input",pot:"Pot",stack:"Stack",source:"Source",nodes:"Nodes",unknown:"Connection unavailable. Last status is not live.",restart:"The previous runtime stopped. Its training cannot be resumed; check the study library for any completed or recoverable files.",library:"Open study library",recorded:"Elapsed",more:"Local computations",runningNote:"This job continues while you work elsewhere.",lost:"No valid terminal result was received.",recoveryNote:"GPU training finished. The source strategy remains available; conversion or registration did not complete.",openFailed:"The study was registered, but its first open failed. Try opening it again.",gpuPreflight:"Checking the tree and VRAM",gpuPrepare:"Preparing GPU",gpuTrain:"Training",gpuSave:"Saving",gpuVerify:"Verifying",gpuAudit:"Auditing archive",gpuRecover:"Recovering strategy",gpuOpen:"Opening study",gpuEvaluate:"Encoding archive"},
@@ -114,8 +115,7 @@ export function ComputeJobEntry({beforeOpen}:{beforeOpen:()=>void}){
       <header><h2>{t.title}</h2><button type="button" aria-label={t.close} onClick={()=>{setOpen(false);ref.current?.focus();}}>×</button></header>
       {!state.online&&<p role="status" className="compute-muted">{t.unknown}</p>}
       {cancelError&&<p role="alert">{t.unknown}</p>}
-      <DesktopViews beforeOpen={beforeOpen}>
-      {!state.jobs.length&&<p className="compute-muted">{t.empty}</p>}
+      <DesktopViews beforeOpen={beforeOpen} empty={!state.jobs.length&&<p className="compute-muted">{t.empty}</p>}>
       <div className="as-compute-items">{state.jobs.map(job=>{
         const live=job.status==="running"&&state.online;
         const writing=job.phase==="saving"||job.phase==="evaluate";

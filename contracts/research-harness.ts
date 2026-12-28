@@ -95,9 +95,12 @@ export const turnCheckpoint=z.strictObject({
  publicAnswer:z.string().max(16000).nullable(),integritySha256:sha,
 }).refine(v=>v.attempt.state!=="running"&&v.attempt.recovery==="explicit-continue"&&v.expiresAtMs>v.createdAtMs);
 export type TurnCheckpoint=z.infer<typeof turnCheckpoint>;
+export const handClass=z.string().regex(/^[2-9TJQKA]{2}[so]?$/).refine(h=>h[0]===h[1]?h.length===2:h.length===3&&"AKQJT98765432".indexOf(h[0])<"AKQJT98765432".indexOf(h[1]));
+export const presentationPanel = z.enum(["strategy","ev","report","ranges","lineage","composition"]);
 export const presentationTarget=z.strictObject({
- identity:harnessNodeIdentity,panel:z.enum(["strategy","ev","report","ranges","lineage"]),combo:studyCombo.optional(),querySha256:sha.optional(),
-}).refine(v=>!v.combo||!v.combo.match(/../g)?.some(c=>v.identity.board.includes(c)));
+ identity:harnessNodeIdentity,panel:presentationPanel,hand:handClass.optional(),combo:studyCombo.optional(),querySha256:sha.optional(),
+}).refine(v=>!v.hand||(!v.combo&&(v.panel==="strategy"||v.panel==="lineage")))
+.refine(v=>!v.combo||!v.combo.match(/../g)?.some(c=>v.identity.board.includes(c)));
 export const presentationAck=z.strictObject({
  version:z.literal(harnessVersion),turn:z.uuid(),requestId:z.uuid(),viewRevision:z.uuid(),
  target:presentationTarget,status:z.enum(["rendered","unavailable","stale","cancelled"]),

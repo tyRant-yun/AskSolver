@@ -34,6 +34,7 @@ type Route =
   | {
       kind: "skip";
       reason: "opt-out" | "direct" | "unrelated" | "ambiguous-unit";
+      clarification?: string;
     }
   | { kind: "explicit" | "reasoning"; topics: TheoryTopic[] };
 
@@ -118,9 +119,33 @@ type PercentUnit = "pot" | "frequency" | "points";
 const percent = /\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)/i;
 const points = /百分点|\bpp\b|\d\s*pp\b|percentage[ -]points?/i;
 const potAmount =
-  /\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)\s*(?:的\s*)?(?:底池|pot\b|of\s+(?:the\s+)?pot\b)|(?:下注尺度|下注大小|下注额|下注金额|bet size|sizing)\s*(?:为|到|改成|换成|调整为|是|to|of|at)?\s*\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)/i;
+  /\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)\s*(?:的\s*)?(?:根?底池|根池|pot\b|of\s+(?:the\s+)?pot\b)|(?:下注尺度|下注大小|下注额|下注金额|bet size|sizing)\s*(?:为|到|改成|换成|调整为|是|to|of|at)?\s*\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)/i;
 const frequencyAmount =
   /(?:频率|概率|弃牌率|跟注率|下注率|加注率|防守率|frequency|probability|action mix|fold rate|call rate|bet rate)\s*(?:为|到|改成|换成|调整为|是|提高到|降到|to|of|at|is)?\s*\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)|\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)\s*(?:的?频率|的?概率|都|总是|始终|选择|选小注|选大注|of\s+(?:the\s+)?time|frequency|probability)|全频|纯策略|纯化|pure strategy|always (?:bet|call|check|fold|raise)/i;
+// Unlike bets and raises, these actions have no selectable size. Require
+// an action boundary so e.g. "50%跟注金额" is not treated as a policy.
+const passiveAction = new RegExp(
+  percent.source + String.raw`\s*(?:弃牌|跟注|过牌)(?=$|[\s，,、。！？!?；;）)]|呢|吗)`,
+  "i",
+);
+const lockInstruction = /node.?lock|锁定|锁频/i;
+// The denominator may come before the percentage ("窗口起始底池的1%").
+const potFirst = new RegExp(String.raw`底池\s*的\s*` + percent.source, "i");
+const labelledAmounts = new RegExp(
+  [passiveAction, potAmount, potFirst, frequencyAmount].map((p) => p.source).join("|"),
+  "gi",
+);
+function unresolvedActionPercent(q: string) {
+  if (!passiveAction.test(q)) return;
+  // Only locally labelled numbers are accounted for. Neither a different
+  // number's unit nor a previous turn can qualify the remaining percentage.
+  const rest = q.replace(labelledAmounts, " ");
+  const missing = percent.exec(rest);
+  if (!missing) return;
+  if (/目标\s*(?:是|为)?\s*$/.test(rest.slice(0, missing.index)) && lockInstruction.test(q))
+    return `请确认“目标${missing[0]}”是否指收敛目标（半 NashConv 占根底池的比例）？`;
+  return `“${missing[0]}”是下注金额占底池的比例、动作频率，还是整体频率的百分点变动？请明确分母。`;
+}
 const sizeSubject =
   /尺度|下注大小|下注金额|底池比例|\bsizing\b|bet size|pot size|pot fraction/i;
 const frequencySubject =
@@ -129,7 +154,10 @@ function percentUnits(q: string, subjectOnly = false): PercentUnit[] {
   const units: PercentUnit[] = [];
   if (points.test(q)) units.push("points");
   if (potAmount.test(q)) units.push("pot");
-  if (frequencyAmount.test(q) && !units.includes("points"))
+  if (
+    (frequencyAmount.test(q) || passiveAction.test(q)) &&
+    !units.includes("points")
+  )
     units.push("frequency");
   // A named subject can disambiguate a number even when not adjacent.
   // Do not infer the unit of an output question from its input amount:
@@ -143,7 +171,7 @@ function percentUnits(q: string, subjectOnly = false): PercentUnit[] {
 function previousPercentUnit(context: Context): PercentUnit | undefined {
   for (const turn of [...(context.history ?? [])].reverse()) {
     const q = priorQuestion(context, turn);
-    if (!q) return undefined;
+    if (!q || unresolvedActionPercent(q)) return undefined;
     const units = percentUnits(q, true);
     if (units.length) return units.length === 1 ? units[0] : undefined;
     // Continue only through a bare follow-up, not a topic change.
@@ -167,6 +195,8 @@ function unitTopics(
   prior: string,
   current: TheoryTopic[],
 ): TheoryTopic[] {
+  if (passiveAction.test(q) && lockInstruction.test(q))
+    return ["node-lock", "ev"];
   if (units.length > 1) {
     return [
       ...new Set(
@@ -220,6 +250,9 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
   if (optOut.test(q) || onlyNumbers.test(q))
     return { kind: "skip", reason: "opt-out" };
   const current = matched(q);
+  const clarification = unresolvedActionPercent(q);
+  if (clarification && (explicit.test(q) || lockInstruction.test(q)))
+    return { kind: "skip", reason: "ambiguous-unit", clarification };
   const prior = priorQuestion(context);
   const units = percentUnits(q);
   const inheritedUnit =
@@ -268,6 +301,8 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
       reason:
         numericRead.test(q) || navigation.test(q) ? "direct" : "unrelated",
     };
+  if (scenario && clarification)
+    return { kind: "skip", reason: "ambiguous-unit", clarification };
   if (scenario && percent.test(q) && !resolvedUnits.length)
     return { kind: "skip", reason: "ambiguous-unit" };
   const preceding = matched(prior);
@@ -460,9 +495,13 @@ export function knowledgeContext(question: string, context: Context = {}) {
     requested,
     clarification:
       route.kind === "skip" && route.reason === "ambiguous-unit"
-        ? /\p{Script=Han}/u.test(question)
+        ? route.clarification ?? (
+          /花色|[黑红]桃|方[块片]|梅花|[♠♥♦♣]/.test(question) &&
+          /[大小]注/.test(question) && !lockInstruction.test(question)
+          ? "你说的是换花色后，选这个下注尺度的次数变了，还是想改下注金额？如果是次数，我会按行动频率比较。"
+          : /\p{Script=Han}/u.test(question)
           ? "这里的百分比是下注金额占底池的比例、某个动作的选择频率，还是整体频率的百分点变动？请明确分母后再分析。"
-          : "Does this percentage mean bet size as a fraction of the pot, action probability, or an aggregate frequency change in percentage points? Please specify the unit."
+          : "Does this percentage mean bet size as a fraction of the pot, action probability, or an aggregate frequency change in percentage points? Please specify the unit.")
         : undefined,
     optedOut: route.kind === "skip" && route.reason === "opt-out",
     preference: onlyNumbers.test(question)

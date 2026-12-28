@@ -145,6 +145,12 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
     }
   }
   useLayoutEffect(() => {
+    // CEF may finish resizing the panel after the window resize and media
+    // change events. Re-anchor to the final box without interrupting drags.
+    const panel = open && !pinned ? new ResizeObserver(() => {
+      if (!drag.current) flush();
+    }) : null;
+    if (root.current) panel?.observe(root.current);
     point.current ??= initial();
     setMoveTarget(point.current.x > 0.5 ? "left" : "right");
     flush();
@@ -195,6 +201,7 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
     return () => {
       document.removeEventListener("scroll",onScroll,true);
       mutations?.disconnect();
+      panel?.disconnect();
       observer?.disconnect();
       window.removeEventListener("resize", reflow);
       cancelAnimationFrame(frame.current);

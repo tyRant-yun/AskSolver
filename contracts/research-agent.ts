@@ -3,6 +3,7 @@ import {researchGrant} from "./research-grant.ts";
 import { productLocales } from "./product-locale.ts";
 import { researchLatency } from "./research-latency.ts";
 import { z } from "zod";
+import { spot } from "./research-solve.ts";
 import { researchFocus } from "./research.ts";
 import { researchBudgetMode, turnBudgetReceipt } from "./research-budget.ts";
 import {
@@ -390,6 +391,7 @@ export const outcome = z.object({
 });
 export type Outcome = z.infer<typeof outcome>;
 export const taskState = z.object({
+  hero: spot.shape.hero,
   jobId: z.string(),
   status: z.string(),
   detail: z.string(),

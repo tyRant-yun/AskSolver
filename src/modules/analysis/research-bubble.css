@@ -549,6 +549,12 @@
     padding-top: 14px;
     border-top: 1px solid var(--line);
   }
+  /* Leave space below a short reply so the current question can align with
+     the top of the reading pane without showing the previous node's figures. */
+  & .rl-tutor-turn + .rl-tutor-turn:last-child {
+    min-height: 100%;
+    box-sizing: border-box;
+  }
   & .rl-tutor-question {
     width: fit-content;
     max-width: 95%;
@@ -1025,7 +1031,7 @@
         font-size: 15px;
         font-weight: 650;
         line-height: 1.4;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
       }
     }
     & .rl-evidence-strategy {
@@ -1082,11 +1088,12 @@
     }
     & .rl-evidence-frequency {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 5px;
     }
     & .rl-evidence-frequency > span {
       font-weight: 650;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     & .rl-evidence-track {
       height: 5px;
@@ -1100,16 +1107,18 @@
     }
     & .rl-evidence-ev {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
       font-weight: 650;
     }
     & .rl-evidence-ev small {
       font-size: 10px;
       font-weight: 400;
       color: var(--study-muted);
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     & .rl-evidence-note {
-      font-size: 10px;
+      font-size: 11px;
       line-height: 1.5;
       color: var(--study-muted);
     }
@@ -1201,6 +1210,18 @@
     gap: 4px;
     margin: 0 0 12px;
   }
+}
+#rl-research-assistant .rl-evidence-audit {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  & > div {
+    margin-block: 5px;
+    padding: 4px 7px;
+    border-radius: 6px;
+    background: var(--wash);
+  }
+  & > small { color: var(--study-muted); }
 }
 
 @media (min-width: 1280px) {

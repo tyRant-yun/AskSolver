@@ -123,7 +123,7 @@ export function researchService(
           context: { sharing: local ? !!local.focus : context.live() },
           presentation: {
             active: !!local || viewer.live(),
-            panels: ["strategy", ...(reports.evBreakdown?["ev"]:[]), ...(reports.chance?["report"]:[])],
+            panels: ["strategy","ranges","composition","lineage", ...(reports.evBreakdown?["ev"]:[]), ...(reports.chance?["report"]:[])],
             confirmation: "shown",
           },
           solve:
@@ -183,7 +183,8 @@ export function researchService(
             throw problem("VIEW_UNAVAILABLE", "没有已选研究节点");
           const focus = local.focus;
           const revision = local.revision;
-          const result = await evidence(focus);
+          const verify = local.verifyEvDisplay && attemptScope(local) && local.signal;
+          const result = await evidence(focus, verify ? { signal: verify } : undefined);
           if (focus !== local.focus || revision !== local.revision)
             throw problem("VIEW_UNAVAILABLE", "当前画面已切换");
           return { focus, revision, ...result };
@@ -205,8 +206,10 @@ export function researchService(
         const sameGrant = access.capture();
         let { observation: n } = await read.inspect(q.studyId, q.path,undefined,false,false,local?.signal,q.seat);
         const study = "study-" + q.studyId;
-        let selected: { seat?: 0 | 1; combo?: string } = {};
-        if(q.panel!=="strategy"){
+        if(q.hand && (q.combo || (q.panel!=="strategy" && q.panel!=="lineage")))
+          throw problem("INVALID_INPUT","手牌类别仅用于策略或行动线矩阵，请勿同时指定具体组合。");
+        let selected: { seat?: 0 | 1; combo?: string; hand?: string } = {};
+        if(q.panel==="ev" || q.panel==="report"){
           const caps=n.reportCapabilities??await reportSupport(studies,q.studyId,false);
           if(q.panel==="report"?!caps.chance:!caps.evBreakdown)
             throw problem("REPORT_UNAVAILABLE",q.panel==="report"?"此档没有逐牌报告。":"此档不支持 EV 构成，可单独查询条件 EV。");
@@ -226,7 +229,7 @@ export function researchService(
             n.kind !== "decision" ||
             n.actor === null ||
             !n.absoluteReach ||
-            (q.panel === "ev" && q.seat !== undefined && q.seat !== n.actor) ||
+            (q.panel !== "strategy" && q.seat !== undefined && q.seat !== n.actor) ||
             (q.panel === "ev" && n.board.length < 4)
           )
             throw problem(
@@ -234,7 +237,12 @@ export function researchService(
               "请选择可达决策节点的行动席，EV 构成仅支持转牌与河牌",
             );
           selected = { seat: q.seat ?? n.actor };
-          if (q.combo) {
+          if (q.hand) {
+            const { report } = await read.inspect(q.studyId, q.path, selected.seat,false,false,local?.signal);
+            if (!report?.rows.some(r=>r.handClass===q.hand && !r.blocked && r.jointMass>0))
+              throw problem("COMBO_NOT_FOUND", "此手牌类别缺少有效到达");
+            selected.hand = q.hand;
+          } else if (q.combo) {
             const { report } = await read.inspect(q.studyId, q.path, selected.seat,false,false,local?.signal);
             const reversed = q.combo.slice(2) + q.combo.slice(0, 2);
             const row = report?.rows.find(
@@ -245,8 +253,14 @@ export function researchService(
             selected.combo = row.combo;
           }
         }
-        if(n.valueStatus==="stored-deferred"&&q.panel==="ev")
-          n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
+        // A typed EV presentation must name the evaluated policy, never the
+        // deferred identity obtained when checking strategy and reach.
+        if(((q.panel==="ev" || q.panel==="ranges") && n.valueStatus==="stored-deferred") ||
+          (q.panel==="ev" && n.valueStatus==="deferred" && attemptScope(local))) {
+          local?.guardRead?.();
+          n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal,selected.seat)).observation;
+          local?.guardRead?.();
+        }
         const initialPath = await studies.researchIndices(q.studyId, q.path);
         if (!allowed() || (!local && !access.enabled()))
           throw problem("INFORMATION_RESTRICTED", "演示授权已关闭");
@@ -303,7 +317,7 @@ export function researchService(
         if(local?.authorizationScopeSha256&&local.guardRead&&local.signal&&q.panel!=="report"){
           const i=n.harnessIdentity;
           if(!i)throw problem("EVIDENCE_MISMATCH","The archive cannot prove an authenticated display identity.");
-          const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.combo?{combo:selected.combo}:{})});
+          const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.hand?{hand:selected.hand}:{}),...(selected.combo?{combo:selected.combo}:{})});
           if(!parsed.success||i.kind!=="decision"||i.studyId!==q.studyId||
             JSON.stringify(i.path)!==JSON.stringify(q.path)||i.seat!==selected.seat||(q.panel==="ev"&&i.actor!==selected.seat))
             throw problem("EVIDENCE_MISMATCH","The display target is not the authenticated decision.");
@@ -401,7 +415,14 @@ export function researchService(
       }
       case "range.equity": {
         const q=parse(tool),focus=local?.focus,revision=local?.revision;
-        const guard=()=>{if(!allowed())throw problem("INFORMATION_RESTRICTED","Equity access revoked.");local?.guardRead?.();if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||focus.seat!==q.seat||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node and seat.");};
+        const guard=()=>{
+          if(!allowed()) throw problem("INFORMATION_RESTRICTED","Equity access revoked.");
+          local?.guardRead?.();
+          const compare = local?.compareSeatRanges && q.target.kind==="range" && attemptScope(local);
+          if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||
+            (focus.seat!==q.seat&&!compare)||JSON.stringify(focus.path)!==JSON.stringify(q.path)))
+            throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node and seat.");
+        };
         guard();return equityEvidence(q,studies,read.inspect,guard,local?.signal);
       }
       case "range.lineage": {

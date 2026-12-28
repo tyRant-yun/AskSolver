@@ -115,7 +115,7 @@ const messages = {
   evBreakdownForAllCombos: ["全量组合 EV 构成", "EV breakdown for all combos"],
   hand: ["手牌", "Hand"],
   thisHandSOwnReachWeight: ["该手牌自身的到达权重", "This hand's own reach weight"],
-  reachFrequency: ["到达频率", "Reach frequency"],
+  reachFrequency: ["自身到达权重", "Own reach weight"],
   totalEvBb: ["总 EV（bb）", "Total EV (bb)"],
   outcomeProbability: ["终局概率", "Outcome probability"],
   sharedScaleNegativeContributionsToTheLeftPositive: ["按全表共同尺度，左为负贡献，右为正贡献", "Shared scale: negative contributions to the left, positive to the right."],

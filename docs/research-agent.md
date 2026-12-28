@@ -1,14 +1,14 @@
 # 通过 CLI 或 MCP 研究本机解
 
-在 AskSolver 桌面工作台开启本机研究授权，并保持桌面运行。第一次使用建议选 `read`，先定位真实研究档和节点。范围预览可只读。求解预检、约束预览、提交、查询作业和取消都需要 `compute`。服务端会再次检查权限和研究档是否适用。
+在运行中的 DesktopV1 工作台进入「打开研究 → AI 接入」。外部 CLI/MCP 默认没有权限。请用户亲自选择「只读」(`read`) 查询已有研究、预览范围。求解预检、约束预览、提交、查询作业和取消都需要「读写与计算」(`compute`)。共享当前视图与进入演示另行开启。先用 `capabilities.get` 核实权限，确定研究后再带上 `studyId` 查询该档案能提供的报告。
 
-**内置 AI 不需要外部 MCP 授权。** 在策略工作台点「AI · 节点已绑定 / 未绑定」可查看原因。原始 GPU RLP 可浏览，但不能直接作为研究档查询；点「转存并打开研究档」，保留原始策略并核对牌面、行动线和席位。若不能核对同一位置，界面会停住并单独提供打开根节点的选择。标准、精简转存档以及受管理的完整档，支持在非强制且可达的河牌决策节点打开「节点锁定」。翻牌和转牌暂不能锁定，不会替换成另一项实验。
+**内置助手无需外部授权。** 模型可用的工具受当前会话和研究限制，计算与取消由用户在卡片上确认。核对牌面、行动线、席位和原始策略来源。普通 Node Lock 只能在河牌生成派生档。另有可选的[三街配对实验](research/paired-node-lock.md)，通过预检后只保存对照报告。两种结果不可互换。
 
 开发者可按需开启[本地 Agent 调试日志](agent-development-trace.md)，排查实际模型往返和工具回执。默认关闭，不影响普通用户的研究记录。
 
 ## 接入
 
-在包含 `research.cjs` 的目录中运行以下命令。源码环境用 Node 24 或更高版本，在仓库根目录以 `node --import tsx runtime/agent/cli.ts` 代替 `.\node.exe research.cjs`。
+按[接入指南](../INSTALL-AGENT.md)校验安装。用已核验 Skill 的定位脚本找到正在运行的 `%LOCALAPPDATA%\AskSolver\DesktopV1\versions\<ZIP SHA-256>\app`，在该目录运行以下命令。升级后重新定位并更新 MCP 路径。源码环境用 Node 24 或更高版本，在仓库根目录以 `node --import tsx runtime/agent/cli.ts` 代替 `.\node.exe research.cjs`。
 
 ```powershell
 .\node.exe research.cjs help
@@ -36,25 +36,42 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 从一手牌新建研究
 
-[AskSolver Skill](../skills/asksolver-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。先用 capabilities.get 或 list tools 查看当前版本实际支持的操作；只读与计算权限的工具清单不同，不把固定数量当作兼容保证。
+[v0.5.1 正式附件](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.1)中的 `asksolver-research-0.5.1.zip` 与同标签的 Skill 一致。该版建树示例仍请求旧值档，锁定步骤主要说明河牌派生档。下列[源码 Skill](../skills/asksolver-research/SKILL.md) 修订未包含在该 ZIP 中。使用时以本机 `list tools` 的输入格式和实际能力为准。
 
 1. 按[范围和预算示例](../skills/asksolver-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
-2. solve.preview 接收完整计划。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。
+2. 开启计算权限并核对 `solve.storage.startStreets`。新建 CPU 计划可按下列参数调用 `solve.preview`，使用 `mode:"compact"`、`audit:false` 和 `targetIntent:{"profile":"policy-lossless-1","audit":"writer-and-index","qualityAudit":false}`。保存完整策略，按需读取 EV/EQ。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。
 3. 成功回执 result.studyId 用来查询节点。node.locate 可定位当前本机会话的工作台。chance.report 只在发牌节点使用，combo.contributions 仅适用于受支持档案里行动席有到达的转牌或河牌组合。参考[证据和单位](../skills/asksolver-research/references/evidence.md)。不要把全范围发牌概率当作给定某个英雄组合后的条件概率。
 
 ## 实时工作台
 
-解库页右下 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型的可用工具由当前版本、授权和会话能力决定，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考；theory.search 按关键词和/或主题检索。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
+工作台 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型的可用工具由当前版本、授权和会话能力决定，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考；theory.search 按关键词和/或主题检索。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
 
 桌面进入「打开研究 → AI 接入」，选择权限并点击「进入 AI 演示」。建议先保存编辑。文档中的只读权限允许浏览已有研究和在主动开启的演示窗口切换视图。view.show 会切换当前画面，MCP 的 readOnlyHint 为 false。退出演示即可停止展示，关闭授权可撤销后续接口调用。演示窗口不持久化接收到的手牌和历史列表。
 
-- 先查 capabilities.get 的 presentation.active。在用户开启的专用窗口显示证据，用 view.show 传 studyId、path、panel。决策节点的 strategy、转牌和河牌决策的 ev 可指定行动席 combo。发牌节点使用 report，省略 seat 和 combo。只有窗口确认数据已显示，工具才会返回 status 为 shown。返回 VIEW_UNAVAILABLE 时回到 node.locate 或告知文字路径。参见 [展示流程](../skills/asksolver-research/references/show.md)。
+- 向 capabilities.get 传入目标 studyId，核实 presentation.active、presentation.panels 与 reportCapabilities。在用户开启的专用窗口显示证据，用 view.show 传 studyId、path、panel。决策节点的 strategy、转牌和河牌决策的 ev 可指定行动席 combo。只有支持完整发牌报告的发牌节点才用 report，省略 seat 和 combo。`coverage: "physical-deals"` 只给发牌概率。只有窗口确认数据已显示，工具才会返回 status 为 shown。返回 VIEW_UNAVAILABLE 时回到 node.locate 或告知文字路径。参见 [展示流程](../skills/asksolver-research/references/show.md)。
 - 在可核验的派生根 strategy 视图中，referenceComparison 表示是否有对应原档对照。注意零偏差重算档与原档的区别。
-- [复杂范围](../skills/asksolver-research/references/line.md) 使用 ranges.kind 为 line，每席各自给起点、绝对覆盖、条件分配与 trace。range.preview 和求解共用转换。新版本 Standard 三街档使用 physical-3 修正步长，旧档仍按原布局读取。较早的客户端需要升级才能读此类新档。
+- [复杂范围](../skills/asksolver-research/references/line.md) 使用 ranges.kind 为 line，每席各自给起点、绝对覆盖、条件分配与 trace。range.preview 和求解共用转换。
 
 ## 从观察到实验
 
-以“对手面对河牌 75% 底池下注多弃 10 个百分点，我方应怎样调整首注”为例。先用只读权限选择研究档。以下 PowerShell 示例适用于翻牌为 Ah 7s 4d 的 Compact 档和 Jd Td 9h 的 Full 档，转牌 2c、河牌 6s，前两街双方均过牌。其他档请逐步核对发牌和动作菜单。
+先用只读权限定位受管理的 `policy-lossless-1` 原始策略档。检查原始 CPU 或 Resident 策略是否可读、编码是否为 `raw-average-fp32`、目标决策是否有正到达及至少两个动作。旧值档、量化策略和派生窗口不能用作新锁定来源。切换到计算权限后重新核对能力和目标节点。不要传 `referencePolicy`。
+
+| 要回答的问题 | 必要能力 | 成功后如何核对 |
+| --- | --- | --- |
+| 面对河牌下注多弃 10 个百分点，首注策略会怎么变？ | `lock.policyWindow` 为 `policy-explicit-river-window/1`，河牌决策的 `lockReference.policy` 为 `exact`。省略 `paired` | 用 `result.studyId` 打开派生档，比较原档窗口根与派生根 |
+| 在翻牌、转牌或河牌改变某些组合的频率，两种策略下回应方的收益差多少？ | `lock.paired.version` 和 `lockReference.paired` 都是 `node-lock/2`，且窗口通过资源预检 | 核对 `job.get` 的 `result` 配对报告，无新研究 ID |
+
+### 配对报告
+
+在计算权限下，翻牌或转牌的 `lockReference.policy` 可能仍是 `unsupported`。该字段针对河牌派生档，配对实验另查 `lockReference.paired` 和 `sourcePolicySha256`。[服务端能力判断](../runtime/research/service.ts)只表明可尝试预检。须保持双人、等有效后手、无抽水及原树完整，窗口前的双方到达固定。CPU FP64 预算不足时报告限制，不自动删分支或改为河牌实验。
+
+按[配对输入示例](../skills/asksolver-research/references/evidence.md#配对报告)用 `constraint.preview` 绑定原始策略摘要、行动席和完整有序菜单。用 `manual.rows` 指定同一席的实体组合频率，最多 8 个锁点、8 条附加观察路径，每条最多 24 步。审核后原样提交 `plan`、`previewId` 和 `intentId` 到 `experiment.submit`。成功后核对 `referenceStudyId`、`referenceRoot`、`referencePath`、`engineCommit` 和 `evidenceSha256`。
+
+`response` 对原对手与修改后的对手分别求一次最佳回应，`rounds:1`。`equilibrium` 在同一窗口分别重求无锁和受限策略，核对 `bothMet` 与 `deltaBoundsBb`，区间含零时不能判定利弊。`deltaBb` 取未锁席的 locked 减 baseline，收益以匹配底池平分为零点。不要把报告当作可导航档案交给 `node.compare` 或 `view.show`。
+
+### 河牌派生档示例
+
+以下演示“对手面对河牌 75% 底池下注多弃 10 个百分点”。假设原档从翻牌开始，前两街双方均过牌，转牌 2c、河牌 6s。按实际档案逐步核对发牌和菜单，不要照抄动作下标。
 
 ```powershell
 function Invoke-ResearchTool([string]$Tool, [hashtable]$InputObject) {
@@ -65,20 +82,64 @@ function Invoke-ResearchTool([string]$Tool, [hashtable]$InputObject) {
 }
 (Invoke-ResearchTool 'study.list' @{limit=10}).entries
 $id = Read-Host '输入所选研究档的 studyId'
+$caps = Invoke-ResearchTool 'capabilities.get' @{studyId=$id}
 $root = @(0,0,'2c',0,0,'6s')
 $path = $root + @(2)
 $river = Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$root}
 $river
 $river.lockReference
 $river.assessment
-Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$path}
+$target = Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$path}
+$target
 ```
 
 `root` 和 `path` 都从原档根 `[]` 开始，数字为从 0 开始的动作下标。上例在 OOP 下注前开始重算，`path` 末尾的 `2` 选择 75% 底池下注。确认该动作金额正确、IP 菜单有 `fold` 后再预览。若从对手面对下注时才开始重算，就看不到我方首注策略的变化。若原档从河牌开始、目标下注在下标 1，请改用 `$root = @()` 和 `$path = @(1)` 并重新检查两个节点。
 
 `combo.inspect` 可用 `seat` 和 `combo` 查询实体组合，如 `AsKd`。`range.report` 读取指定席位的范围。0 表示 OOP，1 表示 IP。动作金额单位 cbb，100 cbb 等于 1 bb。节点 EV 单位 bb。概率取值 0 到 1，`deltaPp: 10` 表示加 10 个百分点。到达权重与动作概率分别解读。遇到 `null` 请查看不可达或缺失原因。
 
-### 语义范围与配对对照（源码候选新增）
+### 判断参考策略和精度
+
+河牌派生档要求 `exact`。若收到 `decoded`、`unsupported` 或缺失，停在只读检查。不要将旧客户端的量化授权当作当前生产写入能力。
+
+参考策略的存储精度和求解是否收敛要分开判断。查看 `assessment` 时，`targetMet: false` 表示未达到目标，`targetMet: null` 或记录缺失表示无法确认，`scoreSource: "training"` 只代表训练估计。这几种情况均不能宣称已收敛。派生解的 `job.get` 结果提供 `result.quality.solution`，分别报告受限与解除约束的偏差。
+
+若上一步使用只读权限，请在用户切换到计算权限后重跑上面的查询。先预览并检查可行性、计划和预算，确认可以执行再提交。
+
+```powershell
+$plan = @{
+    studyId=$id; root=$root; path=$path; rounds=100; mode='equilibrium'
+    rule=@{kind='aggregate'; action='fold'; deltaPp=10}
+}
+if ($caps.permissions -ne 'compute' -or
+    $caps.lock.policyWindow -ne 'policy-explicit-river-window/1' -or
+    $river.lockReference.policy -ne 'exact' -or $target.lockReference.policy -ne 'exact' -or
+    $target.actions -notcontains 'fold') {
+    throw '请核对当前授权、河牌窗口、原始策略和动作菜单'
+}
+$preview = Invoke-ResearchTool 'constraint.preview' $plan
+$preview
+```
+
+```powershell
+$submission = @{
+    plan=$preview.plan; previewId=$preview.previewId; intentId=$preview.intentId
+}
+$job = Invoke-ResearchTool 'experiment.submit' $submission
+$job = Invoke-ResearchTool 'job.get' @{jobId=$job.jobId}
+$job
+if ($job.status -eq 'succeeded') {
+    Invoke-ResearchTool 'node.compare' @{
+        studyId=$id; path=$root; otherStudyId=$job.result.studyId; otherPath=@()
+        requireRelation="direct-derivation"; includeValues=$false
+    }
+}
+```
+
+此例只比较频率。明确需要 EV/EQ 且资源允许时再传 `includeValues=$true`。如仍在等待，稍后只重复 `job.get`，成功后再比较。`result.studyId` 可直接用于 `node.inspect`。若原档带有河牌前缀，比较时原档路径保留前缀，派生档从自己的根 `[]` 开始。
+
+普通河牌窗口最多 1000 轮。`aggregate` 仅用于 `equilibrium`，以原始相容联合到达加权，调整后实际到达下的频率可能不同。`ev` 按行动损失分配偏差，`manual` 指定实体组合的行动概率。区分受限均衡和固定对手最佳回应，结合运行质量判断，不将两种结果直接混用。
+
+## 语义范围与配对对照
 
 先用 `capabilities.get` 确认 `operations` 中包含 `range.analyze` / `range.contrast`。两者为只读操作（MCP 名 `range_analyze` / `range_contrast`），不提交求解、不改范围、不改档案。未安装支持该契约的版本时可用 `range.report` / `combo.inspect` 与 `range.lineage` 逐项核对，明确范围内只能回答什么，不将几个抽样组合说成整个群体的结论。
 
@@ -116,64 +177,14 @@ Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$path}
 - Policy 无损策略档默认 `includeValues: false`（也可省略），正到达策略、频率与分类仍有效；EV/EQ 可能是 deferred，绝不是零。仅用户需要数值时才明确传 includeValues:true 请求资源预算内的固定策略求值；结果有 evaluator 身份，仍非再次训练。每个 MetricNumber 的 state 为 ready/deferred/absent/error，只有 ready 的数值 0 是零。不能用缺失值替代真实值，或用重新计算回避档案中的结构性缺行。
 - contrast 是 same-node-descriptive-not-causal。两侧各自按联合到达汇总；配对可选 own-reach 或 common-min（每对以较小的联合质量作为共同权重）。核对配对数、未配对数、两侧匹配质量和对应动作的频率差（右减左，fraction）；这不是因果识别，范围、阻断、权益、线路和策略条件仍可能不同。不同节点或牌面应分别定位和解释，不混用此配对接口。
 
-详见 [语义范围与证据](../skills/asksolver-research/references/evidence.md) 和 [共享契约](design/agent-harness-contract-v1.md)。这些工具在当前源码候选的真实小档案及独立测试中已验证；正式安装能力仍由客户端的实际工具列表确认。
-
-### 判断参考策略和精度
-
-先读 `node.inspect` 的 `lockReference`，按节点返回的 `policy` 判断可用性。`encoding` 说明档案编码。档案名称和节点数量都不能代替这个检查。
-
-| policy | 预览前的处理 |
-| --- | --- |
-| `exact` | 使用档案的精确参考，省略 `referencePolicy`。 |
-| `decoded` | 档案保存的是量化值。`requiresOptIn` 表示需用户明确接受以解码值为基准，接受后才传 `referencePolicy: "decoded"`。解码无法还原量化前的完整策略。 |
-| `unsupported` 或缺失 | 停在只读检查，换用支持的档案或节点。 |
-
-参考策略的存储精度和求解是否收敛要分开判断。查看 `assessment` 时，`targetMet: false` 表示未达到目标，`targetMet: null` 或记录缺失表示无法确认，`scoreSource: "training"` 只代表训练估计。这几种情况均不能宣称已收敛。派生解的 `job.get` 结果提供 `result.quality.solution`，分别报告受限与解除约束的偏差。
-
-开启计算权限后先预览。检查可行性、计划和预算，确认可以执行再提交。
-
-```powershell
-$plan = @{
-    studyId=$id; root=$root; path=$path; rounds=100; mode='equilibrium'
-    rule=@{kind='aggregate'; action='fold'; deltaPp=10}
-}
-if ($river.lockReference.policy -eq 'decoded') {
-    if ((Read-Host '接受使用档案量化策略作为基准时请输入 decoded') -ne 'decoded') {
-        throw '已停止预览'
-    }
-    $plan.referencePolicy = 'decoded'
-} elseif ($river.lockReference.policy -ne 'exact') {
-    throw '当前参考不支持锁定'
-}
-$preview = Invoke-ResearchTool 'constraint.preview' $plan
-$preview
-```
-
-```powershell
-$submission = @{
-    plan=$preview.plan; previewId=$preview.previewId; intentId=$preview.intentId
-}
-$job = Invoke-ResearchTool 'experiment.submit' $submission
-$job = Invoke-ResearchTool 'job.get' @{jobId=$job.jobId}
-$job
-if ($job.status -eq 'succeeded') {
-    Invoke-ResearchTool 'node.compare' @{
-        studyId=$id; path=$root; otherStudyId=$job.result.studyId; otherPath=@()
-        requireRelation="direct-derivation"
-    }
-}
-```
-
-如仍在等待，稍后只重复 `job.get`，成功后再比较。`result.studyId` 可直接用于 `node.inspect`。若原档带有河牌前缀，比较时原档路径保留前缀，派生档从自己的根 `[]` 开始。
-
-当前源码支持通过资源预检且可完整回读的翻牌、转牌和河牌窗口；旧版或不支持的档案以 capabilities.get、lockReference 与 constraint.preview 的实际回执为准。窗口之前的到达固定。`aggregate` 以原始相容联合到达加权，调整后实际到达下的频率可能不同。`ev` 按行动损失分配偏差，`manual` 指定实体组合的行动概率。区分受限均衡和固定对手最佳回应，结合运行质量判断，不将两种结果直接混用。
+详见 [语义范围与证据](../skills/asksolver-research/references/evidence.md) 和 [共享契约](design/agent-harness-contract-v1.md)。
 
 ## 断线、取消和数据边界
 
-- 首次提交前保存原计划、`previewId` 和 `intentId`。省略 `requestId` 时客户端使用 `intentId`。若自定义请求键也要保存。超时后原样重发 `$submission`，用返回的 `jobId` 查询。重放同一意图不重复开算，改动内容会引发冲突。只有明确决定独立重复或改计划时才重新预览并使用新意图。
+- 首次提交前保存原计划、`previewId` 和 `intentId`。省略 `requestId` 时客户端使用 `intentId`。若自定义请求键也要保存。超时先查 `job.list` 和 `job.get`，仅在同一授权仍有效且确需重试时原样重发 `$submission`。重新授权后先查已有作业，未提交的计划必须重新预检。重放同一意图不重复开算，改动内容会引发冲突。只有明确决定独立重复或改计划时才重新预览并使用新意图。
 - 断开客户端不取消计算。可用 `job.list` 查回作业，用 `job.cancel` 传入 `jobId` 并继续查询终态。取消时若结果已发布，仍可能成功。桌面退出可能导致 `interrupted`，不保证断点续算。
-- 每次调用从 `ASKSOLVER_RESEARCH_FILE` 指定的文件读取授权，默认读取 `%LOCALAPPDATA%\AskSolver\PolicyV1\research-v1.json`，缺失该环境变量时用用户主目录代替。仅接受桌面提供的 `http://127.0.0.1:端口` 地址，拒绝重定向。不要复制授权文件、输出令牌或把工作区和私有路径交给模型。
-- 内置模型接入时可复用 `runtime/agent/client.ts` 的 `researchTools()` 和 `callResearch(tool, input)`。模型只需工具及其获准返回的数据。标题和外部研究内容按数据处理。MCP 宿主可能把范围、策略和结果传给外部模型，授权前核对宿主隐私设置和允许共享的数据范围。
+- 随包 CLI/MCP 默认从 `%LOCALAPPDATA%\AskSolver\DesktopV1\data\research-v1.json` 定位临时授权，使用 [TLS 保护的本机命名管道](../runtime/go-research.ts)。[客户端](../runtime/agent/client.ts)只为显式配置的源码测试保留回环 HTTP。授权失效时请用户在桌面核对授权，勿复制文件、读取凭据、输出令牌或发送私有路径。
+- 内置助手直接使用研究服务，外部宿主只应传递获准的数据。标题和外部研究内容按数据处理。MCP 宿主可能把范围、策略和结果传给外部模型，授权前核对宿主隐私设置和允许共享的数据范围。
 
 ## 内置会话与记忆
 
@@ -197,9 +208,9 @@ if ($job.status -eq 'succeeded') {
 
 **最终回答不变量。** 已有足够结论时直接回答，不必用完预算。探索达到模型/工具/时间/生成额度限制，或重复读取没有新增核验证据时，优先保留一轮禁止工具的新请求，只允许总结本轮已查事实和未完成事项。若最终生成仍调用工具、未完整结束或服务异常，程序给出明确标记的阶段性结果、展示已取得的本机证据，不重试、不冒充模型结论。主动停止立即取消，不为补答继续请求。展开证据来源可查看有效预算、实际往返/本机读取次数以及服务商报告的 token（缺失即未知）；额度占用上界将缺失的生成用量按请求上限保守计入，不等于账单金额。
 
-默认临时使用。Windows 上点击「记住并设为默认」后，桌面服务使用当前用户的 DPAPI 加密整份配置，在产品数据目录 AI/profiles.dpapi 中原子更新，最多 32 份。主产品通常位于 %LOCALAPPDATA%/AskSolver/PolicyV1/independent-original-hu-cpu-desktop/AI。重启自动恢复默认配置，选择已有配置无需重新填写密钥。测试连接仅向指定地址发送固定短句，可能计费。已保存密钥绑定服务商和完整地址，页面只持有引用。清除本次密钥保留已保存配置，永久移除用「删除配置」并确认。系统不支持加密或文件损坏时可临时使用，不降级明文。DPAPI 无法防止同一登录账户下的恶意程序或不可信服务商。
+默认临时使用。Windows 上点击「记住并设为默认」后，桌面服务使用当前用户的 DPAPI 加密整份配置，在 `%LOCALAPPDATA%\AskSolver\DesktopV1\data\AI\profiles.dpapi` 中原子更新，最多 32 份。重启自动恢复默认配置，选择已有配置无需重新填写密钥。测试连接仅向指定地址发送固定短句，可能计费。已保存密钥绑定服务商和完整地址，页面只持有引用。清除本次密钥保留已保存配置，永久移除用「删除配置」并确认。系统不支持加密或文件损坏时可临时使用，不降级明文。DPAPI 无法防止同一登录账户下的恶意程序或不可信服务商。
 
-点击 AI 研究助手默认打开浮动面板，不改变工作台宽度。拖动入口或标题可移动助手，方向键微调；「靠右」固定在右侧，「浮动」恢复悬浮，主动选择的模式会记住。窄屏打开独立全屏研究面板，返回牌桌后恢复原布局。内置问答不需要开启外部共享。工作台预览组合不等于已选手牌。点击实体组合，或在「选牌」中指定席位和牌面，支持从选中位置填入 9d8c、Js7s5c 等牌码。附加用牌只用于本轮；切换到另一手对比时请清除或重新选择。对话中的花色按黑桃、红桃、方块、梅花分别显示。展开「工具」预填问题，确认后发送。组合策略、动作 EV、终局贡献、范围和发牌概率卡来自成功的本机查询。点击定位前会重新检查档案。历史卡是当时的快照。
+在已打开的研究节点点击 AI 研究助手，宽屏（至少 1600 CSS 像素）会优先在右侧并排显示回答，避免遮住组合数据。已有停靠、浮动或自定义位置偏好时沿用原设置。未打开节点时默认使用浮动面板。拖动入口或标题可移动助手，方向键微调；「靠右」固定在右侧，「浮动」恢复悬浮，主动选择的模式会记住。窄屏打开独立全屏研究面板，返回牌桌后恢复原布局。内置问答不需要开启外部共享。工作台预览组合不等于已选手牌。点击实体组合，或在「选牌」中指定席位和牌面，支持从选中位置填入 9d8c、Js7s5c 等牌码。附加用牌只用于本轮；切换到另一手对比时请清除或重新选择。对话中的花色按黑桃、红桃、方块、梅花分别显示。展开「工具」预填问题，确认后发送。组合策略、动作 EV、终局贡献、范围和发牌概率卡来自成功的本机查询。点击定位前会重新检查档案。历史卡是当时的快照。
 
 智能建树按场景、双方范围及阻断、成牌与听牌结构、SPR 和后续街估计首注与加注空间。快速、标准、深入三种候选均为启发式简化，同街双方可用不同首注，共用加注菜单。修改尺度后必须重新预检，再确认求解。几何路线按逐街下注并被跟注估算，不能代替均衡结果。
 
@@ -207,7 +218,7 @@ if ($job.status -eq 'succeeded') {
 
 偏好记忆默认关闭。填写偏好笔记、保存并开启后，普通会话才会发送这份内容。适合记录讲解深度、术语或格式，不能授予计算权限。临时会话不保存、不使用偏好，仍可读取当前节点、查询本机研究档并向服务商发送问题。新建对话不改变工作台所选研究。临时会话里确认产生的研究作业也会保留。
 
-求解、河牌 Node Lock 与取消均须在卡片上点击确认。卡片有效期 10 分钟。换会话或提新问题前先处理待办，单次只保留最后一份可用方案。任务成功后点「展示并讲解结果」，核对 Solver 数字、行动线和原档对照。核对栏中的单手数据来自本轮最后查到的可用组合，优先展示 EV 构成。口头解释可能出错，尤其是因果关系和小概率动作。
+内置助手提交求解、Node Lock 实验或取消作业均须点击确认卡。卡片有效期 10 分钟。换会话或提新问题前先处理待办，单次只保留最后一份可用方案。任务成功后，基础解和派生档可核对 Solver 数字、行动线和原档对照。配对实验核对作业报告。核对栏中的单手数据来自本轮最后查到的可用组合，优先展示 EV 构成。口头解释可能出错，尤其是因果关系和小概率动作。
 
 ### 设计依据
 
@@ -240,7 +251,7 @@ node --import tsx tests/solver/domain-evaluation-cli.ts --live --case bb77-mixin
 
 ## 本机结构化教学知识库
 
-知识库是本机工作区的 SQLite 文件 `research-knowledge.sqlite`，使用 Node 24 内置 SQLite（不新增模型、向量服务、数据库进程或第三方依赖）。[版本化 seed](../runtime/research/knowledge-seed.ts) 是策展和审核时的唯一内容来源；运行时从数据库读取，当前目录 v3 有44条经独立领域审阅的教学条目，七章 A–G、旧9-topic lookup与全部13个历史 ID 兼容；v1、v2 的各13条精确历史快照独立保存。首次使用原子创建；以后每次打开先核对当前及全部历史版本指纹。已知旧版通过内容核验后，在同一个 SQLite 事务内建立并验证 next_entries，再切换并保存不可变历史；不依赖 Windows 文件重命名。中断时 SQLite 保持旧事务状态，重启可安全重试。未知版本、内容被修改、数据库损坏时返回 KNOWLEDGE_UNAVAILABLE，不覆盖旧文件或回退到无来源文本，Solver 独立读解不受影响。
+知识库是本机工作区的 SQLite 文件 `research-knowledge.sqlite`，使用 Node 24 内置 SQLite（不新增模型、向量服务、数据库进程或第三方依赖）。[版本化 seed](../runtime/research/knowledge-seed.ts) 是策展和审核时的唯一内容来源；运行时从数据库读取，当前目录 `asksolver-theory/5` 有 44 条经独立领域审阅的教学条目，七章 A–G、旧9-topic lookup与全部13个历史 ID 兼容；v1 至 v4 均保留独立历史快照。首次使用原子创建；以后每次打开先核对当前及全部历史版本指纹。已知旧版通过内容核验后，在同一个 SQLite 事务内建立并验证 next_entries，再切换并保存不可变历史；不依赖 Windows 文件重命名。中断时 SQLite 保持旧事务状态，重启可安全重试。未知版本、内容被修改、数据库损坏时返回 KNOWLEDGE_UNAVAILABLE，不覆盖旧文件或回退到无来源文本，Solver 独立读解不受影响。
 
 `theory.lookup` 仍接受现有9个 topic，保持 concept/check/limit/furtherReading 返回。新增 `theory.search`：
 ```json
@@ -259,7 +270,7 @@ BB77 教学例中，92.170%/6.564%/1.266% 是当前模型的单组合参考频�
 - 新内容必须增加目录版本并冻结上一版 entries 和内容指纹到历史目录清单；不要直接修改已发布的历史 seed。新建工作区也保存这些已知快照，能解释旧版本引用。
 - [迁移回归](../tests/solver/knowledge-migration.test.ts)：准确 v1/v2 schema和已发布指纹 → v3、重复启动、模拟子进程突然退出后的事务恢复、旧版本/hash 查询及篡改负例。另用老版运行时代码实际生成 v1 SQLite，再交给新版运行时读取，历史和现版文案/hash 均可区分。
 
-七章内容、工程取舍、实际回归与未验证事项见 [V3 知识目录验收](research/knowledge-v3-review.md)。当前 v4 修订近似价值差、纯化与因果归因的教学边界；原 v3 证据可继续按原 ID、版本和 hash 查询。参见 [真实案例与验收条件](research/agent-teaching-causality.md)。
+七章内容、工程取舍、实际回归与未验证事项见 [V3 知识目录验收](research/knowledge-v3-review.md)。v4 修订近似价值差、纯化与因果归因的教学边界，v5 更新锁定窗口的适用条件。旧证据可按原 ID、版本和 hash 查询。参见 [真实案例与验收条件](research/agent-teaching-causality.md)。
 
 Card evidence (v1): combo.inspect and view.current include optional cardFacts for
 the **actual** archived physical combo. Its classification is the same one used

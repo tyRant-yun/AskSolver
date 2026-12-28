@@ -15,6 +15,7 @@ import {
   primaryPresentationIndex,
 } from "./AgentPresentation";
 import type { Focus } from "./research-focus";
+import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import type { Display } from "./agent-client";
 import { CoachGroupEvidence } from "./CoachGroupEvidence";
 import type { CoachGroupReading } from "../../../contracts/research-coach";
@@ -26,6 +27,30 @@ import {
   splitAnswerForPresentation,
   splitTeachingFooter,
 } from "./AgentAnswer";
+
+// The verified ref, not the visible hand label, binds complementary views.
+function combineEvidenceViews(p: ResearchPresentation): ResearchPresentation {
+  const blocks: ResearchPresentation["plan"]["blocks"] = [];
+  for (const block of p.plan.blocks) {
+    if (block.kind === "evidence") {
+      const i = blocks.findIndex(b => b.kind === "evidence" && b.ref === block.ref);
+      if (i >= 0) {
+        blocks[i] = { ...block, view: "full" };
+        continue;
+      }
+    }
+    blocks.push(block);
+  }
+  return { ...p, plan: { ...p.plan, blocks } };
+}
+
+// The local transcript can cover just one of several receipts. A mention of
+// "model commentary" inside ordinary prose must not truncate the original.
+export function localTranscript(answer: string) {
+  if (!/^(?:Solver 核对|Solver check|本机范围预览)\r?\n/.test(answer)) return;
+  const divider = /\r?\n\r?\n(?:模型讲解|Model commentary|本机阶段性说明|Partial local notes)\r?\n/.exec(answer);
+  if (divider) return answer.slice(0, divider.index);
+}
 
 export function AgentResult({
   outcome,
@@ -68,12 +93,12 @@ export function AgentResult({
     outcome?.presentation &&
     outcome.trace &&
     validPresentation(outcome.presentation, outcome.trace, visuals)
-      ? organizeComparison(
+      ? combineEvidenceViews(organizeComparison(
           outcome.presentation,
           outcome.trace,
           visuals,
           question ?? "",
-        )
+        ))
       : undefined;
   const primary = rich ? primaryPresentationIndex(rich) : -1;
   const groupCards=noChart(question??"")?[]:coachEvidence.map(e=><CoachGroupEvidence key={e.ref.receiptSha256} evidence={e} focus={focus} display={display} disabled={disabled}/>);
@@ -171,7 +196,6 @@ export function AgentResult({
           </div>
         )}
         {front && answerBlock(front, true)}
-        {groupCards}
         {primary >= 0 && (
           <div
             ref={mainEvidence}
@@ -205,6 +229,7 @@ export function AgentResult({
             {answerBlock(remaining, !front)}
           </div>
         )}
+        {groupCards}
         {sources}
       </div>
     );
@@ -213,7 +238,6 @@ export function AgentResult({
     <div ref={copyRoot} className="rl-agent-result">
       {copy}
       {front && answerBlock(front, true)}
-      {groupCards}
       {short && !noChart(question ?? "") && evidence.length === 1
         ? evidence
         : visuals.length>0 && (
@@ -230,6 +254,7 @@ export function AgentResult({
           {answerBlock(remaining, !front)}
         </div>
       )}
+      {groupCards}
       {sources}
     </div>
   );

@@ -417,7 +417,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       });
       child.on("close", (code) => {
         if(failure)reject(failure);
-        else if (last?.stage === "error") reject(Error(last.message));
+        // Error() would coerce a malformed array like ["memory"] into a known refusal.
+        else if (last?.stage === "error") reject(Error(typeof last.message === "string" ? last.message : "protocol"));
         else if (writeFailed) reject(Error("worker-pipe"));
         else if (code !== 0 || !last) reject(Error("CPU 进程异常 " + err));
         else resolveJob(last);

@@ -180,6 +180,7 @@ export async function locate(
     command.study !== "study-" + request.studyId ||
     command.panel !== request.panel ||
     (request.seat !== undefined && command.seat !== request.seat) ||
+    command.hand !== request.hand ||
     (request.combo &&
       command.combo?.match(/../g)?.sort().join("") !==
         request.combo.match(/../g)?.sort().join(""))

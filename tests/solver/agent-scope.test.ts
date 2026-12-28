@@ -266,6 +266,9 @@ test("provider guidance follows the same scope as its real tools", async () => {
     assert.match(system, /未获回执/);
     assert.match(system, /targetMet/);
   }
+  assert.match(read.system, /只读允许范围预览.*当前研究.*允许提出计算方案/);
+  assert.match(library.system, /只读允许范围预览.*研究库.*允许提出计算方案/);
+  assert.doesNotMatch(plan.system, /只读允许范围预览/);
   assert.match(plan.system, /threeBetBands/);
   assert.match(plan.system, /node-lock\/2/);
   for (const { system } of [

@@ -31,12 +31,15 @@ if (mode === "--local") {
     console.log(JSON.stringify({ action: "local-signature", generation: verified.feed.generation, digest: verified.digest, deployVerified: false }));
   }
 } else {
-const deployed = await observeDeployed(productionPolicy);
-const result = reviewPublication(
-  productionPolicy,
-  deployed,
-  wire,
-  mode === "--readback" ? "readback" : mode === "--prepare-publication" ? "prepare" : "ordinary",
-);
-console.log(JSON.stringify(result));
+  const fetcher = mode === "--readback"
+    ? (await import("./site/readback-fetch.mjs")).readbackFetch
+    : fetch;
+  const deployed = await observeDeployed(productionPolicy, fetcher);
+  const result = reviewPublication(
+    productionPolicy,
+    deployed,
+    wire,
+    mode === "--readback" ? "readback" : mode === "--prepare-publication" ? "prepare" : "ordinary",
+  );
+  console.log(JSON.stringify(result));
 }

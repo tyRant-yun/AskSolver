@@ -416,6 +416,39 @@ test("historical river-lock receipt distinguishes original and actual reach, not
   assert.match(response.verified, /解除约束后重评同一策略/);
 });
 
+test("completed solves reopen and review only their own physical hand", async () => {
+  const jobId = randomUUID();
+  const hero = { seat: 0, combo: "7s7h" };
+  const plan = { kind: "solve", hero, board: node.board, name: "BB vs BTN", rounds: 100, potBb: 22.5 };
+  const receipt = { manifestSha256: studyId, board: node.board };
+  const job = { jobId, status: "succeeded", plan, result: { studyId, receipt } };
+  const status = (data: unknown) => approvals(async () => ({ ok: true, data })).status(jobId);
+  assert.deepEqual((await status(job)).hero, hero);
+  for (const invalid of [
+    { ...job, status: "running" },
+    { ...job, plan: undefined },
+    { ...job, plan: { ...plan, kind: "lock" } },
+    { ...job, plan: { ...plan, hero: { seat: 0, combo: "Qs7h" } } },
+    { ...job, plan: { ...plan, board: ["Qc","8h","4d"] } },
+    { ...job, result: { studyId: "b".repeat(64), receipt } },
+  ]) assert.equal((await status(invalid)).hero, undefined);
+  const root = { ...node, gameId: "f".repeat(64), kind: "decision", ev: [null,null],
+    eq: [null,null], eqr: [null,null], assessment: null, source: {}, quality: null };
+  const result = await resultReview(jobId, async (name, input) => {
+    if (name === "job.get") return { ok: true, data: job };
+    if (name === "node.inspect") return { ok: true, data: root };
+    if (name === "combo.inspect") {
+      assert.deepEqual(input, { ...target, includeValues: false });
+      bindEvidence(name, input, combo);
+      return { ok: true, data: combo };
+    }
+    assert.equal(name, "view.show");
+    assert.deepEqual(input, { ...target, panel: "strategy" });
+    return { ok: true, data: { status: "shown", referenceComparison: false, evidence: target } };
+  });
+  assert.match(result.verified, /行动方范围[\s\S]*求解计划指定手牌 · OOP 7s7h[\s\S]*92\.170%/);
+});
+
 async function evidenceTurn(
   call: Parameters<typeof embeddedAgent>[0],
   engine: NonNullable<Parameters<typeof embeddedAgent>[2]>,

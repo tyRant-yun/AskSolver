@@ -167,7 +167,7 @@ export function ArchiveSource({
   children,
   local,
   equityLoading,
-  equityError,metricLoading,metricError,requestValues,currentPolicyMetrics,requestPolicyEquity,rootEvaluation,
+  restoreValues, equityError,metricLoading,metricError,requestValues,currentPolicyMetrics,requestPolicyEquity,rootEvaluation,
 }: {
   issue: FocusIssue;
   view?: OfflineTurnView;
@@ -181,6 +181,7 @@ export function ArchiveSource({
   local: boolean;
   equityLoading: boolean;
   equityError?: string;
+  restoreValues?:()=>void;
   metricLoading?:boolean;metricError?:string;requestValues?:()=>void;
   currentPolicyMetrics?:CurrentPolicyMetrics;requestPolicyEquity?:()=>void;rootEvaluation?:RootPolicyEvaluationState;
 }) {
@@ -276,11 +277,15 @@ export function ArchiveSource({
         )}
       </div>
       <div className="hu-compact-actions">
-        {study?.profile==="stored-values/1"&&study.valueStatus==="stored-deferred"&&(
+        {restoreValues && <button type="button" data-restore-values onClick={restoreValues}>
+          {locale === "en" ? "Restore previous values" : "恢复已读数值"}
+        </button>}
+        {!restoreValues&&study?.profile==="stored-values/1"&&study.valueStatus==="stored-deferred"&&(
           metricLoading?<span role="status" data-stored-values="loading">{locale==="en"?"Reading archived EV / EQ…":"正在读取已归档 EV / EQ…"}</span>:
-          metricError?<button type="button" data-stored-values="error" title={metricError} onClick={requestValues}>{locale==="en"?"Retry archived values":"重读已归档价值"}</button>:null
+          metricError?<button type="button" data-stored-values="error" title={metricError} onClick={requestValues}>{locale==="en"?"Retry archived values":"重读已归档价值"}</button>:
+          requestValues && view?.kind==="decision" && <button type="button" data-stored-values="deferred" onClick={requestValues}>{locale==="en"?"Read archived EV / EQ":"读取已归档 EV / EQ"}</button>
         )}
-        {policy&&currentPolicyMetrics&&requestValues&&requestPolicyEquity&&(
+        {!restoreValues&&policy&&currentPolicyMetrics&&requestValues&&requestPolicyEquity&&(
           <CurrentPolicyValueStatus value={currentPolicyMetrics} retryEv={requestValues} retryEq={requestPolicyEquity}/>
         )}
         {rootEvaluation&&<RootPolicyValueStatus state={rootEvaluation}/>}

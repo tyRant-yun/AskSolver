@@ -21,7 +21,7 @@ import { useProductLocale } from "../../i18n/product-locale";
 import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentTrace } from "./AgentTrace";
-import { AgentResult } from "./AgentResult";
+import { AgentResult, localTranscript } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
 import { AgentLatency } from "./AgentLatency";
 import { AgentComposer } from "./AgentComposer";
@@ -704,7 +704,10 @@ export function AgentThread({
             live.navigating = true;
             try {
               const shown = await display.show(command, live.navigation.signal);
-              if (shown && accepting()) live.expected = shown;
+              if (shown && accepting()) {
+                live.expected = shown;
+                patch(id, {displayedFocus: shown, draft: undefined, verifiedSteps: undefined});
+              }
               return accepting() ? shown : null;
             } finally {
               live.navigating = false;
@@ -807,7 +810,7 @@ export function AgentThread({
         throw Error(coachText("作业与结果档案不符，已阻止打开。","This study does not match the completed job."));
       if(!sameFocus(before,display.current()))
         throw Error(aiUi("画面已切换，请重新定位。"));
-      return locate({studyId,path:[],panel:"strategy"},display,signal);
+      return locate({studyId,path:[],panel:"strategy",...checked.hero},display,signal);
     });
   }
   async function visitSource(show:(signal:AbortSignal)=>Promise<unknown>){
@@ -1033,7 +1036,7 @@ export function AgentThread({
             attempt,coachEvidence,presentationAcks,localSource,verifiedSteps,lineNote,archive,
             decision,
             activity,
-            startedAt, startedFocus,
+            startedAt, startedFocus, displayedFocus,
             draft: draftText,
           }) => (
             <article className="rl-tutor-turn" key={id} data-turn={id} tabIndex={-1}>
@@ -1059,9 +1062,9 @@ export function AgentThread({
                   </div>
                 )}
               </div>
-              <div className="rl-evidence-process">
+              {!outcome?.trace && <div className="rl-evidence-process">
                 <div className="rl-tutor-muted">{source}</div>
-                {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(startedFocus,focus)) && (
+                {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus)) && (
                   <details className="rl-tutor-steps" aria-live="polite">
                     <summary>
                       {outcome || error
@@ -1079,25 +1082,14 @@ export function AgentThread({
                     </ol>
                   </details>
                 )}
-              </div>
-              {presentationAcks?.length&&!["revoked","stale-context","cancelled"].includes(attempt?.failure??"")&&(()=>{
-                const a=presentationAcks.at(-1)!;
-                const live=display.renderedProof?.(a.requestId);
-                const current=a.status==="rendered"&&!!a.actual&&!!live&&JSON.stringify(live)===JSON.stringify(a.actual)&&matchesProofFocus(focus,a.actual);
-                return <small className="rl-tutor-muted" data-presentation-ack={a.status}
-                  data-presentation-request={a.requestId} data-rendered-revision={a.viewRevision} data-current={current}>
-                  {a.status==="rendered"?(current?coachText("来源视图已核实","Source view verified"):coachText("原来源曾显示","Previous source view verified")):
-                    coachText("未确认来源视图","Source view not confirmed")}
-                </small>;
-              })()}              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
-              {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(startedFocus??null,focus)&&
+              </div>}
+              {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(displayedFocus??startedFocus??null,focus)&&
                 <StepFacts steps={verifiedSteps}/>}
               {errorLatency && <AgentLatency latency={errorLatency} />}
               {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
                 <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
                   <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
-                  <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
-                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("此档缺少部分合法组合，重试不会自动补齐。","The archive lacks some legal rows; retrying will not fill them.")}</small>}
+                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("分组数据只覆盖档内可查的组合。","Group figures cover only the available combos.")}</small>}
                   {attempt.coverage.missing.includes("VALUE_ABSENT_IN_ARCHIVE")&&<small>{coachText("此档未提供所需价值数据。","The archive does not provide the requested values.")}</small>}
                   {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
                 </div>
@@ -1106,7 +1098,7 @@ export function AgentThread({
                 <AgentActivity
                   activity={activity}
                   startedAt={startedAt}
-                  draft={startedFocus === undefined || sameFocus(startedFocus,focus) ? draftText : undefined}
+                  draft={startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus) ? draftText : undefined}
                 />
               ) : (
                 <AgentResult
@@ -1121,24 +1113,47 @@ export function AgentThread({
                   edit={edit}
                 />
               )}
+              {outcome?.trace && <AgentTrace trace={outcome.trace}>
+              {presentationAcks?.length&&!["revoked","stale-context","cancelled"].includes(attempt?.failure??"")&&(()=>{
+                const a=presentationAcks.at(-1)!;
+                const live=display.renderedProof?.(a.requestId);
+                const current=a.status==="rendered"&&!!a.actual&&!!live&&JSON.stringify(live)===JSON.stringify(a.actual)&&matchesProofFocus(focus,a.actual);
+                return <small className="rl-tutor-muted" data-presentation-ack={a.status}
+                  data-presentation-request={a.requestId} data-rendered-revision={a.viewRevision} data-current={current}>
+                  {a.status==="rendered"?(current?coachText("来源视图已核实","Source view verified"):coachText("原来源曾显示","Previous source view verified")):
+                    coachText("未确认来源视图","Source view not confirmed")}
+                </small>;
+              })()}
+                <div className="rl-tutor-muted">{source}</div>
+                {attempt && <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>}
+              </AgentTrace>}
               {archive&&outcome&&<PastReadings archive={archive} locate={openReading} disabled={busy||openingSource}/>}
               {outcome?.explanation &&
-                outcome.explanation !== outcome.answer && (
+                outcome.explanation !== outcome.answer && (() => {
+                  const transcript = localTranscript(outcome.answer);
+                  return (
                   <details>
                     <summary>
-                      {outcome.answer.includes("模型讲解")
-                        ? aiUi("完整核验数据")
+                      {transcript
+                        ? coachText("本轮核对原文", "Local check transcript")
                         : aiUi("完整原答与来源")}
                     </summary>
                     <div className="rl-tutor-answer">
-                      {outcome.answer.includes("模型讲解") ? (
-                        <CardText text={outcome.answer.split("模型讲解")[0]} />
+                      {transcript ? (
+                        <>
+                          <small className="rl-tutor-muted">{coachText(
+                            "原文可能只记录部分读数。未提供的值仅限对应回执，请按节点、席位和手牌核对上方证据。",
+                            "This text can cover only part of the data. Missing values apply to that receipt. Check the node, seat and hand on the evidence above."
+                          )}</small>
+                          <div><CardText text={transcript} /></div>
+                        </>
                       ) : (
                         <Answer text={outcome.answer} />
                       )}
                     </div>
                   </details>
-                )}
+                  );
+                })()}
               {localSource&&<button type="button" data-recheck-source disabled={busy}
                 onClick={()=>reviewSource(localSource,question)}>
                 {coachText("复核原材料","Recheck source")}
@@ -1152,6 +1167,13 @@ export function AgentThread({
                   }}
                 >
                   {aiUi("重新编辑")}
+                </button>
+              )}
+              {latest?.id === id && outcome && !localSource && !chatOnly && !grant.plans &&
+                !accessOpen && /预检|求解|建模|锁定|锁牌|node[ -]?lock|\b(?:solve|preflight|simulation)\b/iu.test(question) && (
+                <button type="button" disabled={busy || accessPending} data-preview-access
+                  onClick={() => {manage(false);showAccess(true);openTools(false);}}>
+                  {coachText("查看计算方案权限（启动仍需确认）", "Review preview access (starting still requires confirmation)")}
                 </button>
               )}
               {outcome?.unverified && (

@@ -33,6 +33,7 @@ export const lineageQuery = z.strictObject({
   // Explicit reached equity intent: legacy stored values or capability-bound
   // dedicated current-prefix equity. Never authorize full subtree EV.
   includeValues: z.boolean().optional(),
+  includeActionReach: z.boolean().optional(),
 });
 const mass = z.number().nonnegative().nullable();
 const count = z.number().int().nonnegative();
@@ -69,6 +70,19 @@ export const lineageResult = z.strictObject({
   seat,
   target,
   includeValues: z.boolean().optional(),
+  includeActionReach: z.boolean().optional(),
+  actionLine: z.discriminatedUnion("state", [
+    z.strictObject({
+      state: z.literal("ready"),
+      numerator: z.number().nonnegative(),
+      denominator: z.number().positive(),
+      probability: z.number().min(0).max(1),
+    }),
+    z.strictObject({
+      state: z.literal("unavailable"),
+      reason: z.enum(["partial", "no-support", "missing", "budget", "unsupported"]),
+    }),
+  ]).optional(),
   gameId: studyId,
   status: z.enum(["complete", "partial"]),
   stop: z

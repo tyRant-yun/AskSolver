@@ -7,7 +7,7 @@ import { AgentEvidence } from "./AgentEvidence";
 import { readingComparison } from "../../../contracts/research-composition";
 import { CardText } from "./AgentCards";
 import { agentActionLabel as lockAction } from "./agent-action-label";
-import { resultFrequency } from "./coach-display";
+import { resultFrequency, resultEv } from "./coach-display";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import "./agent-presentation.css";
 
@@ -125,7 +125,7 @@ function Parallel({
                 <div className="rl-present-bar" key={i} role="cell">
                   <strong>{resultFrequency(value)}</strong>
                   {comparison === "combos" && v.actionEv?.[index] != null && (
-                    <small>EV {v.actionEv[index]?.toFixed(3)} bb</small>
+                    <small>EV {resultEv(v.actionEv[index], 3, " bb")}</small>
                   )}
                   <i
                     aria-hidden="true"
@@ -190,11 +190,11 @@ function Parallel({
         {verified && a.seatEv != null && b.seatEv != null && (
           <div className="rl-present-cells" role="row">
             <span role="cell">{reportText("范围 EV / bb")}</span>
-            <strong role="cell">{a.seatEv.toFixed(3)}</strong>
-            <strong role="cell">{b.seatEv.toFixed(3)}</strong>
+            <strong role="cell">{resultEv(a.seatEv, 3)}</strong>
+            <strong role="cell">{resultEv(b.seatEv, 3)}</strong>
             <strong role="cell">
               {b.seatEv - a.seatEv > 0 ? "+" : ""}
-              {(b.seatEv - a.seatEv).toFixed(3)} bb
+              {resultEv(b.seatEv - a.seatEv, 3, " bb")}
             </strong>
           </div>
         )}
@@ -358,14 +358,8 @@ export function AgentPresentation({
               .map(sourceCard)}
           </details>
         )}
-      {part !== "primary" && visuals.some((_, i) => !used.has(i)) && (
-        <details className="rl-present-other">
-          <summary>{reportText("其他已核对证据")}</summary>
-          {visuals.map(
-            (v, i) =>
-              !used.has(i) && <AgentEvidence {...controls} v={v} key={i} />,
-          )}
-        </details>
+      {part !== "primary" && visuals.map(
+        (v, i) => !used.has(i) && <AgentEvidence {...controls} v={v} key={"extra-" + i} />,
       )}
     </div>
   );

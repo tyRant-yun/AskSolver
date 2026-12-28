@@ -16,6 +16,18 @@ const allBets =
 const actualCue =
   /(?:实际下注(?:后|时)|实际下注路径|已发生的下注|actual selected bet|actual betting path|observed bet response)/iu;
 const key = (s: string) => s.match(/../g)!.sort().join("");
+const suits: Record<string, string> = {
+  黑桃: "s", 红桃: "h", 红心: "h", 方块: "d", 方片: "d", 梅花: "c",
+};
+// Require an explicit hand cue so a runout or two blocker examples cannot
+// silently replace the hand currently selected on the workbench.
+function namedCards(question: string) {
+  return question.replace(/([2-9TJQKA])([♠♥♦♣])\uFE0F?/gi,
+    (_,r,s)=>r+"shdc"["♠♥♦♣".indexOf(s)]).replace(
+    /(?:这手|那手|我拿着?|我手里是|换回)\s*(黑桃|红桃|红心|方块|方片|梅花)([2-9TJQKA])\s*(黑桃|红桃|红心|方块|方片|梅花)([2-9TJQKA])(?![A-Za-z0-9]|\s*(?:黑桃|红桃|红心|方块|方片|梅花)[2-9TJQKA])/giu,
+    (_, a, r, b, s) => " " + r + suits[a] + s + suits[b],
+  );
+}
 const equalTarget = (
   a: ActionResponseQuery["target"],
   b: ActionResponseQuery["target"],
@@ -28,7 +40,7 @@ export function specifiedTarget(
 ): ActionResponseQuery["target"] | undefined {
   if (q.selection?.combo) return { kind: "combo", combo: q.selection.combo };
   const physical = [
-    ...q.question.matchAll(
+      ...namedCards(q.question).matchAll(
       /(?:^|[^A-Za-z0-9])((?:[2-9TJQKA][cdhs]){2})(?![A-Za-z0-9%])/giu,
     ),
   ]

@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { approvals } from "../../runtime/research/agent-approval.ts";
+import { cpuResourceMessage } from "../../runtime/research/cpu-resources.ts";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
+import { runAgent } from "../../runtime/research/agent-engine.ts";
 import { operations } from "../../contracts/research.ts";
 import {
   outcome,
@@ -66,8 +68,41 @@ const reply = z.object({
   message: z.string().optional(),
 });
 
-async function fixture() {
+const pairedLock = operations["constraint.preview"].parse({
+  ...lock, rounds: 30, mode: "equilibrium",
+  rule: { kind: "manual", rows: { KhAd: { fold: 1, call: 0 } } },
+  paired: {
+    version: "node-lock/2", policySha256: "b".repeat(64), actor: 1,
+    actions: ["fold", "call"], extra: [], observe: [], targetPctPot: 1,
+  },
+});
+function pairedReceipt() {
+  const { paired, root, path, mode, rounds } = pairedLock;
+  assert.ok(paired);
+  const { version, policySha256, actions, actor, targetPctPot } = paired;
+  return {
+    plan: pairedLock, previewId: studyId, intentId: randomUUID(), engineCommit: "a".repeat(40),
+    version, referenceStudyId: studyId, referenceRoot: root, referencePath: path,
+    referencePolicySha256: policySha256, gameId: studyId, contextId: studyId, actor,
+    inputSha256: null, topologySha256: null, referenceReach: 1,
+    qualityBasis: "training-source", sourceRounds: 100, effectiveStackCbb: 400,
+    rootBoard: solve.board, board: solve.board, actions, rootPotCbb: 200,
+    sourceKind: "cpu-physical-average/2", mode, rounds, targetPctPot,
+    cost: { ...cost, nodes: 5, pairCells: 20, terminalCells: 12, actionCells: [4, 4],
+      maxDepth: 2, work: 100, backend: "cpu-fp64", rounds, vramBytes: 0 },
+    constraints: [{
+      path, board: solve.board, actor, kind: "decision", actions, paidCbb: [66, 0],
+      callCbb: 66, potCbb: 266, referenceReach: 0.5, affectedMass: 0.1,
+      rows: [{ combo: "KhAd", reference: [0.5, 0.5], fixed: [1, 0],
+        uniformRemainder: false, referenceJointMass: 0.1 }],
+    }],
+    constraintSha256: studyId, reportSha256: studyId, openMs: 1, workerMs: 1,
+  };
+}
+
+async function fixture(retry?: { first: unknown; next?: unknown; code?: string; paired?: boolean; blocked?: boolean }, engine?: typeof runAgent) {
   const hits: string[] = [];
+  let solveLimit: string | undefined;
   const jobId = randomUUID();
   let allowed = true,
     capable = true,
@@ -90,7 +125,7 @@ async function fixture() {
                 ]
               : [],
             lock: capable
-              ? { policyWindow: "policy-explicit-river-window/1" }
+              ? { policyWindow: "policy-explicit-river-window/1", paired: {version:"node-lock/2"} }
               : null,
             solve: capable
               ? {
@@ -102,6 +137,19 @@ async function fixture() {
               : null,
           },
         };
+      if (op === "solve.preview" && solveLimit)
+        return { ok: false, code: "RESOURCE_LIMIT", message: solveLimit };
+      if (retry?.paired && op === "node.inspect") {
+        const at = operations[op].parse(input);
+        return { ok: true, data: { ...at, evidence: at, actor: 1, actions: ["fold", "call"],
+          lockReference: { paired: "node-lock/2", sourcePolicySha256: "b".repeat(64) } } };
+      }
+      if (retry && op === "constraint.preview") {
+        if (hits.filter(x => x === op).length === 1)
+          return { ok: false, code: retry.code ?? "LOCK_INVALID", message: "预检失败" };
+        if (retry.paired) return { ok: true, data: pairedReceipt() };
+        if (retry.blocked) return { ok: true, data: { ...raw(input), cost: { ...cost, blocked: ["memory"] } } };
+      }
       if (op === "constraint.preview" || op === "solve.preview")
         return {
           ok: true,
@@ -112,7 +160,12 @@ async function fixture() {
       return { ok: false, code: "STUDY_NOT_FOUND", message: "不存在" };
     },
     () => allowed,
-    async (q, _, execute) => {
+    engine ?? (async (q, _, execute) => {
+      if (retry) {
+        await execute("constraint.preview", retry.first);
+        await execute("constraint.preview", retry.next ?? (retry.paired ? pairedLock : lock));
+        return "请点击确认卡。";
+      }
       if(q.question.includes("检查能力")){
         const caps=await execute("capabilities.get",{});
         assert.ok(caps.ok);
@@ -127,7 +180,7 @@ async function fixture() {
       if (q.question.includes("异常"))
         await execute("node.inspect", { studyId, path: [] });
       return "请核对预检。";
-    },
+    }),
   );
   const server = createServer(async (req, res) => {
     let body = "";
@@ -151,6 +204,7 @@ async function fixture() {
   return {
     hits,
     control,
+    limit: (message: string) => { solveLimit = message; },
     allow: (x: boolean) => {
       allowed = x;
     },
@@ -160,14 +214,16 @@ async function fixture() {
     swap: () => {
       swap = true;
     },
-    ask: async (question = "预检锁定", action = "start-turn") => {
+    ask: async (question = "预检锁定", action = "start-turn", uiLocale = "zh-CN") => {
       const request = {
+        uiLocale,
         turn: randomUUID(),
         question: question + " " + studyId,
         focus: null,
         history: [],
         config: {
-          provider: "openai",
+          provider: engine ? "compatible" : "openai",
+          ...(engine ? {endpoint:"http://127.0.0.1:11434/v1/chat/completions"} : {}),
           model: "offline",
           key: "synthetic-intent",
           grant: {read:"library",plans:true},
@@ -216,6 +272,98 @@ async function fixture() {
   };
 }
 
+test("compatible preflight supplies scoped capabilities up front and still checks live desktop support", async t => {
+  // Identical scripted client in both arms: request each missing prerequisite once.
+  async function run(full: boolean, loseSupport = false) {
+    const bytes: number[] = [];
+    const f = await fixture(undefined, (...args) => {
+      args[17] = full;
+      args[4] = async (_, init) => {
+        const raw = String(init?.body);
+        bytes.push(Buffer.byteLength(raw));
+        assert.doesNotMatch(raw, /solve\.submit|experiment\.submit|intentId|previewId/);
+        const {messages} = JSON.parse(raw);
+        const user = JSON.parse(messages.find((m: any) => m.role === "user").content);
+        const reply = (id: string) => messages.find((m: any) => m.tool_call_id === id)?.content;
+        const cap = user.prefetchedCapabilities ?? JSON.parse(reply("caps") ?? "null");
+        if (cap) {
+          assert(cap.data.operations.includes("solve.preview"));
+          assert(cap.data.requiresDesktopConfirmation);
+          if (loseSupport) f.enable(false);
+        }
+        const tool = (id: string, name: string, input: unknown) =>
+          ({ id, type:"function", function:{ name, arguments: JSON.stringify(input) } });
+        const call = !cap ? tool("caps","capabilities_get",{})
+          : !reply("plan") ? tool("plan","solve_preview",solve) : undefined;
+        return Response.json({choices:[{finish_reason:call ? "tool_calls":"stop",
+          message:call ? {content:null,tool_calls:[call]} : {content:"请核对预检。"}}]});
+      };
+      return runAgent(...args);
+    });
+    t.after(f.close);
+    const {done} = await f.ask("建树预检，不要查知识库");
+    assert.equal(f.hits.filter(op => op === "capabilities.get").length, 2);
+    assert(!f.hits.includes("solve.submit"));
+    return {plan:done.proposal?.plan, bytes, hits:f.hits};
+  }
+  const before = await run(true), after = await run(false);
+  assert.deepEqual(before.hits, after.hits);
+  assert.deepEqual(before.plan, solve);
+  assert.deepEqual(after.plan, solve);
+  assert.equal(before.bytes.length, 3);
+  assert.equal(after.bytes.length, 2);
+  const sum = (sizes:number[]) => sizes.reduce((a,b) => a+b,0);
+  assert(sum(after.bytes) < sum(before.bytes));
+  console.log("compatible preflight request bytes", before.bytes, after.bytes);
+  const revoked = await run(false,true);
+  assert.equal(revoked.plan, undefined);
+  assert(!revoked.hits.includes("solve.preview"));
+});
+
+test("a corrected physical hand order in a river paired preview leaves a scoped card and both receipts", async t => {
+  const f = await fixture({ paired: true, first: {
+    ...pairedLock, rule: { kind: "manual", rows: { AdKh: { fold: 1 } } },
+  } });
+  t.after(f.close);
+  const { done, end, confirm } = await f.ask();
+  assert.deepEqual(done.trace?.events.filter(e => e.operation === "constraint.preview").map(e => e.code ?? e.status), ["LOCK_INVALID", "ok"]);
+  assert.equal(end.state, "complete");
+  assert.equal(done.trace?.budget?.status, "complete");
+  assert.deepEqual(done.proposal?.plan, pairedLock);
+  assert.ok(!f.hits.includes("experiment.submit"));
+  assert.equal((await f.control(confirm)).ok, true);
+  assert.equal(f.hits.filter(op => op === "experiment.submit").length, 1);
+});
+
+test("a different target, blocked ticket or non-parameter failure still prevents confirmation", async t => {
+  const reversed = { ...lock, rule: { kind: "manual", rows: { Td9h: { fold: 1, call: 0 } } } };
+  const aggregate = (deltaPp: number) => ({ ...lock, mode: "equilibrium", rule: { kind: "aggregate", action: "fold", deltaPp } });
+  const otherStudy = "8".repeat(64);
+  for (const retry of [
+    { first: { ...lock, studyId: otherStudy } },
+    { first: aggregate(20), next: aggregate(1) },
+    { paired: true, first: { ...pairedLock, rule: { kind: "manual", rows: { KhAd: { fold: 1, call: 1e-13 } } } } },
+    { paired: true, first: { ...pairedLock, paired: { ...pairedLock.paired, targetPctPot: 2 } } },
+    { first: { ...lock, path: [2] } }, { first: { ...lock, root: [1] } },
+    { first: { ...lock, mode: "equilibrium" } },
+    { first: { ...lock, rule: { kind: "aggregate", action: "fold", deltaPp: 5 } } },
+    { first: { ...lock, rule: { kind: "manual", rows: { KhAd: { fold: 1, call: 0 } } } } },
+    { first: { ...lock, rule: { kind: "manual", rows: { "9hTd": { fold: 0, call: 1 } } } } },
+    { first: reversed, blocked: true },
+    ...["RESOURCE_LIMIT", "INFORMATION_RESTRICTED", "EVIDENCE_MISMATCH", "WORKER_ERROR"].map(code => ({ first: lock, code })),
+  ]) {
+    const f = await fixture(retry);
+    t.after(f.close);
+    const { done, end } = await f.ask("预检锁定 " + otherStudy);
+    assert.equal(end.state, "partial", JSON.stringify(retry));
+    assert.ok(end.coverage.missing.includes("code" in retry ? retry.code : "LOCK_INVALID"));
+    assert.equal(done.proposal, undefined);
+    assert.match(done.explanation ?? done.answer, /未生成可操作的确认卡/);
+    assert.doesNotMatch(done.answer, /请点击/);
+    assert.ok(!f.hits.includes("experiment.submit"));
+  }
+});
+
 test("desktop approval checks real submit availability without giving it to the provider", async t=>{
   const f=await fixture();
   t.after(f.close);
@@ -228,7 +376,8 @@ test("desktop approval checks real submit availability without giving it to the 
 test("a partial turn cannot confirm an earlier successful preview, including without a selected study", async (t) => {
   const f = await fixture();
   t.after(f.close);
-  const { done, end } = await f.ask("预检锁定后异常");
+  const { done, end } = await f.ask("预检锁定后异常", "start-turn", "en");
+  assert.match(done.answer, /no confirmation card/i);
   assert.equal(end.state, "partial");
   assert.equal(done.proposal, undefined);
   assert.equal(done.trace?.budget?.status, "partial");
@@ -268,6 +417,21 @@ test("intent is private, scoped, invalidated on another turn or revoked access a
     taskState.parse(pair[1].data).jobId,
   );
   assert.equal(f.hits.filter((x) => x === "experiment.submit").length, 1);
+});
+test("desktop replan preserves only safe CPU resource guidance and never submits", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  const a = await f.ask("建树预检");
+  assert.ok(a.done.proposal);
+  const change = { action: "replan", id: a.done.proposal.id, scope: a.scope, plan: solve };
+  const memory = cpuResourceMessage({ stage: "failed", message: "memory" });
+  assert.ok(memory);
+  f.limit(memory);
+  assert.deepEqual(await f.control(change), { ok: false, message: memory });
+  f.limit("内部诊断 private");
+  assert.deepEqual(await f.control(change), { ok: false, message: "预检未通过，请检查参数或可用资源。" });
+  assert.equal(f.hits.filter(x => x === "solve.preview").length, 3);
+  assert.ok(!f.hits.includes("solve.submit"));
 });
 test("a replan can only replace streets on a live owned solve ticket", async (t) => {
   const f = await fixture();

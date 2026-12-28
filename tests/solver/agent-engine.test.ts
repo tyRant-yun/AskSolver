@@ -231,6 +231,21 @@ test("compatible local endpoint omits credentials and provider settings and reje
   );
 });
 
+test("compatible capability prefetch skips withheld grants, explicit refusals and unrelated requests", async () => {
+  for (const [question, plans] of [
+    ["建树预检", false], ["不要预检，只解释术语", true],
+    ["Don't preview a solve.", true], ["List available studies.", true],
+  ] as const) {
+    await runAgent({...q, question, history: [], config: {
+      provider:"compatible", model:"local", endpoint:"http://127.0.0.1:11434/v1/chat/completions",
+      key:"", grant:{read:"library", plans},
+    }}, null, async () => assert.fail("unexpected read"), signal, async (_, init) => {
+      assert(!String(init?.body).includes("prefetchedCapabilities"));
+      return reply({content:"OK"});
+    });
+  }
+});
+
 test("abort between batched tools prevents subsequent work and model calls", async () => {
   const controller = new AbortController();
   const log: string[] = [];

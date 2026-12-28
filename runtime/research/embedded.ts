@@ -5,7 +5,7 @@ import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
 import {EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
-import {valuePolicy,hiddenValues,noValueHistory,valueLane} from "./coach-value-policy.ts";
+import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
 import {specifiedTarget} from "./action-coach-coverage.ts";
 import {comparisonIntent} from "./comparison-prefetch.ts";
@@ -56,6 +56,7 @@ import type { Target } from "./presentation.ts";
 import { problem } from "./observe.ts";
 import {
   rangeMetrics,
+  rangeAssumptions,
   extraFigures,
   resultReview,
   compareMetrics,
@@ -83,6 +84,10 @@ import {hash} from "../store.ts";
 import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} from "./research-subject.ts";
 
 export type LocalView = {
+  /** Only the server's post-render verification can request this re-read. */
+  verifyEvDisplay?: boolean;
+  /** Scoped to a single range.equity read. Never supplied by a provider. */
+  compareSeatRanges?: boolean;
   focus: ResearchFocus | null;
   revision?: string;
   guardRead?: () => void;
@@ -96,6 +101,7 @@ export type LocalView = {
     status: "shown" | "prepared";
     panel: Target["panel"];
     seat?: 0 | 1;
+    hand?: string;
     combo?: string;
   }>;
 };
@@ -330,7 +336,7 @@ export function embeddedAgent(
               status: "prepared",
               panel: target.panel,
               seat: target.seat,
-              combo: target.combo,
+              ...(target.hand?{hand:target.hand}:{}), combo: target.combo,
             };
           },
         });
@@ -491,7 +497,7 @@ export function embeddedAgent(
         const proof=parsed?.data;
         if(proof&&(proof.identity.studyId!==target.study.slice(6)||JSON.stringify(proof.identity.path)!==JSON.stringify(path)||
           (proof.panel==="ev"&&proof.identity.actor!==target.seat)||proof.identity.seat!==target.seat||proof.panel!==target.panel||
-          keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
+          proof.hand!==target.hand||keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
           throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
         const endAck = latency.begin("displayAck", undefined, undefined, id);
         type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
@@ -526,6 +532,7 @@ export function embeddedAgent(
             const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
               JSON.stringify(f.path)===JSON.stringify(path)&&
               (target.seat===undefined||f.seat===target.seat)&&
+              (!target.hand||(f.hand===target.hand&&!f.combo))&&
               (!target.combo||keyOf(f.combo)===keyOf(target.combo));
             if(!matches){end({status:"stale"});return;}
             if(!proof){end({status:"accepted",focus:f,actual:null});return;}
@@ -563,12 +570,13 @@ export function embeddedAgent(
             const fresh=await Promise.race([
               // This is the real post-display view.current read, including any
               // selected combo. Reuse that exact receipt in executeTool below.
-              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard}),
+              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard,
+                verifyEvDisplay:proof.panel==="ev" || proof.panel==="ranges" && proof.identity.valueAvailability==="archived-ready"}),
               cancelled,
             ]);
             verifyGuard();
             const i=fresh.ok?evidenceIdentity(fresh.data,proof.identity.seat):undefined;
-            const actual=presentationTarget.safeParse({identity:i,panel:result.actual?.panel, ...(result.actual?.combo?{combo:result.actual.combo}:{})});
+            const actual=presentationTarget.safeParse({identity:i,panel:result.actual?.panel, ...(result.actual?.hand?{hand:result.actual.hand}:{}), ...(result.actual?.combo?{combo:result.actual.combo}:{})});
             if(!fresh.ok||!actual.success||JSON.stringify(actual.data)!==JSON.stringify(proof)||JSON.stringify(actual.data)!==JSON.stringify(result.actual)){
               publish(fresh.ok?"stale":"unavailable");
               throw problem("EVIDENCE_MISMATCH","Rendered position no longer matches the authenticated archive.");
@@ -590,7 +598,7 @@ export function embeddedAgent(
           status: "shown",
           panel: target.panel,
           seat: target.seat,
-          combo: target.combo,
+          ...(target.hand?{hand:target.hand}:{}), combo: target.combo,
         };
       },
     };
@@ -856,6 +864,7 @@ export function embeddedAgent(
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
+    const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
@@ -898,6 +907,9 @@ export function embeddedAgent(
       const lane = valueLane(name,valid.data,currentPolicy);
       const partsRead=lane==="report";
       const numericRead=currentPolicy&&!!lane;
+      const bothRanges = name === "range.equity" && !q.selection &&
+        !!requestedValue?.needsEq && /双方|两边|两家|两方|咱俩|咱们俩|我俩|我们俩|我和对手|对手和我|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
+        operations["range.equity"].parse(valid.data).target.kind === "range";
       const crossComparison = name==="node.compare" && grant.read==="library" && comparisonIntent(q);
       const selected=specifiedTarget(q);
       const selectedCombo=selected?.kind==="combo"?selected.combo:q.focus?.combo;
@@ -910,12 +922,22 @@ export function embeddedAgent(
       if(withoutHistory && (name==="job.get" || name==="job.list")) return failure("This answer excludes saved value reports.");
       if(name==="view.show" && (limitedOutput||rules.ev.access!=="on-demand"||rules.eq.access!=="on-demand"))
         return failure("This view may show additional values. Use read-only strategy evidence instead.");
+      const inspected = verifiedDecisions.get(hash([valueInput.studyId??null,valueInput.path??null]));
+      let numericIdentity = currentIdentity;
       if(lane){
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
-        if(name!=="range.lineage"&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
+        const explicitRunout = requestedValue?.metric==="ev" && !lifecycle?.recovery &&
+          local.revision===initialRevision && selected?.kind==="combo" &&
+          (name==="combo.inspect"||name==="combo.contributions"||
+            (name==="view.show" && (valueInput as {panel?:string}).panel==="ev")) &&
+          requestedValueLine(q.question,currentIdentity,
+            inspected,
+            valueInput.combo,selected.combo,valueInput.seat);
+        if(explicitRunout)numericIdentity=inspected;
+        if(!explicitRunout&&name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
-            hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat)||
+            hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
             (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
             (name==="node.inspect"&&currentIdentity.actor!==local.focus.seat))
             return failure("Use this authenticated study, physical node and seat for supplementary values.");
@@ -924,7 +946,7 @@ export function embeddedAgent(
           const hand=valueInput.combo;
           if(hand && ((selectedCombo&&keyOf(hand)!==keyOf(selectedCombo))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
             return failure("Use the selected compatible physical hand.");
-          if(!requestedValue && selectedCombo && !hand && name!=="range.equity")
+          if(!requestedValue && selectedCombo && !hand && name!=="range.equity" && name!=="view.show")
             return failure("Read the selected physical combo before substituting a wider range.");
           if(!requestedValue && ((local.focus.seat===0?/\bIP\b/i:/\bOOP\b/i).test(q.question)))
             return failure("The question and the displayed seat differ. Clarify the seat.");
@@ -935,7 +957,7 @@ export function embeddedAgent(
       const existingArchive = currentIdentity?.valueAvailability==="stored-deferred" &&
         ["combo.inspect","node.inspect","range.report"].includes(name)&&!partsRead;
       const useSaved = !!lane && (existingOnly||lane!=="eq"&&rules.eq.access==="existing") && !existingArchive;
-      const receiptKey = name==="combo.inspect" && valueInput.includeValues && sessionKey && currentPolicy
+      const receiptKey = numericIdentity===currentIdentity && name==="combo.inspect" && valueInput.includeValues && sessionKey && currentPolicy
         ? hash([sessionKey,valid.data]) : undefined;
       const saved=useSaved && receiptKey && receiptCache?.key===receiptKey && receiptCache.expires>Date.now()?receiptCache:undefined;
       if(useSaved && !saved)
@@ -1055,18 +1077,18 @@ export function embeddedAgent(
       const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:partsRead?"contributions":name==="range.equity"?"equity":"ev"});
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
       const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
-      const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline])}:local;
+      const boundedView=deadline||bothRanges?{...local,signal:deadline?AbortSignal.any([signal,deadline]):signal,compareSeatRanges:bothRanges}:local;
       let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,boundedView);
       check();
       if(useSaved){
         budget.reused();
         reusedValues.add(hash(valid.data));
       }
-      if(result.ok && name==="combo.inspect" && valueInput.includeValues && currentIdentity && currentPolicy){
+      if(result.ok && name==="combo.inspect" && valueInput.includeValues && numericIdentity && currentPolicy){
         // Supplementary and requested values must identify the same physical
         // policy, actor, hand and evaluator as a direct numeric answer.
         const data=result.data as {node?:typeof origin};
-        const proof=numericProof({metric:"ev",identity:currentIdentity,needsActions:currentIdentity.actor===currentIdentity.seat,
+        const proof=numericProof({metric:"ev",identity:numericIdentity,needsActions:numericIdentity.actor===numericIdentity.seat,
           needsEq:false,needsComparison:false,menuMissing:false,boardBlocked:false,target:{kind:"combo",combo:valueInput.combo!},
           request:{name,input:valid.data}},result);
         if(proof.code==="NUMERIC_IDENTITY_UNVERIFIED"||origin?.lockReference?.sourcePolicySha256!==data.node?.lockReference?.sourcePolicySha256||
@@ -1097,6 +1119,7 @@ export function embeddedAgent(
               request.ranges.kind === "threeBet")
           ) {
             basis = [q.question, request, result.data, range];
+            range += "\n" + rangeAssumptions(request.ranges, grant, q.uiLocale === "en");
             return {
               ok: true,
               data: {
@@ -1294,6 +1317,10 @@ export function embeddedAgent(
             message: "研究回执与请求身份不符",
           };
         }
+      }
+      if(result.ok && name==="node.inspect" && verifiedDecisions.size<64){
+        const node=evidenceIdentity(result.data);
+        if(node?.kind==="decision")verifiedDecisions.set(hash([node.studyId,node.path]),node);
       }
       if(!result.ok&&!requestedValue&&input&&valueLane(name,input,currentPolicy))supplementFailed=true;
       if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
@@ -1679,7 +1706,7 @@ export function embeddedAgent(
         .events.flatMap((e) =>
           e.status === "ok" ? (e.knowledgeRefs ?? []) : [],
         );
-      const presentedText = (valueBasis ? valueBasis+"\n\n" : "") + (
+      const presentedText = (
         presentation?.knowledge.length &&
         currentKnowledge.every((k) => represented.has(k.id))
           ? knowledge.withoutCitations(answer)
@@ -1725,7 +1752,9 @@ export function embeddedAgent(
         return {
           answer:
             evidence +
-            "\n\n模型补充了预览与本题之外的数字，请以本机结果为准。原文仅本轮可展开，不写入历史。",
+            (q.uiLocale === "en"
+              ? "\n\nThe model added unverified figures. Use the local preview above. The original is available only for this turn."
+              : "\n\n模型补充了预览与本题之外的数字，请以本机结果为准。原文仅本轮可展开，不写入历史。"),
           unverified: answer,
           context,
           trace: snapshot(),
@@ -1847,6 +1876,17 @@ export function embeddedAgent(
             tickets.reject(result.proposal.id);
             result.proposal=undefined;
           }else tickets.activate(result.proposal.id,binding);
+        }
+        // The model only saw the provisional preview. The desktop may have
+        // withdrawn it during verification. Rich replies prefer explanation.
+        if ((partial || end?.state==="partial") && result.trace?.events.some(e =>
+          e.status==="ok" && ["constraint.preview","solve.preview","job.cancel"].includes(e.operation)
+        )) {
+          result.answer=q.uiLocale==="en"
+            ? "Verification was incomplete. No confirmation card is available and no action was submitted. Review the failed checks and request a new preview."
+            : "本轮核验未完成，未生成可操作的确认卡，也未提交操作。请查看未通过的检查，核对后重新发起预检。";
+          if ("explanation" in result) result.explanation=undefined;
+          if ("unverified" in result) result.unverified=undefined;
         }
       }
       if(!res.destroyed&&!res.writableEnded&&!controller.signal.aborted){

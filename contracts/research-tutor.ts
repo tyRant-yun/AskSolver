@@ -3,6 +3,7 @@ import { domainAssumptions } from "./research-assumptions.ts";
 import { cardFacts, handCardFacts } from "./research-card-facts.ts";
 import { nodeMetricFacts, comboMetricFacts } from "./research-metric-facts.ts";
 import { ledgerFacts } from "./research-ledger.ts";
+import { studyNode } from "./solver/offline-study.ts";
 const frequencies = z.array(z.number()).nullable();
 const value = z.number().nullable();
 export const tutorReply = z.discriminatedUnion("ok", [
@@ -16,6 +17,7 @@ export const tutorReply = z.discriminatedUnion("ok", [
       potBb: z.number(),
       actions: z.array(z.string()),
       frequencies,
+      valueStatus: studyNode.shape.valueStatus,
       contributionsAvailable:z.boolean().optional(),
       hand: z.object({ frequencies, jointMass: z.number() }).nullish(),
       combo: z

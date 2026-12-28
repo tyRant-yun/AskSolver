@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { solvedHero } from "./solve-hero.ts";
+import type { Spot } from "../../contracts/research-solve.ts";
+import type { ResearchGrant } from "../../contracts/research-grant.ts";
 import {sensitivityEvidence} from "../../contracts/research-sensitivity.ts";
 import {sensitivityExplanation} from "./agent-sensitivity.ts";
 import { pairedBrief } from "../../src/modules/analysis/coach-paired.ts";
@@ -94,6 +97,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
   const { node, combo, seat, jointMass, strategy, actionEv, ev } = data.data;
   if (!jointMass || node.actor !== seat || !strategy || !node.frequencies)
     return;
+  const handEv = ev ?? attribution.safeParse(parts).data?.nodeEv;
   const lines = [
     node.board.join(" ") +
       " · " +
@@ -101,9 +105,8 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
       combo +
       " · 底池 " +
       node.potBb +
-      " bb · 单手 EV " +
-      value(ev??attribution.safeParse(parts).data?.nodeEv??null) +
-      " bb",
+      " bb" +
+      (handEv == null ? " · 本条组合回执未提供单手 EV" : " · 单手 EV " + value(handEv) + " bb"),
   ];
   for (const [i, name] of node.actions.entries())
     lines.push(
@@ -117,7 +120,11 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
           : " · 动作 EV " + value(actionEv[i]) + " bb"),
     );
   const metrics = data.data.comboMetricFacts;
-  if (metrics) lines.push("存档策略类型：" + metrics.kind + "；支持动作EV极差（固定后续策略，并非全局误差界）：" + value(metrics.supportedActionEvSpreadBb) + " bb");
+  if (metrics) {
+    lines.push("存档策略类型：" + metrics.kind);
+    if (metrics.supportedActionEvSpreadBb != null)
+      lines.push("支持动作 EV 极差（固定后续策略）" + value(metrics.supportedActionEvSpreadBb) + " bb，不代表全局误差界。");
+  }
   if (parts) {
     const { totalEv, parts: rows } = attribution.parse(parts);
     lines.push("按首个动作和终局拆分 · 加权合计 " + value(totalEv) + " bb");
@@ -163,6 +170,22 @@ const preview = z.object({
   continueTopPct: z.number().optional(),
   callBasis: z.string().nullable(),
 });
+// Keep the actual model inputs visible even when unverified prose is withheld.
+export function rangeAssumptions(
+  r: Extract<Spot["ranges"], { kind: "threeBet" | "threeBetBands" }>,
+  grant: ResearchGrant,
+  en: boolean,
+) {
+  const assumptions = en
+    ? `Linear assumptions · OOP 3-bets ${r.threeBetMixPct}% of the top ${r.threeBetTopPct}%. IP 4-bets ${r.fourBetMixPct}% of the top ${r.fourBetTopPct}%.`
+    : `线性范围假设 · OOP 在前 ${r.threeBetTopPct}% 中以 ${r.threeBetMixPct}% 频率 3bet，IP 在前 ${r.fourBetTopPct}% 中以 ${r.fourBetMixPct}% 频率 4bet。`;
+  if (grant.plans || grant.read === "dialogue") return assumptions;
+  const library = grant.read === "library";
+  return assumptions + "\n" + (en
+    ? `For a solve preview, open “${library ? "Library" : "This study"}”, enable “Allow previews” and ask again. Starting a job still requires your confirmation.`
+    : `如需预检求解，请在「${library ? "研究库" : "当前研究"}」中勾选「允许提出计算方案」后再提问。启动计算仍需你确认。`);
+}
+
 export function rangeMetrics(raw: unknown) {
   const data = preview.safeParse(raw);
   if (!data.success) return;
@@ -400,6 +423,7 @@ export async function resultReview(
   ];
   const { referenceStudyId, referenceRoot } = source;
   const derived = !!(referenceStudyId && referenceRoot);
+  const hero = derived ? undefined : solvedHero(receipt, node.board);
   if (derived) {
     const diff = await query("node.compare", {
       studyId: referenceStudyId,
@@ -414,6 +438,7 @@ export async function resultReview(
       ...compareMetrics(diff, en),
     );
   } else {
+    if (hero) lines.push(en ? "Acting range" : "行动方范围");
     const frequencies = node.frequencies;
     if (frequencies)
       lines.push(
@@ -433,6 +458,17 @@ export async function resultReview(
     if (evs.length)
       lines.push((en ? "Range EV · " : "范围 EV · ") + evs.join(" · "));
     if (evs.length < 2) lines.push(missingEv(node, en));
+  }
+  if (hero) {
+    const position = hero.seat === 0 ? "OOP" : "IP";
+    lines.push((en ? "Planned hand · " : "求解计划指定手牌 · ") + position + " " + hero.combo);
+    if (node.actor === hero.seat) {
+      const hand = decision.parse(await query("combo.inspect", { ...at, ...hero, includeValues: false }));
+      if (hand.jointMass > 0 && hand.strategy && hand.strategy.length === node.actions.length) {
+        const strategy = hand.strategy;
+        lines.push(node.actions.map((n, i) => actionLabel(n, en) + " " + pct(strategy[i])).join(" · "));
+      } else lines.push(en ? "Hand strategy unavailable." : "单手策略不可用。");
+    } else lines.push(en ? "This seat is not acting at the root." : "该席位在根节点不行动。");
   }
   if (quality) lines.push(...lockMetrics(quality, en));
   if (assessment) {
@@ -477,7 +513,7 @@ export async function resultReview(
   }
   const shown = z
     .object({ referenceComparison: z.boolean(), status: z.literal("shown") })
-    .parse(await query("view.show", { ...at, panel: "strategy" }));
+    .parse(await query("view.show", { ...at, panel: "strategy", ...hero }));
   if (derived && !shown.referenceComparison)
     lines.push(
       en

@@ -47,6 +47,23 @@ const focus = {
   combo: "7h7d",
   hand: "77",
 };
+test("returning to the same selection between samples still invalidates the previous read", async () => {
+  const share = sharedView();
+  const entry = share.desktop({action:"start"},true);
+  assert("lease" in entry);
+  const send = (sequence:number)=>share.desktop({action:"update",lease:entry.lease,focus,sequence},true);
+  const old = share.current(async()=>({}));
+  send(1);
+  await tick();
+  send(3);
+  await assert.rejects(old,{code:"VIEW_UNAVAILABLE"});
+  assert.equal(send(2).ok,false);
+  const fresh = share.current(async()=>({}));
+  send(3);
+  await tick();
+  send(3);
+  assert.deepEqual((await fresh).focus,focus);
+});
 test("context is opt-in, requires fresh samples, rejects mid-read changes and expires", async () => {
   let clock = 0;
   const share = sharedView(() => clock);

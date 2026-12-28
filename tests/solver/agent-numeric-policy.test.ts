@@ -1012,3 +1012,18 @@ test(
     }
   },
 );
+import { equityDistribution } from "../../runtime/research/equity-evidence.ts";
+test("EQ distribution uses joint mass and preserves ties, max equity and unknown coverage", () => {
+  const rows = [
+    {combo:"7h7s",jointMass:2,eq:0.5,blocked:false},
+    {combo:"7c7s",jointMass:1,eq:0.5,blocked:false},
+    {combo:"AsAh",jointMass:1,eq:1,blocked:false},
+    {combo:"2d2c",jointMass:0,eq:null,blocked:false},
+  ];
+  const d = equityDistribution(rows, combo => combo.startsWith("7"));
+  assert.deepEqual(d?.decileShares,[0,0,0,0,0,0.75,0,0,0,0.25]);
+  assert.equal(d?.hands.length,2);
+  assert.equal(d?.hands[0].higherShare,0.25);
+  assert.equal(d?.hands[1].tiedShare,0.75);
+  assert.equal(equityDistribution([...rows,{...rows[3],jointMass:1}],()=>true),undefined);
+});

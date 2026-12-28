@@ -1,16 +1,16 @@
 # 当前能力与版本
 
-## [v0.5.0 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0)
+## [v0.5.1 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.1)
 
-Windows 11 x64 使用内置 CEF 的独立 EXE。请按[安装说明](site-release.md)校验下载。DesktopV1 本版正式序号为 2、v0.4.0 首发序号为 1；0.4.0 客户端先走完整升级，0.5.0 更新器新增签名增量支持。本版同时提供已验证的完整更新与匹配基线的签名差分附件。PolicyV1 与更旧工作区不自动迁移，保留原安装和研究。
+Windows 11 x64 使用内置 CEF 的独立 EXE。桌面默认进入研究工作台，练习有独立入口。此维护版调整了更新与公告提示、窄窗口范围矩阵和悬浮助手位置。Range Studio 可编辑双方范围和行动线，研究、练习与教练可关联证据。
 
-Range Studio 支持双方范围及行动线场景编辑；研究、练习及教练之间可关联证据并复盘。三套外观共享布局。Node Lock 可在符合契约和预算的精确策略档上比较对手偏离；当前公开功能及限制以真实入口和 [发行说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0) 为准。
+DesktopV1 正式序号为 3。首次安装请按[安装说明](site-release.md)核验 EXE。v0.5.0（序号 2）的匹配 ZIP 可用签名增量，v0.4.0（序号 1）走完整更新。保留 PolicyV1 及更早的工作区，程序不会自动迁移。详见[更新与回退](windows-release-updates.md)。
 
 ## 策略存档与求解质量
 
-[DesktopV1](../desktop/go/candidate/README.md) 使用独立工作区。正式产品提交 [`d7693560b80c01f97babe462b0cace7b2588c968`](https://github.com/tyRant-yun/AskSolver/commit/d7693560b80c01f97babe462b0cace7b2588c968)，绑定 CPU/GPU 的 Core 提交 [`0da8eb11242232ed79079d72a76e907e81355245`](https://github.com/tyRant-yun/AskSolver-Core/commit/0da8eb11242232ed79079d72a76e907e81355245)。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+[DesktopV1](../desktop/go/candidate/README.md) 使用独立工作区。正式产品提交 [`26db631074e262cd6a52d340520e7af2d3b451bb`](https://github.com/tyRant-yun/AskSolver/commit/26db631074e262cd6a52d340520e7af2d3b451bb)，绑定 CPU/GPU 的 Core 提交 [`0da8eb11242232ed79079d72a76e907e81355245`](https://github.com/tyRant-yun/AskSolver-Core/commit/0da8eb11242232ed79079d72a76e907e81355245)。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
 
-公开 v0.5.0 九件发行附件经独立重新下载、签名票据/摘要及大小核对；正式签名全量升级和回退在受控 Windows 环境验证，差分附件另行验证。小局覆盖与正式签名生命周期证据不等于每台设备冷启/GPU 实机全链路或宽树性能已验收；GPU 仍为 Beta，以预检能力、设备、输入和实际生产回执判断。
+[v0.5.1 分发记录](../scripts/site/distribution.json)列出正式标签、源码提交、EXE 和独立 Skill 的摘要，以及增量的基线与目标。发布附件不能证明本机已升级。GPU 仍为 Beta，需核对设备、输入、资源预检和运行回执，小局结果不代表宽树性能。
 
 **v0.3.9 已撤回。** 该版使用 PolicyV1 和 WebView2。GPU 预检可能在测量显存前失败。历史提交为产品 `d43a599` 和 Core `d950690`，请保留旧工作区。
 
@@ -24,15 +24,17 @@ Range Studio 支持双方范围及行动线场景编辑；研究、练习及教�
 
 | 要确认的对象 | 依据 | 适用范围 |
 | --- | --- | --- |
-| 官网提供的下载 | [官方发行附件](https://github.com/tyRant-yun/AskSolver/releases/latest) · [官网元数据](../scripts/site/content.mjs) | 通过实际 tag、附件及哈希确认。站点元数据不是本机安装证明 |
-| AI 研究助手 | [安装与接入](../INSTALL-AGENT.md) · [研究接口](research-agent.md) · [Skill](../skills/asksolver-research/SKILL.md) | 内置助手可配置模型密钥，外部 Agent 使用 CLI 或 MCP。开启视图共享后，可读取当前选择。Node Lock 支持可重建河牌及预算受限的翻牌/转牌 CPU 窗口 |
+| 官网提供的下载 | [官方发行附件](https://github.com/tyRant-yun/AskSolver/releases/latest) · [官网元数据](../scripts/site/distribution.json) | 通过实际 tag、附件及哈希确认。站点元数据不是本机安装证明 |
+| AI 研究助手 | [安装与接入](../INSTALL-AGENT.md) · [研究接口](research-agent.md) · [源码 Skill](../skills/asksolver-research/SKILL.md) | 外部 CLI/MCP 须另获桌面授权，读取当前选择还需共享视图。v0.5.1 独立 Skill 以发布附件为准，源码说明可先行修订 |
 | 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。新建使用统一策略存档，EV/EQ 按需读取。独立全档或高精度质量审计不作为新保存默认路径 |
 | 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。先确认 GPU 型号、预检结果及可用显存，按统一策略存档保存 |
 | 内嵌源码快照与 Bot pin | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot；不代表桌面原生 worker 或本机正在运行的版本 |
 | 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
-| 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
+| 官网演示 | [已解牌局入口](../scripts/site/sandbox.mjs) · [预计算样本清单](../scripts/site/native-sandbox-assets.json) · [历史案例](../site/media/case.json) | 网页浏览预计算样本，不提供在线求解。历史案例画面取自 `7007e10`，不能用来确认当前版本按钮或菜单 |
 
-**当前 v0.5.0 存储策略**：新 CPU/GPU 求解仅保存完整策略，按需 EV/EQ；旧 Full / Standard / Compact / RLP 不再作为新写入口，不兼容时不得静默写回旧格式。已有档案不主动删除，保留其原义或明确拒绝未知格式。正式部署完成与实际 GPU 硬件大树、宽树性能门禁是不同验收范围。[决策](design/solver-storage-decision-2026-12-25.md) · [入口退役审计](design/strategy-writer-retirement.md) · [现场复盘](postmortems/2026-12-25-valued-writer-retirement.md)。
+**外部 CLI/MCP 的 Node Lock 有两类结果。** 在已登记、可读的精确原始策略档上，普通河牌窗口可生成派生档。[配对实验](research/paired-node-lock.md)需另有 `node-lock/2` 能力，限通过资源预检的翻牌、转牌或河牌完整窗口，由 CPU FP64 计算，只保存作业报告。外部实验预览、提交和作业查询均需计算授权。
+
+**v0.5.1 的存储策略**　新 CPU/GPU 求解仅保存完整策略，按需 EV/EQ；旧 Full / Standard / Compact / RLP 不再作为新写入口，不兼容时不得静默写回旧格式。已有档案不主动删除，保留其原义或明确拒绝未知格式。正式部署完成与实际 GPU 硬件大树、宽树性能门禁是不同验收范围。[决策](design/solver-storage-decision-2026-12-25.md) · [入口退役审计](design/strategy-writer-retirement.md) · [现场复盘](postmortems/2026-12-25-valued-writer-retirement.md)。
 
 Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，不手工同步到这个表。按[原生升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。历史版本从其发行 tag 下读取同名合同。
 

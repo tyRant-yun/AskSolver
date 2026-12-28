@@ -68,6 +68,49 @@ test("same numeric percentage with distinct units; continuity through 99/100/101
     ["sizing", "mixing"],
   );
 });
+test("passive action percentages are explicit, and a lock target is not a bet size", () => {
+  const lock = "河牌 Node Lock，IP 的 AKo 全部12个组合各100%弃牌、0%跟注，其余自由重算";
+  for (const q of [
+    "如果" + lock + "呢？",
+    "如果" + lock + "，30轮、目标1%底池呢？",
+    "如果" + lock + "，30轮、目标0.5%根底池呢？",
+    "查知识库，" + lock + "，30轮、目标1%底池",
+  ]) {
+    assert.deepEqual(subjects(q, sizing), ["node-lock", "ev"], q);
+    assert.equal(knowledgeContext(q).clarification, undefined);
+  }
+  const request = lock + "，30轮、目标误差为河牌窗口起始底池的1%。沿当前行动线翻牌下注跟注，2c双过，3d河牌OOP下注12.33bb后只锁此处IP。配对实验从河牌OOP先动时开始，两组均重新求解，观察河牌起点和当前IP节点，请做预检并生成待确认卡。";
+  assert.equal(knowledgeContext(request).clarification, undefined);
+  assert.match(knowledgeContext(request + "另外改成35%").clarification ?? "", /35%/);
+  assert.deepEqual(subjects("如果这个组合 60％ 弃牌、40% 跟注呢？"), ["mixing", "ev"]);
+  assert.equal(subjects("如果这个组合100%下注呢？"), "ambiguous-unit");
+  assert.equal(subjects("如果这个组合100%加注呢？"), "ambiguous-unit");
+  assert.equal(subjects("如果改成50%跟注金额呢？"), "ambiguous-unit");
+  assert.equal(
+    subjects("那50%呢？", {
+      history: [{ question: lock + "，30轮、目标1%底池" }],
+    }),
+    "ambiguous-unit",
+  );
+});
+
+test("a named action never supplies the denominator of a second bare percentage", () => {
+  const lock = "河牌 Node Lock，IP 的 AKo 全部12个组合各100%弃牌，其余自由重算，30轮";
+  for (const q of [lock + "、目标1%", "如果" + lock + "、目标1%呢？"]) {
+    const answer = knowledgeContext(q, sizing).clarification ?? "";
+    assert.match(answer, /目标.*1%.*根底池/);
+    assert.doesNotMatch(answer, /下注金额|弃牌|100%/);
+  }
+  for (const q of [
+    "如果" + lock + "、目标1%底池，另一项改成35%呢？",
+    "如果改成35%，再让这个组合100%弃牌呢？",
+    "查知识库，100%弃牌，再改成35%",
+    "那100%弃牌、35%呢？",
+  ]) {
+    assert.equal(subjects(q, frequency), "ambiguous-unit", q);
+    assert.match(knowledgeContext(q, frequency).clarification ?? "", /35%/);
+  }
+});
 test("unqualified percentage follows last clear denominator across conversational turns, but never crosses explicit selection or changed study", () => {
   for (const n of [99, 100, 101]) {
     assert.deepEqual(subjects("如果换成" + n + "%呢？", sizing), ["sizing"]);
@@ -172,6 +215,23 @@ test("simple reads and explicit refusal do not trigger teaching lookups; ambiguo
     },
   );
   assert.match(answer, /明确分母/);
+  const target = await runAgent(
+    {
+      ...q,
+      question: "如果河牌 Node Lock，IP 的 AKo 全部12个组合各100%弃牌，其余自由重算，30轮、目标1%呢？",
+    },
+    {},
+    async () => {
+      tools++;
+      throw Error("unexpected retrieval");
+    },
+    new AbortController().signal,
+    async () => {
+      model++;
+      throw Error("unexpected provider");
+    },
+  );
+  assert.match(target, /目标.*1%.*根底池/);
   assert.equal(model, 0);
   assert.equal(tools, 0);
   const ask = tutor(
@@ -208,6 +268,11 @@ test("simple reads and explicit refusal do not trigger teaching lookups; ambiguo
   assert.match(result.answer ?? "", /明确分母/);
   assert.equal(model, 0);
   assert.equal(tools, 0);
+});
+test("ambiguous suit comparisons ask about the two possible readings without guessing", () => {
+  const q = "我把红桃7换成梅花7，大注怎么就从5%多变成28%了？";
+  assert.match(knowledgeContext(q, {focus: sizing.focus}).clarification ?? "", /换花色.*次数.*金额/);
+  assert.equal(knowledgeContext(q.replace("大注", "大注频率"), sizing).clarification, undefined);
 });
 test("actual current SQLite prefetch sends amount, policy and percentage-point requests to the appropriate teaching entries", async () => {
   const repo = theoryRepository();

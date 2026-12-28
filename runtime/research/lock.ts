@@ -21,6 +21,7 @@ import { studyMeta, studyNode } from "../../contracts/solver/offline-study.ts";
 import { researchJobs, type Submit } from "../jobs/research.ts";
 import { hash } from "../store.ts";
 import { type Cpu, problem } from "./observe.ts";
+import { cpuResourceMessage } from "./cpu-resources.ts";
 import { compileSolve } from "./model.ts";
 import { qualityTargetCbb } from "../../contracts/study-quality.ts";
 import { experimentVersion } from "../../contracts/research-opponent.ts";
@@ -427,11 +428,13 @@ export function lockService(
       );
       check(plan);
       controller.signal.throwIfAborted();
+      const resource = cpuResourceMessage(event);
+      if (resource) throw problem("RESOURCE_LIMIT", resource);
       const parsed = cpuCost.safeParse(event.plan);
       if (event.stage !== "planned" || !parsed.success)
         throw problem(
           "WORKER_ERROR",
-          "CPU 预检失败，请检查范围、行动树和计算资源",
+          "CPU 预检未返回有效的资源估算，请检查求解器状态后重新预检",
         );
       const expected=policySolvePlan.parse(plan).targetIntent;
       if(parsed.data.startStreet!==policySolveStreet(plan)||hash(parsed.data.targetIntent)!==hash(expected)||
@@ -460,6 +463,8 @@ export function lockService(
           return verifySolve(raw, plan);
         },
       });
+      const resource = cpuResourceMessage(event, "launch");
+      if (resource) throw problem("RESOURCE_LIMIT", resource);
       if (
         event.stage !== "saved" &&
         (event.message === "verification" || event.message === "numerical")

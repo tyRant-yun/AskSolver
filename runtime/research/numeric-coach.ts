@@ -22,7 +22,7 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 const pair = (s: string) => s.match(/../g)?.sort().join("");
 const evCue =
-  /(?:\b(?:EV|action\s*EV|expected value)\b|期望值|收益差|价值差|价值对象|亏损|会亏|少赚|薄价值|薄价值下注|价值下注|thin value|value bet|value target|how much.{0,12}(?:cost|lose)|EV gap)/iu;
+  /(?:\b(?:EV|action\s*EV|expected value)\b|期望值|收益差|价值差|价值对象|亏损|会亏|亏(?:得多|多少|几个盲)|最亏|差多少钱|少赚|薄价值|薄价值下注|价值下注|thin value|value bet|value target|how much.{0,12}(?:cost|lose)|EV gap)/iu;
 const eqCue = /(?:\b(?:EQ|equity|showdown equity)\b|权益|胜率|摊牌胜率)/iu;
 const compareCue =
   /(?:gap|difference|compare|higher|lower|versus|\bvs\b|instead of|差距|相差|比较|对比|比.+亏)/iu;
@@ -59,7 +59,16 @@ export function requestedNumeric(question: string) {
         }
       : undefined;
 }
+// A hand named in a future-street question is not a request to value it
+// on the visible board. Resolve that action line through the ordinary tools.
+export function namesLaterStreet(question:string, boardLength:number) {
+  const streets = /(?:转牌|河牌|\bturn\b|\briver\b)\s*(?:是|出|来|发|落|为|comes?|is)?(?:了|张|到)?\s*[2-9TJQKA][cdhs♣♦♥♠]/giu;
+  return [...question.matchAll(streets)].some(([cue]) =>
+    boardLength < (/^(?:转牌|turn)/iu.test(cue) ? 4 : 5));
+}
 function asksCurrentValue(q: Question, raw: unknown) {
+  const position=evidenceIdentity(raw);
+  if(position && namesLaterStreet(q.question,position.board.length))return false;
   return !!(
     requestedNumeric(q.question) &&
     q.focus &&

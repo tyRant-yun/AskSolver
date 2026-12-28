@@ -1,3 +1,4 @@
+import type { HarnessNodeIdentity } from "../../contracts/research-harness.ts";
 import type { ResearchOperation } from "../../contracts/research.ts";
 // This is a per-question restriction on already authorized readers. It can
 // neither grant research access nor turn a strategy request into a solver job.
@@ -67,6 +68,31 @@ export type ValuePolicy = ReturnType<typeof valuePolicy>;
 
 // Include all implicit routes. Lineage on a policy archive evaluates reached
 // equity independently of EV. A stored legacy prefix loads both columns.
+// An explicit request for a dealt card may refer to a later street. Only
+// reuse an inspected physical decision in this turn. Never authorize implicit
+// evaluation, sibling paths, alternate hands or reads from a different game.
+export function requestedValueLine(
+  question:string, origin:HarnessNodeIdentity | undefined, target:HarnessNodeIdentity | undefined,
+  combo:string | undefined, requested:string | undefined, seat:0|1|undefined,
+) {
+  if(!origin || !target || !combo || !requested || origin.archiveKind!==target.archiveKind ||
+     !(target.archiveKind==="legacy-valued" && ["stored-deferred","archived-ready"].includes(target.valueAvailability) ||
+       target.archiveKind==="policy-lossless-1" && ["deferred","fixed-policy-ready"].includes(target.valueAvailability)) ||
+     origin.studyId!==target.studyId || origin.gameId!==target.gameId || origin.contextId!==target.contextId ||
+     target.kind!=="decision" || target.actor!==target.seat || target.seat!==origin.seat ||
+     (seat!==undefined && target.seat!==seat) ||
+     !origin.path.every((v,i)=>target.path[i]===v) || !origin.board.every((v,i)=>target.board[i]===v)) return false;
+  const cards=combo.match(/../g);
+  if(cards?.length!==2 || cards.some(c=>target.board.includes(c)) ||
+     cards.sort().join("")!==requested.match(/../g)?.sort().join(""))return false;
+  const extra=target.board.slice(origin.board.length);
+  const normalized=question.replace(/([2-9TJQKA])([♠♥♦♣])\uFE0F?/gi,
+    (_,r,s)=>r+"shdc"["♠♥♦♣".indexOf(s)]);
+  const named=[...normalized.matchAll(/([2-9TJQKA])([cdhs])/gi)].map(m=>m[1].toUpperCase()+m[2].toLowerCase())
+    .filter(c=>!cards.includes(c)&&!origin.board.includes(c));
+  return extra.length>0 && JSON.stringify(named)===JSON.stringify(extra);
+}
+
 export function valueLane(
   name: ResearchOperation,
   input: unknown,
@@ -85,7 +111,8 @@ export function valueLane(
   if (
     name === "combo.contributions" ||
     q.includeContributions ||
-    (name === "view.show" && q.panel !== "strategy") ||
+    (name === "view.show" && (q.panel === "ev" || q.panel === "ranges" ||
+      (q.panel === "report" && !policyArchive))) ||
     (name === "chance.report" && !policyArchive)
   )
     return "report";

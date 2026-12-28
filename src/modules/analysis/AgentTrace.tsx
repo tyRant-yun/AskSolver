@@ -25,7 +25,7 @@ function codeLabel(code?: string) {
       return code ?? "";
   }
 }
-export function AgentTrace({ trace }: { trace: ResearchTrace }) {
+export function AgentTrace({ trace, children }: { trace: ResearchTrace; children?: import("react").ReactNode }) {
   const labels: Record<string, string> = {
     "tool.unknown": reportText("未识别的工具请求"),
     "view.current": reportText("读取提问时的选择"),
@@ -81,6 +81,11 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
   return (
     <details className="rl-trace">
       <summary>
+        <span>{reportText("证据来源 ·")} {trace.events.length} {reportText("项")}</span>
+        {failed > 0 && <span className="rl-trace-alert">{failed} {reportText("项未取得")}</span>}
+      </summary>
+      {children}
+      <div>
         <span>
           {reportText("证据来源 ·")} {trace.events.length} {reportText("项")}{" "}
           {budget && (
@@ -113,7 +118,7 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
               ? reportText("知识检索无条目")
               : reportText("未调用知识检索")}
         </span>
-      </summary>
+      </div>
       <p>
         {reportText(
           "仅记录本机操作与证据身份。教学引用不是 Solver 计算结果；回执成功也不代表模型解释正确。",

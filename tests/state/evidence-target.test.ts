@@ -52,10 +52,10 @@ describe("semantic evidence product targets", () => {
       matchesLocatedFocus({ ...focus, combo: "8s7s" }, command, [0, 0, "Ac"]),
     ).toBe(false);
   });
-  it("supports verified acting range only, fails closed for nonactor, zero-reach and legacy", () => {
+  it("locates either verified range, rejects zero-reach and legacy", () => {
     for (const [seat, reach, expected] of [
       [0, 1, true],
-      [1, 1, false],
+      [1, 1, true],
       [0, 0, false],
     ] as const) {
       const c = evidenceCards();
@@ -77,6 +77,21 @@ describe("semantic evidence product targets", () => {
       classes: { "77": { share: 0.1 } },
     });
     expect(evidenceTarget(legacy)).toBeUndefined();
+  });
+  it("returns modern action-by-terminal receipts to the EV panel with their original filter", () => {
+    const board=[...node.board,"Ac"],path=[0,0,"Ac"];
+    const contributions={
+      version:"coach-contributions/1",key:"study-"+studyId,path:"0.0.22",physicalPath:path,
+      board,seat:0,combo:"7h7s",actions:node.actions,weights:[0.5,0.5],fixed:true,
+      parts:[0,1].map(action=>({action,outcome:"showdown",ev:0.5,probability:0.5})),
+      nodeEv:1,totalEv:1,
+    };
+    const hand=visual.parse({...node,path,board,kind:"strategy",seat:0,combo:"7s7h",
+      strategy:[0.5,0.5],actionEv:[1,1],eq:0.5,ev:1,contributions});
+    expect(evidenceTarget(hand)).toEqual({studyId,path,panel:"ev",seat:0,combo:"7s7h"});
+    const range=visual.parse({kind:"range",studyId,path,board,seat:0,classes:{"77":{share:0.1}},
+      matrixAvailable:true,contributions:{...contributions,combo:null}});
+    expect(evidenceTarget(range)).toEqual({studyId,path,panel:"ev",seat:0});
   });
   it("routes actual strategy combo, chance reports and turn/river EV; no EV on flop or preview", () => {
     const strategy = visual.parse({
