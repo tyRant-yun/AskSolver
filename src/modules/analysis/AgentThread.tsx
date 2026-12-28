@@ -1062,7 +1062,7 @@ export function AgentThread({
                   </div>
                 )}
               </div>
-              <div className="rl-evidence-process">
+              {!outcome?.trace && <div className="rl-evidence-process">
                 <div className="rl-tutor-muted">{source}</div>
                 {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus)) && (
                   <details className="rl-tutor-steps" aria-live="polite">
@@ -1082,25 +1082,14 @@ export function AgentThread({
                     </ol>
                   </details>
                 )}
-              </div>
-              {presentationAcks?.length&&!["revoked","stale-context","cancelled"].includes(attempt?.failure??"")&&(()=>{
-                const a=presentationAcks.at(-1)!;
-                const live=display.renderedProof?.(a.requestId);
-                const current=a.status==="rendered"&&!!a.actual&&!!live&&JSON.stringify(live)===JSON.stringify(a.actual)&&matchesProofFocus(focus,a.actual);
-                return <small className="rl-tutor-muted" data-presentation-ack={a.status}
-                  data-presentation-request={a.requestId} data-rendered-revision={a.viewRevision} data-current={current}>
-                  {a.status==="rendered"?(current?coachText("来源视图已核实","Source view verified"):coachText("原来源曾显示","Previous source view verified")):
-                    coachText("未确认来源视图","Source view not confirmed")}
-                </small>;
-              })()}              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
+              </div>}
               {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(displayedFocus??startedFocus??null,focus)&&
                 <StepFacts steps={verifiedSteps}/>}
               {errorLatency && <AgentLatency latency={errorLatency} />}
               {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
                 <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
                   <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
-                  <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
-                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("本次证据未覆盖全部合法组合。请先核对起始范围和当前行动线的到达权重。","Evidence does not cover all legal combos. Check the starting range and reach weights on this line.")}</small>}
+                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("分组数据只覆盖档内可查的组合。","Group figures cover only the available combos.")}</small>}
                   {attempt.coverage.missing.includes("VALUE_ABSENT_IN_ARCHIVE")&&<small>{coachText("此档未提供所需价值数据。","The archive does not provide the requested values.")}</small>}
                   {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
                 </div>
@@ -1124,6 +1113,20 @@ export function AgentThread({
                   edit={edit}
                 />
               )}
+              {outcome?.trace && <AgentTrace trace={outcome.trace}>
+              {presentationAcks?.length&&!["revoked","stale-context","cancelled"].includes(attempt?.failure??"")&&(()=>{
+                const a=presentationAcks.at(-1)!;
+                const live=display.renderedProof?.(a.requestId);
+                const current=a.status==="rendered"&&!!a.actual&&!!live&&JSON.stringify(live)===JSON.stringify(a.actual)&&matchesProofFocus(focus,a.actual);
+                return <small className="rl-tutor-muted" data-presentation-ack={a.status}
+                  data-presentation-request={a.requestId} data-rendered-revision={a.viewRevision} data-current={current}>
+                  {a.status==="rendered"?(current?coachText("来源视图已核实","Source view verified"):coachText("原来源曾显示","Previous source view verified")):
+                    coachText("未确认来源视图","Source view not confirmed")}
+                </small>;
+              })()}
+                <div className="rl-tutor-muted">{source}</div>
+                {attempt && <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>}
+              </AgentTrace>}
               {archive&&outcome&&<PastReadings archive={archive} locate={openReading} disabled={busy||openingSource}/>}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (() => {

@@ -5,7 +5,7 @@ import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
 import {EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
-import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedStoredLine} from "./coach-value-policy.ts";
+import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
 import {specifiedTarget} from "./action-coach-coverage.ts";
 import {comparisonIntent} from "./comparison-prefetch.ts";
@@ -922,6 +922,8 @@ export function embeddedAgent(
       if(withoutHistory && (name==="job.get" || name==="job.list")) return failure("This answer excludes saved value reports.");
       if(name==="view.show" && (limitedOutput||rules.ev.access!=="on-demand"||rules.eq.access!=="on-demand"))
         return failure("This view may show additional values. Use read-only strategy evidence instead.");
+      const inspected = verifiedDecisions.get(hash([valueInput.studyId??null,valueInput.path??null]));
+      let numericIdentity = currentIdentity;
       if(lane){
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
@@ -929,9 +931,10 @@ export function embeddedAgent(
           local.revision===initialRevision && selected?.kind==="combo" &&
           (name==="combo.inspect"||name==="combo.contributions"||
             (name==="view.show" && (valueInput as {panel?:string}).panel==="ev")) &&
-          requestedStoredLine(q.question,currentIdentity,
-            verifiedDecisions.get(hash([valueInput.studyId,valueInput.path])),
+          requestedValueLine(q.question,currentIdentity,
+            inspected,
             valueInput.combo,selected.combo,valueInput.seat);
+        if(explicitRunout)numericIdentity=inspected;
         if(!explicitRunout&&name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
             hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
@@ -954,7 +957,7 @@ export function embeddedAgent(
       const existingArchive = currentIdentity?.valueAvailability==="stored-deferred" &&
         ["combo.inspect","node.inspect","range.report"].includes(name)&&!partsRead;
       const useSaved = !!lane && (existingOnly||lane!=="eq"&&rules.eq.access==="existing") && !existingArchive;
-      const receiptKey = name==="combo.inspect" && valueInput.includeValues && sessionKey && currentPolicy
+      const receiptKey = numericIdentity===currentIdentity && name==="combo.inspect" && valueInput.includeValues && sessionKey && currentPolicy
         ? hash([sessionKey,valid.data]) : undefined;
       const saved=useSaved && receiptKey && receiptCache?.key===receiptKey && receiptCache.expires>Date.now()?receiptCache:undefined;
       if(useSaved && !saved)
@@ -1081,11 +1084,11 @@ export function embeddedAgent(
         budget.reused();
         reusedValues.add(hash(valid.data));
       }
-      if(result.ok && name==="combo.inspect" && valueInput.includeValues && currentIdentity && currentPolicy){
+      if(result.ok && name==="combo.inspect" && valueInput.includeValues && numericIdentity && currentPolicy){
         // Supplementary and requested values must identify the same physical
         // policy, actor, hand and evaluator as a direct numeric answer.
         const data=result.data as {node?:typeof origin};
-        const proof=numericProof({metric:"ev",identity:currentIdentity,needsActions:currentIdentity.actor===currentIdentity.seat,
+        const proof=numericProof({metric:"ev",identity:numericIdentity,needsActions:numericIdentity.actor===numericIdentity.seat,
           needsEq:false,needsComparison:false,menuMissing:false,boardBlocked:false,target:{kind:"combo",combo:valueInput.combo!},
           request:{name,input:valid.data}},result);
         if(proof.code==="NUMERIC_IDENTITY_UNVERIFIED"||origin?.lockReference?.sourcePolicySha256!==data.node?.lockReference?.sourcePolicySha256||
@@ -1703,7 +1706,7 @@ export function embeddedAgent(
         .events.flatMap((e) =>
           e.status === "ok" ? (e.knowledgeRefs ?? []) : [],
         );
-      const presentedText = (valueBasis ? valueBasis+"\n\n" : "") + (
+      const presentedText = (
         presentation?.knowledge.length &&
         currentKnowledge.every((k) => represented.has(k.id))
           ? knowledge.withoutCitations(answer)

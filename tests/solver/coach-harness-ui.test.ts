@@ -9,7 +9,7 @@ import {coachEvidenceEvent,confirmedCoachEvidence} from "../../contracts/researc
 import {canRecover,acceptAttempt,recoverableTurn,isGroupSource} from "../../src/modules/analysis/agent-recovery.ts";
 import {coachInstructions,coachEvidenceGuidance} from "../../runtime/research/coach-instructions.ts";
 import {knowledgeContext} from "../../runtime/research/knowledge-context.ts";
-import {requestedStoredLine} from "../../runtime/research/coach-value-policy.ts";
+import {requestedValueLine} from "../../runtime/research/coach-value-policy.ts";
 const sha=(s:string)=>s.repeat(64), turn=randomUUID(), conversation=randomUUID(), attemptId=randomUUID();
 const identity=harnessNodeIdentity.parse({
  version:"asksolver-harness/1",studyId:sha("a"),gameId:sha("b"),contextId:sha("c"),
@@ -20,11 +20,13 @@ const identity=harnessNodeIdentity.parse({
 const ref={receiptSha256:sha("d"),operation:"range.analyze",identity,querySha256:sha("e"),read:"authenticated"};
 const proof={identity,querySha256:ref.querySha256,projection:"exact",classificationVersion:"fixture/1",denominators:harnessDenominatorValues,sourceQuality:"unmet",reads:1,cache:"read"};
 const metric={state:"ready",value:0.5}, missing={state:"absent",value:null};
-test("explicit runout EV must stay on an inspected stored descendant with matching card and physical hand",()=>{
+test("explicit runout EV must stay on an inspected descendant with matching card and physical hand",()=>{
  const root={...identity,path:[],board:identity.rootBoard,valueAvailability:"stored-deferred" as const};
  const ask=(t:typeof identity|undefined,question="转牌9♠，这手7♠7♥过牌的EV构成",combo="7h7s")=>
-   requestedStoredLine(question,root,t,combo,"7s7h",0);
+   requestedValueLine(question,root,t,combo,"7s7h",0);
  assert.ok(ask(identity));
+ const policy={archiveKind:"policy-lossless-1" as const,valueAvailability:"deferred" as const};
+ assert.ok(requestedValueLine("转牌9s",{...root,...policy},{...identity,...policy},"7s7h","7h7s",0));
  assert.ok(ask(identity,"turn 9s, EV of 7s7h"));
  assert.ok(!ask(undefined));
  assert.ok(!ask({...identity,studyId:sha("f")}));
@@ -33,7 +35,7 @@ test("explicit runout EV must stay on an inspected stored descendant with matchi
  assert.ok(!ask(identity,"这手EV"));
  assert.ok(!ask(identity,"转牌9♥，这手7♠7♥的EV"));
  assert.ok(!ask(identity,undefined,"4h4d"));
- assert.ok(!requestedStoredLine("转牌9s",{...root,path:[1]},identity,"7h7s","7s7h",0));
+ assert.ok(!requestedValueLine("转牌9s",{...root,path:[1]},identity,"7h7s","7s7h",0));
 });
 const group={id:"pair",filter:{allOf:[]},coverage:{physical:3,boardBlocked:1,legal:2,archivedLegal:2,absentLegal:0,positive:1,zeroReach:1,completeness:"exact",jointMass:1,observedRangeJointMass:2},share:metric,evBb:metric,equity:metric,
  actions:identity.actions.map(action=>({action,conditionalFrequency:metric,observedRangeContribution:{state:"ready",value:0.25},fixedActionEvBb:metric,selectionConditionedEvBb:metric,selectedJointMass:0.5})),samples:[]};

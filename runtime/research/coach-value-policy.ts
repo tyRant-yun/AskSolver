@@ -69,14 +69,15 @@ export type ValuePolicy = ReturnType<typeof valuePolicy>;
 // Include all implicit routes. Lineage on a policy archive evaluates reached
 // equity independently of EV. A stored legacy prefix loads both columns.
 // An explicit request for a dealt card may refer to a later street. Only
-// reuse an inspected physical decision in this turn. Never authorize lazy
+// reuse an inspected physical decision in this turn. Never authorize implicit
 // evaluation, sibling paths, alternate hands or reads from a different game.
-export function requestedStoredLine(
+export function requestedValueLine(
   question:string, origin:HarnessNodeIdentity | undefined, target:HarnessNodeIdentity | undefined,
   combo:string | undefined, requested:string | undefined, seat:0|1|undefined,
 ) {
-  if(!origin || !target || !combo || !requested || origin.archiveKind!=="legacy-valued" ||
-     target.archiveKind!=="legacy-valued" || !["stored-deferred","archived-ready"].includes(target.valueAvailability) ||
+  if(!origin || !target || !combo || !requested || origin.archiveKind!==target.archiveKind ||
+     !(target.archiveKind==="legacy-valued" && ["stored-deferred","archived-ready"].includes(target.valueAvailability) ||
+       target.archiveKind==="policy-lossless-1" && ["deferred","fixed-policy-ready"].includes(target.valueAvailability)) ||
      origin.studyId!==target.studyId || origin.gameId!==target.gameId || origin.contextId!==target.contextId ||
      target.kind!=="decision" || target.actor!==target.seat || target.seat!==origin.seat ||
      (seat!==undefined && target.seat!==seat) ||

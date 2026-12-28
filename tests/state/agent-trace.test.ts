@@ -38,6 +38,10 @@ describe("Agent trace and answer lead", () => {
       },
     ]);
     expect(html).toContain("未调用知识检索");
+    const summary=html.split("</summary>")[0];
+    expect(summary).not.toContain("未调用知识检索");
+    expect(summary).not.toContain("次模型");
+    expect(summary).toContain("项未取得");
     expect(html).toContain("未找到该组合证据");
     expect(html).toContain("77777777");
     expect(html).not.toContain("<details open");
