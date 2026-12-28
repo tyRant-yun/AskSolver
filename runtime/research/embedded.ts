@@ -56,6 +56,7 @@ import type { Target } from "./presentation.ts";
 import { problem } from "./observe.ts";
 import {
   rangeMetrics,
+  rangeAssumptions,
   extraFigures,
   resultReview,
   compareMetrics,
@@ -1097,6 +1098,7 @@ export function embeddedAgent(
               request.ranges.kind === "threeBet")
           ) {
             basis = [q.question, request, result.data, range];
+            range += "\n" + rangeAssumptions(request.ranges, grant, q.uiLocale === "en");
             return {
               ok: true,
               data: {
@@ -1725,7 +1727,9 @@ export function embeddedAgent(
         return {
           answer:
             evidence +
-            "\n\n模型补充了预览与本题之外的数字，请以本机结果为准。原文仅本轮可展开，不写入历史。",
+            (q.uiLocale === "en"
+              ? "\n\nThe model added unverified figures. Use the local preview above. The original is available only for this turn."
+              : "\n\n模型补充了预览与本题之外的数字，请以本机结果为准。原文仅本轮可展开，不写入历史。"),
           unverified: answer,
           context,
           trace: snapshot(),

@@ -9,6 +9,7 @@ import {
 import {
   extraFigures,
   rangeMetrics,
+  rangeAssumptions,
 } from "../../runtime/research/agent-result.ts";
 import { compileSolve, rangePreview } from "../../runtime/research/model.ts";
 
@@ -27,6 +28,16 @@ const flop: Spot = {
   ranges,
   hero: { seat: 0, combo: "7c7d" },
 };
+test("range inputs and next steps stay visible without trusting model numbers", () => {
+  const hint = rangeAssumptions(ranges, { read: "current", plans: false }, false);
+  assert.match(hint, /前 12% 中以 75% 频率 3bet/);
+  assert.match(hint, /前 5% 中以 50% 频率 4bet/);
+  assert.match(hint, /当前研究.*允许提出计算方案.*确认/);
+  assert.match(rangeAssumptions(ranges, { read: "library", plans: false }, true), /Library.*Allow previews.*confirmation/);
+  assert.doesNotMatch(rangeAssumptions(ranges, { read: "current", plans: true }, false), /允许提出计算方案/);
+  assert(extraFigures("模型建议下注 91.731%", [ranges, hint]));
+});
+
 const street: SolvePlan["streets"][number] = {
   oopBetsPct: [33.33, 75],
   ipBetsPct: [50],

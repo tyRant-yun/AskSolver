@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Spot } from "../../contracts/research-solve.ts";
+import type { ResearchGrant } from "../../contracts/research-grant.ts";
 import {sensitivityEvidence} from "../../contracts/research-sensitivity.ts";
 import {sensitivityExplanation} from "./agent-sensitivity.ts";
 import { pairedBrief } from "../../src/modules/analysis/coach-paired.ts";
@@ -163,6 +165,22 @@ const preview = z.object({
   continueTopPct: z.number().optional(),
   callBasis: z.string().nullable(),
 });
+// Keep the actual model inputs visible even when unverified prose is withheld.
+export function rangeAssumptions(
+  r: Extract<Spot["ranges"], { kind: "threeBet" | "threeBetBands" }>,
+  grant: ResearchGrant,
+  en: boolean,
+) {
+  const assumptions = en
+    ? `Linear assumptions · OOP 3-bets ${r.threeBetMixPct}% of the top ${r.threeBetTopPct}%. IP 4-bets ${r.fourBetMixPct}% of the top ${r.fourBetTopPct}%.`
+    : `线性范围假设 · OOP 在前 ${r.threeBetTopPct}% 中以 ${r.threeBetMixPct}% 频率 3bet，IP 在前 ${r.fourBetTopPct}% 中以 ${r.fourBetMixPct}% 频率 4bet。`;
+  if (grant.plans || grant.read === "dialogue") return assumptions;
+  const library = grant.read === "library";
+  return assumptions + "\n" + (en
+    ? `For a solve preview, open “${library ? "Library" : "This study"}”, enable “Allow previews” and ask again. Starting a job still requires your confirmation.`
+    : `如需预检求解，请在「${library ? "研究库" : "当前研究"}」中勾选「允许提出计算方案」后再提问。启动计算仍需你确认。`);
+}
+
 export function rangeMetrics(raw: unknown) {
   const data = preview.safeParse(raw);
   if (!data.success) return;
