@@ -91,8 +91,9 @@ export function actualPresentation(
     identity:loaded,panel:selection.panel,
     ...(requested.combo!==undefined?{combo:selection.combo}:{}),
   });
-  if(!parsed.success||requested.combo!==undefined&&parsed.data.combo===undefined||
-    !same(parsed.data,requested))return;
+  const expected=presentationTarget.safeParse(requested);
+  if(!parsed.success||!expected.success||requested.combo!==undefined&&parsed.data.combo===undefined||
+    !same(parsed.data,expected.data))return;
   return parsed.data;
 }
 export function matchesPresentation(
