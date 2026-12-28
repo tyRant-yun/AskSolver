@@ -23,7 +23,9 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
         <>
           <b>
             {coverage.readings.some((r) =>
-              readingGroups(r).some((g) => g.filter.allOf.length),
+              readingGroups(r).some(
+                (g) => g.coverage.positive > 0 && g.filter.allOf.length,
+              ),
             )
               ? t("组内频率已核实", "Within-group frequencies checked")
               : t("档内行动频率已核实", "Observed action frequencies checked")}
@@ -33,6 +35,13 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
             "只按档内可查组合加权。缺失组合权重未知，不能推广到所有合法手牌。",
             "Weighted over observed combos only. Missing weights are unknown, so these rates cannot describe all legal hands.",
           )}
+          {coverage.readings.some((r) =>
+            readingGroups(r).some((g) => g.coverage.positive === 0),
+          ) &&
+            t(
+              "部分分组没有可查组合，未计入频率对比。",
+              " Groups without observed hands are excluded from the comparison.",
+            )}
           {quality === "unmet" &&
             t(
               "原策略全局精度未达标。",

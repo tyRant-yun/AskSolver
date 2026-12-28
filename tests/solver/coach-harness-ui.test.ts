@@ -93,6 +93,28 @@ test("missing local theory does not erase verified facts, but explicit knowledge
  const words=coachInstructions();for(const term of ["range.analyze","range.contrast","compatible joint mass","causal","global solver target","view acknowledgment","model cost"])assert(words.includes(term));
 });
 
+test("an absent optional filter supplies no rate without invalidating a different observed group", () => {
+  const seen = {...group, filter:{allOf:[{kind:"hand-class",hands:["99"]}]}};
+  const absent = {
+    ...group, id:"absent", filter:{allOf:[{kind:"hand-class",hands:["88"]}]},
+    coverage:{...group.coverage, archivedLegal:0, absentLegal:2, positive:0, zeroReach:0, completeness:"incomplete", jointMass:0},
+    share:missing, evBb:missing, equity:missing,
+    actions:group.actions.map(a=>({...a, selectedJointMass:0, conditionalFrequency:missing,
+      observedRangeContribution:missing, fixedActionEvBb:missing, selectionConditionedEvBb:missing})),
+  };
+  function gaps(question:string, groups:unknown[]) {
+    const req = groupRequirements(question, valuePolicy(question));
+    req.observe(coachEvidenceEvent.parse({...raw,data:{...raw.data,proof:{...proof,projection:"incomplete"},groups}}));
+    return req.missing();
+  }
+  const ask="哪些牌适合诈唬？打开策略分组。";
+  assert.deepEqual(gaps(ask,[seen,absent]),[]);
+  assert.deepEqual(gaps(ask,[absent]),["GROUP_EVIDENCE_UNAVAILABLE"]);
+  assert.deepEqual(gaps(ask,[group,absent]),["GROUP_EVIDENCE_UNAVAILABLE"]);
+  assert.deepEqual(gaps("对比两组下注频率",[seen,absent]),["GROUP_EVIDENCE_UNAVAILABLE"]);
+  assert.deepEqual(gaps("对比两组下注频率和各组EV",[seen,absent]),["GROUP_EVIDENCE_UNAVAILABLE","GROUP_VALUES_UNAVAILABLE"]);
+});
+
 test("a filtered group needs its own values, including ready zero, and comparisons need both groups",()=>{
   function gaps(question:string, groups:unknown[]){
     const requirements=groupRequirements(question,valuePolicy(question));

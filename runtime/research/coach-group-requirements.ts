@@ -43,6 +43,7 @@ export function groupRequirements(question: string, policy: ValuePolicy) {
       const groups = readingGroups(reading);
       // A selected combination, even with a ready EV, is not a breakdown.
       const filters = groups
+        .filter((g) => g.coverage.positive > 0 && g.coverage.jointMass > 0)
         .map((g) => g.filter.allOf)
         .filter(
           (parts) =>

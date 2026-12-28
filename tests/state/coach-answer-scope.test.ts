@@ -85,7 +85,7 @@ function row(combo: string, jointMass: number, bet: number): StudyRow {
     strategyLossBb: null,
   };
 }
-function fixture(unfiltered = false): Turn {
+function fixture(unfiltered = false, withAbsent = false): Turn {
   const rows = [
     row("7h6h", 3, 0.8),
     row("7d6d", 1, 0.2),
@@ -97,15 +97,25 @@ function fixture(unfiltered = false): Turn {
       ...target,
       groups: unfiltered
         ? [{ id: "all", filter: { allOf: [] } }]
-        : ["direct", "none"].map((draw) => ({
-            id: draw,
-            filter: {
-              allOf: [
-                { kind: "made", street: "current", made: "high-card" },
-                { kind: "straight-draw", street: "current", draw },
-              ],
-            },
-          })),
+        : [
+            ...(withAbsent
+              ? [
+                  {
+                    id: "absent",
+                    filter: { allOf: [{ kind: "hand-class", hands: ["TT"] }] },
+                  },
+                ]
+              : []),
+            ...["direct", "none"].map((draw) => ({
+              id: draw,
+              filter: {
+                allOf: [
+                  { kind: "made", street: "current", made: "high-card" },
+                  { kind: "straight-draw", street: "current", draw },
+                ],
+              },
+            })),
+          ],
     }),
     {
       identity,
@@ -318,6 +328,14 @@ describe("Observed strategy has a narrower scope than full legal coverage", () =
     expect(coachCoverage(t).observed).toBe(true);
     g.coverage.jointMass = 0;
     expect(coachCoverage(t).observed).toBe(false);
+  });
+  it("keeps checked groups visible when a supplemental group has no archived combinations", () => {
+    const t = fixture(false, true);
+    expect(coachCoverage(t).observed).toBe(true);
+    const text = render(t);
+    expect(text).toContain("部分分组没有可查组合");
+    expect(text).toContain("组内频率已核实");
+    expect(text).not.toContain("本轮未完整回答");
   });
   it("labels unfiltered observed rates separately from within-group evidence", () => {
     const t = fixture(true);

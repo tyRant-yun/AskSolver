@@ -54,7 +54,17 @@ export function hasGroupFrequencies(reading: CoachGroupReading) {
   const node = groups[0].coverage.observedRangeJointMass;
   return node > 0 &&
     (data.proof.projection === "incomplete") === groups.some(g => g.coverage.absentLegal > 0) &&
-    groups.every(g => g.coverage.observedRangeJointMass === node && consistentGroupRates(g));
+    groups.some(g => g.coverage.positive > 0) &&
+    groups.every(g => g.coverage.observedRangeJointMass === node &&
+      (consistentGroupRates(g) ||
+        // A supplementary filter can have no archived hands. It supplies
+        // no rate and cannot satisfy either side of a contrast.
+        ("groups" in data && g.coverage.legal > 0 &&
+          g.coverage.absentLegal === g.coverage.legal && g.coverage.archivedLegal === 0 &&
+          g.coverage.positive === 0 && g.coverage.jointMass === 0 &&
+          g.share.state === "absent" && g.actions.every(a =>
+            a.selectedJointMass === 0 && a.conditionalFrequency.state === "absent" &&
+            a.observedRangeContribution.state === "absent"))));
 }
 export const coachEvidenceEvent=coachGroupReading.safeExtend({
   type:z.literal("coach-evidence"),turn:z.uuid(),
