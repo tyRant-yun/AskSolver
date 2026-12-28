@@ -7,11 +7,11 @@
 
 Open-source heads-up postflop solver and AI coach. Define your ranges and betting tree, solve locally, then ask why using the same evidence.
 
-**[Download the Windows 11 x64 installer](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/AskSolver-0.5.1-win-x64.exe)**
+**[Download the Windows 11 x64 installer](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/AskSolver-0.5.2-win-x64.exe)**
 
 [Explore a precomputed study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=bb77) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Star on GitHub](https://github.com/tyRant-yun/AskSolver) · [简体中文](README.md)
 
-[Stable release v0.5.1](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.1) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
+[Stable release v0.5.2](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.2) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
 
 </div>
 
@@ -41,10 +41,10 @@ AskSolver is for **off-table study, review and research**, not real-time assista
 1. Download the stable installer above. In your download folder, check its published SHA-256 in PowerShell:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.1-win-x64.exe
+   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.2-win-x64.exe
    ```
 
-   Compare the complete filename and digest with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/SHA256.txt) before running it. The EXE has no Windows publisher signature; the project's signed update tickets are a separate mechanism. Do not disable Windows security protections.
+   Compare the complete filename and digest with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/SHA256.txt) before running it. The EXE has no Windows publisher signature; the project's signed update tickets are a separate mechanism. Do not disable Windows security protections.
 2. Open the desktop research workbench and create a study. Supply the board, pot, effective remaining stacks and position. Edit or import both ranges in Range Studio.
 3. Specify the legal bet and raise menus and check resource preflight. Choose CPU or an applicable NVIDIA GPU Beta configuration. Solving and saving use the same input semantics.
 4. Solve, save and open the study. Start with the strategy matrix and action line, then inspect a physical combo's EV, EQ, the opposing range and public-card branches.
@@ -190,7 +190,7 @@ Check the two public example projections offline using `node docs/examples/check
 | Integration | How to start |
 | --- | --- |
 | Built-in AI | Open the assistant in the desktop workbench, select a model and configure your API key; manual solver tools remain available offline |
-| Codex / Claude Code | Download the release-matched [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.1/asksolver-research-0.5.1.zip) and follow the [installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.5.1/INSTALL-AGENT.md) |
+| Codex / Claude Code | Download the release-matched [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.2/asksolver-research-0.5.2.zip) and follow the [installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md) |
 | Engineering integration | Use the shared local research service via CLI or MCP; begin with read-only access and verify the current study/node before permitting compute or constraints |
 
 Start the conversation from your actual spot. For example:
