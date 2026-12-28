@@ -68,6 +68,46 @@ test("same numeric percentage with distinct units; continuity through 99/100/101
     ["sizing", "mixing"],
   );
 });
+test("passive action percentages are explicit, and a lock target is not a bet size", () => {
+  const lock = "河牌 Node Lock，IP 的 AKo 全部12个组合各100%弃牌、0%跟注，其余自由重算";
+  for (const q of [
+    "如果" + lock + "呢？",
+    "如果" + lock + "，30轮、目标1%底池呢？",
+    "如果" + lock + "，30轮、目标0.5%根底池呢？",
+    "查知识库，" + lock + "，30轮、目标1%底池",
+  ]) {
+    assert.deepEqual(subjects(q, sizing), ["node-lock", "ev"], q);
+    assert.equal(knowledgeContext(q).clarification, undefined);
+  }
+  assert.deepEqual(subjects("如果这个组合 60％ 弃牌、40% 跟注呢？"), ["mixing", "ev"]);
+  assert.equal(subjects("如果这个组合100%下注呢？"), "ambiguous-unit");
+  assert.equal(subjects("如果这个组合100%加注呢？"), "ambiguous-unit");
+  assert.equal(subjects("如果改成50%跟注金额呢？"), "ambiguous-unit");
+  assert.equal(
+    subjects("那50%呢？", {
+      history: [{ question: lock + "，30轮、目标1%底池" }],
+    }),
+    "ambiguous-unit",
+  );
+});
+
+test("a named action never supplies the denominator of a second bare percentage", () => {
+  const lock = "河牌 Node Lock，IP 的 AKo 全部12个组合各100%弃牌，其余自由重算，30轮";
+  for (const q of [lock + "、目标1%", "如果" + lock + "、目标1%呢？"]) {
+    const answer = knowledgeContext(q, sizing).clarification ?? "";
+    assert.match(answer, /目标.*1%.*根底池/);
+    assert.doesNotMatch(answer, /下注金额|弃牌|100%/);
+  }
+  for (const q of [
+    "如果" + lock + "、目标1%底池，另一项改成35%呢？",
+    "如果改成35%，再让这个组合100%弃牌呢？",
+    "查知识库，100%弃牌，再改成35%",
+    "那100%弃牌、35%呢？",
+  ]) {
+    assert.equal(subjects(q, frequency), "ambiguous-unit", q);
+    assert.match(knowledgeContext(q, frequency).clarification ?? "", /35%/);
+  }
+});
 test("unqualified percentage follows last clear denominator across conversational turns, but never crosses explicit selection or changed study", () => {
   for (const n of [99, 100, 101]) {
     assert.deepEqual(subjects("如果换成" + n + "%呢？", sizing), ["sizing"]);
@@ -172,6 +212,23 @@ test("simple reads and explicit refusal do not trigger teaching lookups; ambiguo
     },
   );
   assert.match(answer, /明确分母/);
+  const target = await runAgent(
+    {
+      ...q,
+      question: "如果河牌 Node Lock，IP 的 AKo 全部12个组合各100%弃牌，其余自由重算，30轮、目标1%呢？",
+    },
+    {},
+    async () => {
+      tools++;
+      throw Error("unexpected retrieval");
+    },
+    new AbortController().signal,
+    async () => {
+      model++;
+      throw Error("unexpected provider");
+    },
+  );
+  assert.match(target, /目标.*1%.*根底池/);
   assert.equal(model, 0);
   assert.equal(tools, 0);
   const ask = tutor(
