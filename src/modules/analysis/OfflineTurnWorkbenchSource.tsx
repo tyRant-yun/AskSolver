@@ -6,7 +6,7 @@ import { CompactEvReport } from "./CompactEvReport";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
 import {
-  useEffect,useLayoutEffect,
+  useContext, useEffect,useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,7 +22,7 @@ import { ArchiveRangeTransfer } from "./ArchiveRangeTransfer";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
 import {
-  matchesPresentation, loadedHarnessIdentity,
+  VisibleArchive, matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
   type Presentation,
 } from "./presentation";
@@ -129,6 +129,12 @@ export function OfflineTurnWorkbenchSource({
   const [refresh, setRefresh] = useState(0);
   const reportCache = useMemo(()=>new Map<string,SavedDealReport>(),[study,refresh]);
   const [origin,setOrigin]=useState<{id:string; path:number[]; child:number; seat:0|1; filter:string}>();
+  const visibleArchive = useContext(VisibleArchive);
+  const availability = presentation?.proofTarget?.identity.valueAvailability;
+  const deferred = availability === "deferred" || availability === "stored-deferred";
+  // Preserve ordinary reader/job defaults. A repeated location with prior
+  // metrics must not start a new evaluation if validation fails.
+  const automatic = !presentation?.proofTarget && !presentation?.previousValues;
   const state = useArchiveQuery(
     study,
     profile,
@@ -137,18 +143,27 @@ export function OfflineTurnWorkbenchSource({
     refresh,
     metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
     presentation?.panel==="ev"||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
-    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
-    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="deferred",
+    automatic || availability === "archived-ready",
+    automatic || availability === "fixed-policy-ready",
     !presentation,
+    presentation?.previousValues,
+    deferred,
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const {rootEvaluation}=state;
+  useLayoutEffect(() => {
+    if (!visibleArchive || profile !== "solutions" || view?.nonterminalEv !== "ARCHIVED") return;
+    visibleArchive.current = state.restorableValues ?? view;
+    return () => { visibleArchive.current = undefined; };
+  }, [visibleArchive, profile, view, state.restorableValues]);
   const target =
     presentation && matchesPresentation(view, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
       : undefined;
-  const awaitingRequestedValues=presentation?.proofTarget?.identity.valueAvailability==="fixed-policy-ready"||presentation?.proofTarget?.identity.valueAvailability==="archived-ready"||presentation?.panel==="ev";
-  const presentationPending=state.loading||!!awaitingRequestedValues&&state.metricLoading;
+  const awaitingRequestedValues = availability === "fixed-policy-ready" ||
+    availability === "archived-ready" || presentation?.panel === "ev";
+  const presentationPending = state.loading || awaitingRequestedValues &&
+    (state.metricLoading || state.currentPolicyMetrics?.equity === "loading");
   useLayoutEffect(()=>{
     if(presentation?.proofTarget&&(presentationPending||!target))presentation.invalidateProof?.();
   },[presentation?.invalidateProof,presentation?.proofTarget,presentationPending,!!target]);
@@ -498,6 +513,10 @@ export function OfflineTurnWorkbenchSource({
           local={!!localResult}
           equityLoading={state.equityLoading}
           equityError={state.equityError}
+          restoreValues={state.restorableValues && !presentation?.finish ? () => {
+            presentation?.invalidateProof?.();
+            state.restoreValues();
+          } : undefined}
           metricLoading={state.metricLoading} metricError={state.metricError} requestValues={state.requestValues}
           currentPolicyMetrics={state.currentPolicyMetrics} requestPolicyEquity={state.requestPolicyEquity} rootEvaluation={rootEvaluation}
           retry={() => setRefresh((n) => n + 1)}

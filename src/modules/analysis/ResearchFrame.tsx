@@ -15,7 +15,7 @@ import { ResearchBubble } from "./ResearchBubble";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { useLocation } from "react-router-dom";
 import type { Display } from "./agent-client";
-import {matchesProofFocus,type ActualPresentation,type Presentation} from "./presentation";
+import {VisibleArchive, previousPresentationValues, matchesProofFocus,type ActualPresentation,type Presentation} from "./presentation";
 import s from "./RealAnalysisPage.module.css";
 
 const reply = z.discriminatedUnion("ok", [
@@ -35,6 +35,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   const [sharing, share] = useState(false);
   const [notice, say] = useState("");
   const current = useRef(focus);
+  const visibleArchive = useRef<Presentation["previousValues"]>(undefined);
   const lastRendered=useRef<{id:string;actual:ActualPresentation}|null>(null);
   const [,bumpProof]=useState(0);
   function clearProof(id?:string){
@@ -129,7 +130,11 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           return;
         }
         clearProof();
-        const retained:Presentation={...command,invalidateProof:()=>clearProof(command.id)};
+        const retained: Presentation = {
+          ...command,
+          previousValues: previousPresentationValues(visibleArchive.current, current.current, command),
+          invalidateProof: () => clearProof(command.id),
+        };
         const fail = () => finish("failed");
         const timer = window.setTimeout(fail, 15500);
         function finish(status: "shown" | "failed",proof?:ActualPresentation) {
@@ -154,10 +159,13 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   return (
     <>
       <PublishFocusIssue.Provider value={setOriginalIssue}><ObservedFocus.Provider value={original}><PublishFocus.Provider value={set}>
-        <div style={{ display: screen ? "none" : "contents" }}>{children}</div>
+        <VisibleArchive.Provider value={screen ? null : visibleArchive}>
+          <div style={{ display: screen ? "none" : "contents" }}>{children}</div>
+        </VisibleArchive.Provider>
       </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
       {screen && (
         <PublishFocusIssue.Provider value={setShownIssue}><ObservedFocus.Provider value={shown}><PublishFocus.Provider value={setShown}>
+          <VisibleArchive.Provider value={visibleArchive}>
           <ArchiveWorkspace
             workspaceKey={screen.id}
             study={screen.study}
@@ -179,6 +187,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
               </div>
             }
           />
+          </VisibleArchive.Provider>
         </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
       )}
       {createPortal(

@@ -162,15 +162,15 @@ type MetricCache = Map<string, ArchivedStudyView>;
 // changes. A bilateral request never selects the opponent or asks for EV.
 function useSeatEquity(
   source: OfflineTurnView | undefined, profile: string | null, requested: boolean,
-  equityCache: MetricCache, valueCache: MetricCache, epoch: number,
+  equityCache: MetricCache, valueCache: MetricCache, epoch: number, previous?: ArchivedStudyView,
 ) {
   const view = source?.nonterminalEv === "ARCHIVED" && source.kind === "decision" &&
     source.study.profile === "fixed-policy-lazy/1" &&
     source.study.policyEvaluationProtocol === "fixed-policy-hybrid/1" ? source : undefined;
   const key = view && lazyMetricCacheKey(view);
-  const full = key === undefined ? undefined : valueCache.get(key);
+  const full = key === undefined ? undefined : valueCache.get(key) ?? (previous?.study.valueStatus === "ready" ? previous : undefined);
   const positive = view && hasPolicyMass(view);
-  const cached = key === undefined ? undefined : equityCache.get(key);
+  const cached = key === undefined ? undefined : equityCache.get(key) ?? (previous?.study.valueStatus === "equity-ready" ? previous : undefined);
   const combined = useMemo(() => full && completePolicyEquity(full) ? full : undefined, [full]);
   const load = useMemo(() => view && key !== undefined ? async (signal: AbortSignal) => {
     const next = await readArchiveMetrics(view, profile, signal, "equity");
@@ -203,6 +203,24 @@ export function lazyMetricCacheKey(view:ArchivedStudyView) {
     view.study?.profile, view.study?.scope, view.study?.policyLayout, view.study?.policyEvaluationProtocol, view.study?.gameId,
     view.study?.contextId, view.study?.path, view.study?.absoluteReach]);
 }
+// A fresh strategy read must independently authorize this node. Keep its
+// metadata and controls even when the previous metrics are still applicable.
+export function verifiedPreviousValues(base?: ArchivedStudyView, previous?: ArchivedStudyView): ArchivedStudyView | undefined {
+  if (!base || !previous || base.kind !== "decision" ||
+      lazyMetricCacheKey(base) !== lazyMetricCacheKey(previous) ||
+      base.study.lockReference?.encoding !== previous.study.lockReference?.encoding ||
+      JSON.stringify(base.study.actions) !== JSON.stringify(previous.study.actions) ||
+      !equalArchiveStrategy(base, previous)) return;
+  const {valueStatus, evaluation, evBb, equity, eqr} = previous.study;
+  if (base.study.profile === "stored-values/1") {
+    if (base.study.valueStatus !== "stored-deferred" || valueStatus !== "stored-ready" || evaluation) return;
+  } else if (base.study.profile !== "fixed-policy-lazy/1" || base.study.valueStatus !== "deferred" ||
+      evaluation?.archiveSha256 !== base.identity || !/^[a-f0-9]{64}$/.test(evaluation.evaluatorSha256) ||
+      !(valueStatus === "ready" && completePolicyValues(previous) ||
+        valueStatus === "equity-ready" && completePolicyEquity(previous))) return;
+  return {...base, rows: previous.rows, study: {...base.study, valueStatus, evaluation, evBb, equity, eqr}};
+}
+
 export function rememberLazyMetrics(cache:Map<string,ArchivedStudyView>, key:string, view:ArchivedStudyView) {
   cache.delete(key);
   cache.set(key,view);
@@ -360,6 +378,7 @@ export function useArchiveQuery(
   player: Seat | null,
   refresh: number,
   equityRequested: boolean, valueRequested=false, autoStoredValues=true, autoPolicyValues=true, autoRoot=true,
+  previousValues?: ArchivedStudyView, deferPrevious=false,
 ) {
   const position = useMemo(
     () => ({ study, profile, path }),
@@ -406,16 +425,25 @@ export function useArchiveQuery(
   const metricCache=useMemo(()=>new Map<string,ArchivedStudyView>(),[study,profile,refresh]);
   const policyEquityCache=useMemo(()=>new Map<string,ArchivedStudyView>(),[study,profile,refresh]);
   const metricKey=metricSource?lazyMetricCacheKey(metricSource):undefined;
-  const cachedMetrics=metricKey===undefined?undefined:metricCache.get(metricKey);
+  const prior = useMemo(() => refresh === 0 ? verifiedPreviousValues(metricSource, previousValues) : undefined,
+    [metricSource, previousValues, refresh]);
+  // A frequency-only presentation must first render its exact deferred
+  // identity. Restoring values is a user action that invalidates that proof.
+  const [restored, restore] = useState<Position>();
+  const restorableValues = deferPrevious && restored !== position && manual !== position && !valueRequested &&
+    !equityRequested && !wantsRanges ? prior : undefined;
+  const previous = restorableValues ? undefined : prior;
+  const priorFull = previous?.study.valueStatus === "equity-ready" ? undefined : previous;
+  const cachedMetrics=metricKey===undefined?undefined:metricCache.get(metricKey) ?? priorFull;
   const policySource=metricSource?.study.profile==="fixed-policy-lazy/1"?metricSource:undefined;
   const independentEquity=policySource?.study.policyEvaluationProtocol==="fixed-policy-hybrid/1";
   const wantsDetails = wantsRanges && rangeRequest.mode === "details";
   const wantsActiveEquity = autoPolicyValues || equityRequested || valueRequested ||
     manual === position || manualEquity === position;
   const firstEq = useSeatEquity(first, profile, wantsDetails || (!otherSeat && wantsActiveEquity),
-    policyEquityCache, metricCache, equityEpoch);
+    policyEquityCache, metricCache, equityEpoch, otherSeat ? undefined : previous);
   const secondEq = useSeatEquity(second, profile, wantsDetails || (otherSeat && wantsActiveEquity),
-    policyEquityCache, metricCache, equityEpoch);
+    policyEquityCache, metricCache, equityEpoch, otherSeat ? previous : undefined);
   const selectedEq = otherSeat ? secondEq : firstEq;
   // Only the selected seat gates the automatic EV request. Opening, closing
   // or retrying the other seat must not restart a selected-node evaluation.
@@ -436,7 +464,7 @@ export function useArchiveQuery(
     return next;
   }):undefined,[metricSource,profile,metricEpoch,metricKey,metricCache]);
   const metrics=useRequest(loadMetrics,wantsMetrics&&!cachedMetrics);
-  const full = wantsMetrics || policySource ? metrics?.value ?? cachedMetrics : undefined;
+  const full = wantsMetrics || policySource || priorFull ? metrics?.value ?? cachedMetrics : undefined;
   const view = selectedEq.value ?? full ?? base;
   const requestValues=useCallback(()=>{
     if(waiting){
@@ -570,7 +598,8 @@ export function useArchiveQuery(
     requestRanges,
     metricLoading:wantsMetrics&&!metrics&&!cachedMetrics,
     metricError:metrics?.error,
-    rootEvaluation,currentPolicyMetrics,requestPolicyEquity,
+    rootEvaluation,currentPolicyMetrics,requestPolicyEquity,restorableValues,
+    restoreValues: () => restore(position),
     requestValues,
     loadLineReach,
   };

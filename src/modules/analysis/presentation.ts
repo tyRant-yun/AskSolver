@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { createContext, useEffect } from "react";
 import { z } from "zod";
 import { harnessVersion,harnessNodeIdentity,presentationTarget,type HarnessNodeIdentity } from "../../../contracts/research-harness";
 import type {Focus} from "./research-focus";
-import type { OfflineTurnView } from "../../../contracts/solver/offline-turn-source";
+import type { ArchivedStudyView, OfflineTurnView } from "../../../contracts/solver/offline-turn-source";
 import { comboKey } from "./workbench-data";
 import { connectAnalysis } from "./client";
 
@@ -43,7 +43,10 @@ export const target = z.object({
 const response = z.object({ active: z.boolean(), command: target.nullable() });
 export type PresentationCommand = z.infer<typeof target>;
 type Result = "shown" | "failed";
+// Local only. Never serialize previous metrics into a command or an ACK.
+export const VisibleArchive = createContext<{current?: ArchivedStudyView} | null>(null);
 export type Presentation = PresentationCommand & {
+  previousValues?: ArchivedStudyView;
   /** Derived independently from the actual loaded archive, never from a model or command claim. */
   loadedIdentity?:HarnessNodeIdentity;
   invalidateProof?:()=>void;
@@ -143,6 +146,18 @@ export function matchesPresentation(
       (row.conditionalProbability ?? 0) > 0 &&
       (!combo || comboKey(row.combo) === comboKey(combo)),
   );
+}
+
+export function previousPresentationValues(
+  view: ArchivedStudyView | undefined, focus: Focus | null, command: PresentationCommand,
+) {
+  if (!view || !focus || focus.panel !== "strategy" || command.panel !== "strategy" ||
+      focus.studyId !== view.identity || !same(focus.path, view.study.path) ||
+      focus.seat !== view.player || (command.seat ?? view.actor) !== view.player ||
+      (focus.combo ? comboKey(focus.combo) : null) !== (command.combo ? comboKey(command.combo) : null) ||
+      !["ready", "equity-ready", "stored-ready"].includes(String(view.study.valueStatus)) ||
+      !matchesPresentation(view, {...command, proofTarget: undefined})) return;
+  return view;
 }
 
 export function createViewer() {
