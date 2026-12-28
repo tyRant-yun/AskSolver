@@ -78,9 +78,10 @@ const player = (seat: 0 | 1) => (seat === 0 ? "OOP" : "IP");
 const dockPreference = "riverline.assistant.mode.v1";
 function initialDockPreference() {
   try {
-    return localStorage.getItem(dockPreference) === "docked";
+    const value = localStorage.getItem(dockPreference);
+    return value === "docked" ? true : value === "floating" ? false : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -268,7 +269,11 @@ export function ResearchBubble({
   const { appearance, selectAppearance } = useCoachAppearance();
   const profiles = useAgentProfiles();
   const { config } = profiles;
-  const [docked, dock] = useState(initialDockPreference);
+  const [preference, dock] = useState(initialDockPreference);
+  // Decide once at open. Loading another node temporarily clears focus and
+  // must never move the answer pane while the player is reading.
+  const [besideStudy, setBesideStudy] = useState(false);
+  const docked = preference ?? besideStudy;
   const layout = () => innerWidth < 1100 ? "narrow" : innerWidth < 1280 ? "floating" : "can-dock";
   const [availableLayout, setAvailableLayout] = useState(layout);
   useEffect(() => {
@@ -361,6 +366,7 @@ export function ResearchBubble({
         aria-label={sharing ? t("assistantSharing") : t("assistant")}
         onClick={(e) => {
           if (e.detail && moved.current) return;
+          setBesideStudy(!!focus && innerWidth >= 1600 && root.current?.dataset.positionMode !== "custom");
           setOpen(true);
           requestAnimationFrame(() => minimize.current?.focus());
         }}

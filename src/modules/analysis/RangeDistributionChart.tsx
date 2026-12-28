@@ -85,7 +85,7 @@ export function RangeDistributionChart({
     wasExpanded.current = expanded;
   }, [compact, expanded]);
   const [metric, setMetric] = useState<DistributionMetric>("equity");
-  const [quantile, updateQuantile] = useState(50);
+  const [inspection, updateQuantile] = useState<number>();
   const [pinned, setPinned] = useState(false);
   const slider = useRef<HTMLInputElement>(null);
   const lastRepeat = useRef(0);
@@ -96,10 +96,10 @@ export function RangeDistributionChart({
     pointerFrame.current = null;
   }
   useEffect(() => cancelReading, []);
-  function setQuantile(next: Parameters<typeof updateQuantile>[0]) {
+  function setQuantile(next: number | ((previous: number) => number)) {
     cancelReading();
     setPinned(true);
-    updateQuantile(next);
+    updateQuantile(previous => typeof next === "function" ? next(previous ?? quantile) : next);
   }
   function readPointer(rect: SVGRectElement, clientX: number, clientY: number) {
     const transform = rect.getScreenCTM();
@@ -191,13 +191,16 @@ export function RangeDistributionChart({
       ),
     [data, left, right, top, bottom, minY, maxY],
   );
-  const probe = x(quantile / 100);
-  const captionX = Math.max(left + 25, Math.min(right - 25, probe));
   const validHero = hero && /^(?:[2-9TJQKA][cdhs]){2}$/i.test(hero.combo);
   const heroItem = validHero ? data[hero.player] : undefined;
   const heroSegment = heroItem?.segments?.find(
     (segment) => comboKey(segment.combo) === comboKey(hero!.combo),
   );
+  // A requested physical hand need not be the median. Start inside its
+  // weighted interval, then leave pointer, pin and keyboard choices alone.
+  const quantile = inspection ?? (heroSegment ? 100 * ((heroSegment.x0 + heroSegment.x1) / 2) : 50);
+  const probe = x(quantile / 100);
+  const captionX = Math.max(left + 25, Math.min(right - 25, probe));
   const hasCurve = data.some((item) => item.segments?.length);
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -597,6 +600,7 @@ export function RangeDistributionChart({
             title={studyText("clickTheChartToPinClickHereAgain")}
             onClick={() => {
               cancelReading();
+              if (!pinned) updateQuantile(quantile);
               setPinned(!pinned);
             }}
           >
