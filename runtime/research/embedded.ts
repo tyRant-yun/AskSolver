@@ -1852,6 +1852,17 @@ export function embeddedAgent(
             result.proposal=undefined;
           }else tickets.activate(result.proposal.id,binding);
         }
+        // The model only saw the provisional preview. The desktop may have
+        // withdrawn it during verification. Rich replies prefer explanation.
+        if ((partial || end?.state==="partial") && result.trace?.events.some(e =>
+          e.status==="ok" && ["constraint.preview","solve.preview","job.cancel"].includes(e.operation)
+        )) {
+          result.answer=q.uiLocale==="en"
+            ? "Verification was incomplete. No confirmation card is available and no action was submitted. Review the failed checks and request a new preview."
+            : "本轮核验未完成，未生成可操作的确认卡，也未提交操作。请查看未通过的检查，核对后重新发起预检。";
+          if ("explanation" in result) result.explanation=undefined;
+          if ("unverified" in result) result.unverified=undefined;
+        }
       }
       if(!res.destroyed&&!res.writableEnded&&!controller.signal.aborted){
         const started=performance.now(),serialized=JSON.stringify(result),serializationMs=Math.max(0,Math.round(performance.now()-started));

@@ -119,6 +119,31 @@ export const recoveryEnvelope = z.discriminatedUnion("action", [
 
 const jsonObject = (v: unknown) =>
   v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+
+// Only the missing-coverage key is normalized. Never change the submitted
+// plan, receipt, or trace. Keep the window, mode and full paired binding.
+function lockParameterKey(input: unknown) {
+  const plan = operations["constraint.preview"].safeParse(input).data;
+  if (!plan) return;
+  const { rule, ...target } = plan;
+  if (rule.kind !== "manual") return "lock-parameters:" + hash(plan);
+
+  // Both card orders name the same physical hand. With a forced action,
+  // spelling out the remaining zero weights makes no difference in node-lock/2.
+  const rows = Object.entries(rule.rows).map(([combo, weights]) => {
+    const hand = [combo.slice(0, 2), combo.slice(2)].sort().join("");
+    const nonzero = Object.entries(weights).filter(([, weight]) => weight !== 0);
+    const forced = plan.paired && nonzero.length === 1 && nonzero[0][1] === 1;
+    return [hand, forced ? Object.fromEntries(nonzero) : weights] as const;
+  });
+  if (!rows.length || new Set(rows.map(([hand]) => hand)).size !== rows.length)
+    return;
+  return "lock-parameters:" + hash({
+    ...target,
+    rule: { kind: rule.kind, rows: Object.fromEntries(rows) },
+  });
+}
+
 function normalizedFocus(q: Question): z.infer<typeof focusFields> {
   return focusFields.parse({
     focus: q.focus,
@@ -617,6 +642,26 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       revision?: string,
       read: "authenticated" | "verified-reuse" = "authenticated",
     ): PublicRef | undefined {
+      if (name === "constraint.preview") {
+        const parameterKey = lockParameterKey(input);
+        if (!result.ok) {
+          // A later preview, even with identical inputs, cannot repair a
+          // permission, resource, evidence or other non-parameter failure.
+          if (result.code === "LOCK_INVALID" && parameterKey)
+            failed.set(parameterKey, result.code);
+          else noteMissing(result.code);
+        } else if (parameterKey) {
+          const data = jsonObject(result.data);
+          if (
+            data.pendingUserConfirmation === true &&
+            data.submitted === false &&
+            receipt === hash(data) &&
+            data.plan && hash(data.plan) === hash(input)
+          )
+            failed.delete(parameterKey);
+        }
+        return;
+      }
       const entry = replayInput(name, input),
         key = entry ? entry.operation + entry.querySha256 : name + hash(input);
       if (!result.ok) {
