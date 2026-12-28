@@ -12,6 +12,10 @@
     if (!reply.ok) throw Error("启动授权已失效，请重新打开 AskSolver。");
     const value = await reply.text();
     sessionStorage.setItem(name, value);
+    if (reply.headers.get("X-AskSolver-Welcome") === "1") {
+      document.documentElement.dataset.firstLaunch = "true";
+      window.dispatchEvent(new Event("asksolver:first-launch"));
+    }
     return value;
   })();
   window.fetch = async (input, init) => {

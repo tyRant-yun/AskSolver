@@ -12,6 +12,7 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { ClientUpdateNotice } from "../modules/play/ClientUpdateNotice";
 import { ProductAppearanceMenu } from "./product-appearance";
 import { NoticeCenter } from "./NoticeCenter";
+import { CommunityLinks, FirstLaunchWelcome } from "./Community";
 import { ComputeJobEntry, ComputeJobsProvider } from "./ComputeJobs";
 
 const destinations = [
@@ -119,12 +120,14 @@ export function ProductShell() {
           })}
         </nav>
         <div className="product-header-appearance">
+          <CommunityLinks locale={locale} />
           <ComputeJobEntry beforeOpen={()=>beforeLeave.current?.()}/>
           <NoticeCenter />
           <LanguageSelect />
           <ProductAppearanceMenu />
         </div>
       </header>
+      <FirstLaunchWelcome />
       <ClientUpdateNotice />
       <LeaveContext.Provider value={beforeLeave}>
         <div className="product-workspace" key={current}>

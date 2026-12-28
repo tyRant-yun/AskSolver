@@ -30,6 +30,7 @@ func secret() string {
 type gateway struct {
 	host, ticket, token     string
 	claimed                 atomic.Bool
+	firstLaunch             bool
 	proxy, updates, desktop http.Handler
 	ctx                     context.Context
 	ready, closed           chan struct{}
@@ -178,6 +179,9 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		if g.firstLaunch {
+			w.Header().Set("X-AskSolver-Welcome", "1")
+		}
 		w.Header().Set("Content-Type", "text/plain")
 		io.WriteString(w, g.token)
 		return
