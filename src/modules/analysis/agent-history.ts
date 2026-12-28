@@ -29,6 +29,7 @@ export type Turn = {
   activity?: import("../../../contracts/research-progress").ResearchActivity;
   startedAt?: number;
   startedFocus?: import("./research-focus").Focus | null;
+  displayedFocus?: import("./research-focus").Focus;
   draft?: string;
   outcome?: Outcome;
   error?: string;

@@ -57,9 +57,10 @@ export function CompactEvReport({
     report: Report;
   }>();
   const [mode, setMode] = useState<"table" | "matrix">("table");
-  const [search, setSearch] = useState(presentation?.combo ?? "");
+  const initialCombo = presentation?.combo ?? position?.combo ?? "";
+  const [search, setSearch] = useState(initialCombo);
   const [hand, setHand] = useState("");
-  const [expanded, setExpanded] = useState(comboKey(presentation?.combo ?? ""));
+  const [expanded, setExpanded] = useState(comboKey(initialCombo));
   const [sort, setSort] = useState<{ by: Sort; descending: boolean }>({
     by: "totalEv",
     descending: true,

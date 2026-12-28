@@ -704,7 +704,10 @@ export function AgentThread({
             live.navigating = true;
             try {
               const shown = await display.show(command, live.navigation.signal);
-              if (shown && accepting()) live.expected = shown;
+              if (shown && accepting()) {
+                live.expected = shown;
+                patch(id, {displayedFocus: shown, draft: undefined, verifiedSteps: undefined});
+              }
               return accepting() ? shown : null;
             } finally {
               live.navigating = false;
@@ -1033,7 +1036,7 @@ export function AgentThread({
             attempt,coachEvidence,presentationAcks,localSource,verifiedSteps,lineNote,archive,
             decision,
             activity,
-            startedAt, startedFocus,
+            startedAt, startedFocus, displayedFocus,
             draft: draftText,
           }) => (
             <article className="rl-tutor-turn" key={id} data-turn={id} tabIndex={-1}>
@@ -1061,7 +1064,7 @@ export function AgentThread({
               </div>
               <div className="rl-evidence-process">
                 <div className="rl-tutor-muted">{source}</div>
-                {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(startedFocus,focus)) && (
+                {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus)) && (
                   <details className="rl-tutor-steps" aria-live="polite">
                     <summary>
                       {outcome || error
@@ -1090,7 +1093,7 @@ export function AgentThread({
                     coachText("未确认来源视图","Source view not confirmed")}
                 </small>;
               })()}              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
-              {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(startedFocus??null,focus)&&
+              {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(displayedFocus??startedFocus??null,focus)&&
                 <StepFacts steps={verifiedSteps}/>}
               {errorLatency && <AgentLatency latency={errorLatency} />}
               {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
@@ -1106,7 +1109,7 @@ export function AgentThread({
                 <AgentActivity
                   activity={activity}
                   startedAt={startedAt}
-                  draft={startedFocus === undefined || sameFocus(startedFocus,focus) ? draftText : undefined}
+                  draft={startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus) ? draftText : undefined}
                 />
               ) : (
                 <AgentResult

@@ -905,7 +905,7 @@ export function embeddedAgent(
       const partsRead=lane==="report";
       const numericRead=currentPolicy&&!!lane;
       const bothRanges = name === "range.equity" && !q.selection &&
-        !!requestedValue?.needsEq && /双方|两边|两家|两方|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
+        !!requestedValue?.needsEq && /双方|两边|两家|两方|咱俩|咱们俩|我俩|我们俩|我和对手|对手和我|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
         operations["range.equity"].parse(valid.data).target.kind === "range";
       const crossComparison = name==="node.compare" && grant.read==="library" && comparisonIntent(q);
       const selected=specifiedTarget(q);
@@ -922,7 +922,7 @@ export function embeddedAgent(
       if(lane){
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
-        if(name!=="range.lineage"&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
+        if(name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
             hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
             (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
@@ -933,7 +933,7 @@ export function embeddedAgent(
           const hand=valueInput.combo;
           if(hand && ((selectedCombo&&keyOf(hand)!==keyOf(selectedCombo))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
             return failure("Use the selected compatible physical hand.");
-          if(!requestedValue && selectedCombo && !hand && name!=="range.equity")
+          if(!requestedValue && selectedCombo && !hand && name!=="range.equity" && name!=="view.show")
             return failure("Read the selected physical combo before substituting a wider range.");
           if(!requestedValue && ((local.focus.seat===0?/\bIP\b/i:/\bOOP\b/i).test(q.question)))
             return failure("The question and the displayed seat differ. Clarify the seat.");
@@ -1064,7 +1064,7 @@ export function embeddedAgent(
       const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:partsRead?"contributions":name==="range.equity"?"equity":"ev"});
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
       const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
-      const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline]),compareSeatRanges:bothRanges}:local;
+      const boundedView=deadline||bothRanges?{...local,signal:deadline?AbortSignal.any([signal,deadline]):signal,compareSeatRanges:bothRanges}:local;
       let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,boundedView);
       check();
       if(useSaved){

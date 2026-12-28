@@ -47,6 +47,8 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   const [sharing, share] = useState(false);
   const [notice, say] = useState("");
   const current = useRef(focus);
+  const selectionVersion = useRef(0);
+  const notifyChange = useRef<(() => void) | null>(null);
   const visibleArchive = useRef<Presentation["previousValues"]>(undefined);
   const mounted = useRef<Panel | undefined>(undefined);
   const afterRollback = useRef<(() => void) | null>(null);
@@ -56,7 +58,12 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
     if(lastRendered.current&&(!id||lastRendered.current.id===id)){lastRendered.current=null;bumpProof(v=>v+1);}
   }
   useLayoutEffect(() => {
+    const changed = JSON.stringify(current.current) !== JSON.stringify(focus);
     current.current = focus;
+    if (changed) {
+      selectionVersion.current++;
+      notifyChange.current?.();
+    }
     mounted.current = screen;
     const complete = afterRollback.current;
     afterRollback.current = null;
@@ -95,13 +102,18 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
       window.removeEventListener("pagehide", close);
       stop();
     }
+    let sending = false;
     async function run() {
+      if (closed || sending) return;
+      clearTimeout(timer);
+      sending = true;
+      const sequence = selectionVersion.current;
       try {
         token ??= (await connectAnalysis()).token;
         if (closed) return;
         const result = await post(
           lease
-            ? { action: "update", lease, focus: current.current }
+            ? { action: "update", lease, focus: current.current, sequence }
             : { action: "start" },
         );
         if (result.ok && result.lease) lease = result.lease;
@@ -116,17 +128,20 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
         }
         if (!lease) throw Error();
         say("已连接本机 Agent 接口，仅共享当前研究选择。");
-        timer = window.setTimeout(run, result.lease ? 0 : 240);
+        timer = window.setTimeout(run, result.lease || sequence !== selectionVersion.current ? 0 : 240);
       } catch {
         if (!closed) {
           share(false);
           say("共享失败，请检查桌面连接和 AI 接入权限。");
         }
+      } finally {
+        sending = false;
       }
     }
+    notifyChange.current = () => void run();
     window.addEventListener("pagehide", close);
     void run();
-    return close;
+    return () => { notifyChange.current = null; close(); };
   }, [sharing]);
   // Keep the player's own editor / archive mounted, including unsaved inputs.
   // The embedded view is local to this tab, independent of external grants.

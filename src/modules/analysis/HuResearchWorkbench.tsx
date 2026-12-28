@@ -811,7 +811,7 @@ export function HuResearchWorkbench(e: Props) {
         : visiblePanel === "composition" ? D && ee && e.actor === e.player
         : visiblePanel === "ranges" ? rangeReady
         : visiblePanel === "strategy" ? strategyReady : undefined,
-    {panel:visiblePanel,combo:confirmed?.combo},
+    {panel:visiblePanel,combo:actual?.row?.combo},
   );
   const showActions = D && !selected?.reason;
   const showHands = () => (

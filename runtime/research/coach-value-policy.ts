@@ -85,7 +85,8 @@ export function valueLane(
   if (
     name === "combo.contributions" ||
     q.includeContributions ||
-    (name === "view.show" && q.panel !== "strategy") ||
+    (name === "view.show" && (q.panel === "ev" || q.panel === "ranges" ||
+      (q.panel === "report" && !policyArchive))) ||
     (name === "chance.report" && !policyArchive)
   )
     return "report";

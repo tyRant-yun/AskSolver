@@ -14,6 +14,7 @@ const message = z.discriminatedUnion("action", [
     action: z.literal("update"),
     lease,
     focus: researchFocus.nullable(),
+    sequence: z.number().int().nonnegative().optional(),
   }),
 ]);
 function unavailable() {
@@ -26,6 +27,7 @@ export function sharedView(now = Date.now) {
   let owner = "",
     until = 0;
   let snapshot: { focus: ResearchFocus; revision: string } | undefined;
+  let sequence: number | undefined;
   const waiting = new Set<() => void>();
   const live = () => !!owner && now() < until;
   function wake() {
@@ -35,6 +37,7 @@ export function sharedView(now = Date.now) {
     owner = "";
     until = 0;
     snapshot = undefined;
+    sequence = undefined;
     wake();
   }
   function desktop(raw: unknown, enabled: boolean) {
@@ -63,9 +66,13 @@ export function sharedView(now = Date.now) {
       reset();
       return { ok: true };
     }
+    if (sequence !== undefined && (m.sequence === undefined || m.sequence < sequence))
+      return {ok:false, message:"共享更新已过期。"};
+    const changed = m.sequence !== sequence;
+    sequence = m.sequence;
     until = now() + 4000;
     if (!m.focus) snapshot = undefined;
-    else if (JSON.stringify(snapshot?.focus) !== JSON.stringify(m.focus))
+    else if (changed || JSON.stringify(snapshot?.focus) !== JSON.stringify(m.focus))
       snapshot = { focus: m.focus, revision: randomUUID() };
     wake();
     return { ok: true };
