@@ -78,7 +78,7 @@ Chrome 实测相同 1,789,786 节点输入、DCFR 64 轮。收到 0 到 64 的�
 Windows、Chrome、Playwright、实际 CUDA 引擎，使用隔离目录，原产品存档未改动。运行数据、用户输入与截图均不进入 Git。
 
 - J♦ T♦ 9♥，底池 20 bb，后手 90 bb，OOP 237 / IP 427。浏览器复用旧档输入，哈希一致。预检 1,789,786 个节点，需求 4510 MiB（含余量）。预算 4096 MiB 时拒绝并禁用求解，8000 MiB 时设备余量允许。DCFR 64 轮后自动进入工作台。
-- Solver 的 `benchmarks/flop_pair/flow.py` 校验全部 49 张转牌，每张抽查一个河牌分支。旧档最大相对误差 0.7971369142，新档 6.41773553e-7，低于 3e-5 门槛。该检查覆盖策略权重传递，不构成逐手 EV 或全树收敛证明。
+- Solver 的 [`benchmarks/flop_pair/flow.py`](https://github.com/tyRant-yun/AskSolver-Core/blob/32e5b2186b122906cb5d4c12aca0b2f5a6b8318c/benchmarks/flop_pair/flow.py) 校验全部 49 张转牌，每张抽查一个河牌分支。旧档最大相对误差 0.7971369142，新档 6.41773553e-7，低于 3e-5 门槛。该检查覆盖策略权重传递，不构成逐手 EV 或全树收敛证明。
 - 浏览器在 1536×836 和 1280×720 检查。顶部、左侧行动线，策略分组，切换 OOP/IP，双方权益曲线，过牌、发 A♠、下注 6.6 bb 并跟注、发 6♥、底池 33.2 bb、刷新恢复、走到终局、后退及重新打开均通过。
 - `npm run build` 通过。`node --import tsx --test --test-concurrency=1 tests/solver/resident-position.test.ts tests/solver/desktop-resident.test.ts tests/solver/resident-flop.test.ts` 配置真实 CUDA 后 13 项通过，无跳过。
 - `node scripts/solver-resident-browser.mjs` 配置主线组件与本机 Chrome 通过。覆盖从编辑器新建、超预算拒绝、CFR+、DCFR 目标停止、刷新、重开、加注与发牌。未发起 CPU 求解。
