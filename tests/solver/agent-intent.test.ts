@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { approvals } from "../../runtime/research/agent-approval.ts";
+import { cpuResourceMessage } from "../../runtime/research/cpu-resources.ts";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
 import { operations } from "../../contracts/research.ts";
 import {
@@ -68,6 +69,7 @@ const reply = z.object({
 
 async function fixture() {
   const hits: string[] = [];
+  let solveLimit: string | undefined;
   const jobId = randomUUID();
   let allowed = true,
     capable = true,
@@ -102,6 +104,8 @@ async function fixture() {
               : null,
           },
         };
+      if (op === "solve.preview" && solveLimit)
+        return { ok: false, code: "RESOURCE_LIMIT", message: solveLimit };
       if (op === "constraint.preview" || op === "solve.preview")
         return {
           ok: true,
@@ -151,6 +155,7 @@ async function fixture() {
   return {
     hits,
     control,
+    limit: (message: string) => { solveLimit = message; },
     allow: (x: boolean) => {
       allowed = x;
     },
@@ -268,6 +273,21 @@ test("intent is private, scoped, invalidated on another turn or revoked access a
     taskState.parse(pair[1].data).jobId,
   );
   assert.equal(f.hits.filter((x) => x === "experiment.submit").length, 1);
+});
+test("desktop replan preserves only safe CPU resource guidance and never submits", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  const a = await f.ask("建树预检");
+  assert.ok(a.done.proposal);
+  const change = { action: "replan", id: a.done.proposal.id, scope: a.scope, plan: solve };
+  const memory = cpuResourceMessage({ stage: "failed", message: "memory" });
+  assert.ok(memory);
+  f.limit(memory);
+  assert.deepEqual(await f.control(change), { ok: false, message: memory });
+  f.limit("内部诊断 private");
+  assert.deepEqual(await f.control(change), { ok: false, message: "预检未通过，请检查参数或可用资源。" });
+  assert.equal(f.hits.filter(x => x === "solve.preview").length, 3);
+  assert.ok(!f.hits.includes("solve.submit"));
 });
 test("a replan can only replace streets on a live owned solve ticket", async (t) => {
   const f = await fixture();

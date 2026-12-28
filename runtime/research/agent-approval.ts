@@ -7,6 +7,7 @@ import {
 } from "../../src/modules/analysis/coach-authorization.ts";
 import { z } from "zod";
 import { operations, type ResearchReply } from "../../contracts/research.ts";
+import { isCpuResourceMessage } from "./cpu-resources.ts";
 import {sensitivityJob,describeSensitivity} from "./agent-sensitivity.ts";
 import type {TwoStreetPlan} from "../../src/modules/analysis/coach-underbluff.ts";
 import {pairedDescription,pairedJobBrief} from "./agent-paired.ts";
@@ -252,7 +253,11 @@ export function approvals(submit: Submit, now = Date.now) {
     try {
       const result = await previewPlan(plan);
       if (current(id, scope) !== item) throw Error("原方案已失效。");
-      if (!result.ok) throw Error("预检未通过，请检查参数或可用资源。");
+      if (!result.ok) {
+        if (result.code === "RESOURCE_LIMIT" && isCpuResourceMessage(result.message))
+          throw Object.assign(Error(result.message), { code: result.code });
+        throw Error("预检未通过，请检查参数或可用资源。");
+      }
       const received = preview.parse(result.data);
       if (
         !isDeepStrictEqual(received.plan, plan) ||

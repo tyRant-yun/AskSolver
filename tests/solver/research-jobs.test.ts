@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import { researchJobs, type Submit } from "../../runtime/jobs/research.ts";
+import { researchFailure } from "../../contracts/research.ts";
 import type { LockPlan } from "../../contracts/research.ts";
 import type { SolvePlan } from "../../contracts/research-solve.ts";
 import { managedStudies,archivePublicationIdentity } from "../../runtime/analysis/managed-studies.ts";
@@ -219,11 +220,8 @@ test("repair only a torn tail and reject corrupted committed receipts", async (t
   assert.throws(() => researchJobs(dir, execute), /校验失败/);
 });
 
-async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
-  const dir = workspace(t);
-  const catalog = managedStudies(dir);
-  const log = journal(join(catalog.home, "experiments"));
-  const plan: SolvePlan = {
+function cpuPlan(): SolvePlan {
+  return {
     kind: "solve",
     name: "Synthetic strategy archive",
     board: ["2c", "7d", "Jh"],
@@ -240,6 +238,135 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     audit:false,
     targetIntent:{profile:"policy-lossless-1",audit:"writer-and-index",qualityAudit:false},
   };
+}
+
+test("CPU solve tools expose confirmed resource failures without retrying or leaking diagnostics", async t => {
+  const dir = workspace(t);
+  const plan = cpuPlan();
+  const original = structuredClone(plan);
+  const catalog = managedStudies(dir);
+  let message: unknown = "memory";
+  let stage = "failed";
+  const frames: string[] = [];
+  let runs = 0;
+  const host = { python: "", evaluationRoot: "", compact: true as const };
+  const cpu: Cpu = {
+    catalog,
+    features: { storageTargets: ["policy-lossless-1"], policyStartStreets: ["flop"] },
+    host: { ...host, policyHost: host },
+    solveSource: "verified-cpu-pin",
+    lockSource: undefined,
+    threadLimit: 1,
+    find: catalog.find,
+    researchProgress: () => undefined,
+    busy: () => false,
+    cancel() {},
+    cancelDesktop: () => false,
+    async close() {},
+    acquire: () => assert.fail("No lock worker"),
+    request: async () => assert.fail("No desktop request"),
+    async research(params, signal, publication) {
+      signal.throwIfAborted();
+      frames.push(params.frame);
+      if (publication) runs++;
+      if (stage === "planned") return {
+        stage, plan: {
+          nodes: 15, ram: 2000, room: 3000, estimate: 500, disk: 700,
+          activeThreads: 1, startStreet: "flop", blocked: [],
+          targetIntent: plan.targetIntent,
+          targetExpectation: storageTargetExpectation("policy-lossless-1", "cpu", "flop"),
+        },
+      };
+      return { stage, failedPhase: publication ? "running" : "planning", message: message as string };
+    },
+  };
+  const open = () => researchService({} as OfflineStudies, () => true, cpu);
+  let service = open();
+  t.after(() => service.close());
+  async function failure(reason: unknown, code: string) {
+    message = reason;
+    const count = frames.length;
+    const reply = await service.call("solve.preview", plan, true);
+    const result = researchFailure.parse(reply);
+    assert.equal(result.code, code);
+    assert.equal(frames.length, count + 1);
+    assert.doesNotMatch(JSON.stringify(reply), /private|previewId|intentId|limitDetail/);
+    return result.message;
+  }
+  const memory = await failure("memory", "RESOURCE_LIMIT");
+  assert.match(memory, /内存不足.*释放.*重新预检/);
+  assert.doesNotMatch(memory, /范围|缩小|精度/);
+  for (const [reason, hint] of [
+    ["disk", /磁盘/], ["storage-limit", /研究库/], ["thread-limit", /线程/],
+    ["insufficient free disk", /磁盘/], ["library byte limit", /研究库/],
+    ["study, library or disk capacity exceeded during write", /研究库/],
+    ["RESOURCE_LIMIT ram 2048 1024", /内存/], ["RESOURCE_LIMIT ceiling 1024 0", /上限/],
+    ["RESOURCE_LIMIT commit 3000 1000", /提交余量/], ["RESOURCE_LIMIT reservation 200 10", /内存/],
+    ["RESOURCE_LIMIT process-commit 9 4", /进程/], ["RESOURCE_LIMIT job-commit 8 5", /作业/],
+    ["RESOURCE_LIMIT disk 3000 1000", /磁盘/], ["RESOURCE_LIMIT cpu 4 2", /线程/],
+  ] as const) assert.match(await failure(reason, "RESOURCE_LIMIT"), hint);
+  for (const reason of [
+    "memory-guard", "memory\n", "memory C:\\private", "private memory", "capacity",
+    "verification", "numerical", "protocol", "cancelled", "constructor", ["memory"],
+    "RESOURCE_LIMIT ram 5 6", "RESOURCE_LIMIT ram 6 6", "RESOURCE_LIMIT ram 6 5 private",
+    "RESOURCE_LIMIT ram 9999999999999999 0", "RESOURCE_LIMIT private 2 1",
+    "RESOURCE_LIMIT sample 2 0", "RESOURCE_LIMIT ram 5 -1", "RESOURCE_LIMIT ram 5 2\n",
+  ]) await failure(reason, "WORKER_ERROR");
+  stage = "planning";
+  await failure("memory", "WORKER_ERROR");
+  assert.equal(runs, 0);
+  assert.deepEqual(await service.call("job.list", {}, true), { ok: true, data: [] });
+
+  // A manual preflight of the unchanged plan can succeed after memory is freed.
+  stage = "planned";
+  const preview = await service.call("solve.preview", plan, true);
+  assert(preview.ok);
+  const { previewId, intentId } = preview.data as Submit;
+  const input = { plan, previewId, intentId, requestId: randomUUID() };
+  stage = "failed";
+  message = "memory";
+  const submission = await service.call("solve.submit", input, true);
+  assert(submission.ok);
+  const { jobId } = submission.data as { jobId: string };
+  await tick();
+  const failed = await service.call("job.get", { jobId }, true);
+  assert.deepEqual(failed, { ok: true, data: { jobId, status: "failed", plan: original, message: memory } });
+  assert.equal(new Set(frames).size, 1);
+  await service.close();
+  service = open();
+  assert.deepEqual(await service.call("job.get", { jobId }, true), failed);
+  const duplicate = await service.call("solve.submit", input, true);
+  assert(duplicate.ok);
+  assert.equal((duplicate.data as {jobId:string}).jobId, jobId);
+  await tick();
+  assert.equal(runs, 1);
+  for (const [reason, hint] of [
+    ["verification", /数值校验失败/],
+    ["numerical", /数值校验失败/],
+    ["memory private", /求解或发布失败/],
+  ] as const) {
+    stage = "planned";
+    const quote = await service.call("solve.preview", plan, true);
+    assert(quote.ok);
+    const { previewId, intentId } = quote.data as Submit;
+    stage = "failed";
+    message = reason;
+    const accepted = await service.call("solve.submit", { plan, previewId, intentId, requestId: randomUUID() }, true);
+    assert(accepted.ok);
+    await tick();
+    const job = await service.call("job.get", { jobId: (accepted.data as { jobId: string }).jobId }, true);
+    assert(job.ok);
+    assert.match((job.data as { message: string }).message, hint);
+    assert.doesNotMatch(JSON.stringify(job), /private|内存不足/);
+  }
+  assert.equal(runs, 4);
+});
+
+async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
+  const dir = workspace(t);
+  const catalog = managedStudies(dir);
+  const log = journal(join(catalog.home, "experiments"));
+  const plan = cpuPlan();
   const intent:StorageTargetIntent=plan.targetIntent!;
   const expectation=storageTargetExpectation(intent.profile,"cpu","flop");
   const frozenSource={format:"asksolver-frozen-policy-source/1",backend:"cpu",encoding:"physical-average/2",
