@@ -14,7 +14,7 @@ import {
   type DesktopTask,
 } from "../../contracts/desktop-platform";
 import { useProductLocale } from "../i18n/product-locale";
-import { desktopRequest, size } from "./desktop-status";
+import { activeTask, backgroundCpu, desktopRequest, size } from "./desktop-status";
 import { Diagnostics } from "./DesktopDiagnostics";
 import { RecentStudies } from "./RecentStudies";
 import "./desktop-activity.css";
@@ -28,8 +28,6 @@ type Live = {
 };
 const Context = createContext<Live | undefined>(undefined);
 export const useDesktopActivity = () => useContext(Context);
-export const activeTask = (v: DesktopTask) =>
-  ["queued", "paused", "running", "cancelling"].includes(v.status);
 
 export function ActivityProvider({
   enabled,
@@ -524,16 +522,19 @@ function ActivityList({ state }: { state: Live }) {
 
 export function DesktopViews({
   children,
+  empty,
   beforeOpen,
 }: {
   children: ReactNode;
+  empty: ReactNode;
   beforeOpen: () => void;
 }) {
   const state = useDesktopActivity();
   const { locale } = useProductLocale(),
     zh = locale === "zh-CN";
   const [tab, setTab] = useState(0);
-  if (!state) return <>{children}</>;
+  if (!state) return <>{empty}{children}</>;
+  const cpu = backgroundCpu(state.snapshot.tasks);
   const labels = zh
     ? ["求解记录", "最近研究", "任务与内存", "诊断"]
     : ["Solver", "Recent studies", "Activity", "Diagnostics"];
@@ -562,7 +563,23 @@ export function DesktopViews({
         </p>
       )}
       {tab === 0 ? (
-        children
+        <>
+          {cpu ? (
+            <div className="as-compute-item">
+              <div className="as-compute-line">
+                <strong>{zh ? "后台 CPU 预检或求解" : "Background CPU preflight or solve"}</strong>
+                <b>{statuses[locale][cpu.status]}</b>
+              </div>
+              <div className="as-compute-actions">
+                <small>{new Date(cpu.updatedAt).toLocaleString(locale)}</small>
+                <button type="button" onClick={() => { setTab(2); state.refresh(); }}>
+                  {labels[2]}
+                </button>
+              </div>
+            </div>
+          ) : empty}
+          {children}
+        </>
       ) : tab === 1 ? (
         state.online ? (
           <RecentStudies beforeOpen={beforeOpen} />

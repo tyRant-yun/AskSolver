@@ -1,3 +1,5 @@
+import { backgroundCpu } from "../../src/app/desktop-status.ts";
+import type { DesktopTask } from "../../contracts/desktop-platform.ts";
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { CpuQuotes, cpuSpace } from "../../runtime/desktop-cpu.ts";
@@ -52,4 +54,15 @@ test("native library limit includes already stored files and at most the grant",
   assert.equal(cpuSpace(volume, 90 * MiB), 125 * MiB);
   assert.equal(cpuSpace(volume, 0), 75 * MiB);
   assert.equal(cpuSpace(volume), 125 * MiB);
+});
+
+test("solver history surfaces background CPU failures and prioritizes live work", () => {
+  const failed: DesktopTask = {
+    id: "a".repeat(32), kind: "cpu", priority: "background", status: "failed",
+    queuedAt: 1, updatedAt: 3, read: false, reserveBytes: 0, interruptible: false,
+  };
+  const running: DesktopTask = { ...failed, id: "b".repeat(32), status: "running", updatedAt: 2 };
+  assert.equal(backgroundCpu([{ ...failed, priority: "normal" }, { ...failed, kind: "verify" }]), undefined);
+  assert.equal(backgroundCpu([{ ...running, status: "succeeded" }, failed]), failed);
+  assert.equal(backgroundCpu([failed, running]), running);
 });

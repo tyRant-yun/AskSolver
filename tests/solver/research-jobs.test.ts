@@ -1,3 +1,5 @@
+import { approvals } from "../../runtime/research/agent-approval.ts";
+import { cpuResourceMessage } from "../../runtime/research/cpu-resources.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -240,6 +242,24 @@ function cpuPlan(): SolvePlan {
   };
 }
 
+test("CPU approval reports preview margin and launch uses only fresh counters", () => {
+  const desk = approvals(async () => assert.fail("no automatic launch"));
+  const MiB = 2 ** 20;
+  const ram = 1130 * MiB;
+  const cost = { ram, room: ram + 42 * MiB, blocked: [] };
+  const input = { plan: cpuPlan(), previewId: "a".repeat(64), intentId: randomUUID(), cost };
+  const card = desk.prepare("solve.preview", input);
+  assert(card);
+  assert.match(card.description, /预检内存余量 42\.0 MiB.*启动.*释放/);
+  assert.match(card.descriptionEn!, /headroom: 42\.0 MiB.*launch/);
+  assert.deepEqual(card.plan, input.plan);
+  const event = { stage: "failed", message: "memory", plan: { ram, room: ram - 7 * MiB } };
+  assert.match(cpuResourceMessage(event, "launch")!, /缺口约 7 MiB/);
+  assert.match(cpuResourceMessage({ stage: "failed", message: "RESOURCE_LIMIT ram 3145728 1048576" }, "launch")!, /缺口约 2 MiB/);
+  for (const plan of [cost, undefined, { ram, room: -1 }, { ram, room: "private" }])
+    assert.equal(cpuResourceMessage({ ...event, plan }, "launch"), cpuResourceMessage(event));
+});
+
 test("CPU solve tools expose confirmed resource failures without retrying or leaking diagnostics", async t => {
   const dir = workspace(t);
   const plan = cpuPlan();
@@ -277,7 +297,10 @@ test("CPU solve tools expose confirmed resource failures without retrying or lea
           targetExpectation: storageTargetExpectation("policy-lossless-1", "cpu", "flop"),
         },
       };
-      return { stage, failedPhase: publication ? "running" : "planning", message: message as string };
+      return {
+        stage, failedPhase: publication ? "running" : "planning", message: message as string,
+        ...(publication ? { plan: { ram: 2000, room: 1000 } } : {}),
+      };
     },
   };
   const open = () => researchService({} as OfflineStudies, () => true, cpu);
@@ -330,7 +353,7 @@ test("CPU solve tools expose confirmed resource failures without retrying or lea
   const { jobId } = submission.data as { jobId: string };
   await tick();
   const failed = await service.call("job.get", { jobId }, true);
-  assert.deepEqual(failed, { ok: true, data: { jobId, status: "failed", plan: original, message: memory } });
+  assert.deepEqual(failed, { ok: true, data: { jobId, status: "failed", plan: original, message: "启动复查时内存缺口不足 0.1 MiB。" + memory } });
   assert.equal(new Set(frames).size, 1);
   await service.close();
   service = open();

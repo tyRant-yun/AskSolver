@@ -69,6 +69,15 @@ function bytes(n: number | undefined, en=false, archive=false) {
   const amount=n>0&&n<0.05*1048576?"<0.1":(n/1048576).toFixed(1);
   return " · "+(archive?(en?"Archive ":"存档 "):(en?"Estimated RAM ":"预计内存 "))+amount+" MiB";
 }
+function headroom({ ram, room }: { ram?: number; room?: unknown }, en = false) {
+  if (ram == null || !Number.isSafeInteger(ram) || ram <= 0 ||
+      typeof room !== "number" || !Number.isSafeInteger(room) || room < ram) return "";
+  const margin = (room - ram) / 1048576;
+  const amount = margin > 0 && margin < 0.1 ? "<0.1" : margin.toFixed(1);
+  return en
+    ? ` · Preflight headroom: ${amount} MiB. Memory is checked again at launch. Free memory first if the margin is small.`
+    : ` · 预检内存余量 ${amount} MiB。启动时会重新检查，余量较少时建议先释放内存。`;
+}
 export function approvals(submit: Submit, now = Date.now) {
   // Only this desktop endpoint holds the exact validated submission and the
   // random ticket. Neither its ticket nor a write-capable tool reaches the model.
@@ -133,7 +142,7 @@ export function approvals(submit: Submit, now = Date.now) {
           " 位 · " +
           (p.cost.nodes ?? "未知") +
           " 节点" +
-          bytes(p.cost.ram),
+          bytes(p.cost.ram) + headroom(p.cost),
       ].join(" · ");
       return save(
         { kind: "solve", description,
@@ -142,7 +151,7 @@ export function approvals(submit: Submit, now = Date.now) {
             "Pot "+q.potBb+" bb, stack "+q.stackBb+" bb",
             "Up to "+q.rounds+" rounds, "+q.maxSeconds+" s training, "+q.threads+(q.threads===1?" thread":" threads"),
             (q.targetIntent?.profile==="policy-lossless-1"?"Complete strategy (EV and EQ on demand)":q.mode)+
-              " · "+q.bits+" bits · "+(p.cost.nodes??"Unknown")+" nodes"+bytes(p.cost.ram,true),
+              " · "+q.bits+" bits · "+(p.cost.nodes??"Unknown")+" nodes"+bytes(p.cost.ram,true) + headroom(p.cost, true),
           ].join(" · "),plan:q,cost:p.cost,decoded:false
         },
         async () => state(await submit("solve.submit", payload)),

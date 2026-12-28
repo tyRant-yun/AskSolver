@@ -1,4 +1,15 @@
-import { desktopPath } from "../../contracts/desktop-platform";
+import { desktopPath, type DesktopTask } from "../../contracts/desktop-platform";
+export const activeTask = (v: DesktopTask) =>
+  ["queued", "paused", "running", "cancelling"].includes(v.status);
+
+// Research previews and runs share this queue. A successful task alone
+// cannot prove a study was published.
+export function backgroundCpu(tasks: DesktopTask[]) {
+  const rows = tasks.filter(t => t.kind === "cpu" && t.priority === "background");
+  rows.sort((a, b) => Number(activeTask(b)) - Number(activeTask(a)) || b.updatedAt - a.updatedAt);
+  return rows[0];
+}
+
 export async function desktopRequest(
   op: string,
   id?: string,

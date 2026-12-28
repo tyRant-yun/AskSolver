@@ -463,7 +463,7 @@ export function lockService(
           return verifySolve(raw, plan);
         },
       });
-      const resource = cpuResourceMessage(event);
+      const resource = cpuResourceMessage(event, "launch");
       if (resource) throw problem("RESOURCE_LIMIT", resource);
       if (
         event.stage !== "saved" &&

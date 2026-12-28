@@ -25,16 +25,35 @@ const scheduler = new Map([
   ["cpu", threads],
 ]);
 
-export function cpuResourceMessage(event: { stage: string; message?: unknown }) {
+function shortfall(required: unknown, available: unknown) {
+  if (typeof required !== "number" || typeof available !== "number" ||
+      !Number.isSafeInteger(required) || !Number.isSafeInteger(available) ||
+      available < 0 || required <= available) return memory;
+  const gap = (required - available) / 1048576;
+  const amount = gap < 0.1 ? "不足 0.1" : "约 " + Number(gap.toFixed(1));
+  return `启动复查时内存缺口${amount} MiB。${memory}`;
+}
+
+export function cpuResourceMessage(
+  event: { stage: string; message?: unknown; plan?: unknown },
+  phase: "preview" | "launch" = "preview",
+) {
   if (event.stage !== "failed" || typeof event.message !== "string") return;
   const reason = worker.get(event.message);
+  // Use only this run's quote. The earlier preview may already be stale.
+  if (phase === "launch" && reason === memory) {
+    const quote = event.plan as { ram?: unknown; room?: unknown } | undefined;
+    return shortfall(quote?.ram, quote?.room);
+  }
   if (reason) return reason;
   // desktop-import.resourceMessage serializes validated integer counters.
   const match = /^RESOURCE_LIMIT ([a-z-]+) ([1-9]\d{0,15}) (0|[1-9]\d{0,15})$/.exec(event.message);
   if (!match) return;
   const required = Number(match[2]), available = Number(match[3]);
-  if (Number.isSafeInteger(required) && Number.isSafeInteger(available) && required > available)
-    return scheduler.get(match[1]);
+  if (Number.isSafeInteger(required) && Number.isSafeInteger(available) && required > available) {
+    const guidance = scheduler.get(match[1]);
+    return phase === "launch" && guidance === memory ? shortfall(required, available) : guidance;
+  }
 }
 
 export const isCpuResourceMessage = (message: string) =>
