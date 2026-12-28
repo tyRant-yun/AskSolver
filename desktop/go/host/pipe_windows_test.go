@@ -37,6 +37,9 @@ func TestServiceChild(t *testing.T) {
 	if err != nil || json.Unmarshal(line, &init) != nil || len(init["pipe"]) != 64 || len(init["key"]) != 64 || init["host"] != "127.0.0.1:12345" {
 		os.Exit(10)
 	}
+	if mode == "product" && (init["httpsProxy"] != "http://127.0.0.1:8989" || !strings.Contains(init["noProxy"], "test.invalid") || os.Getenv("HTTPS_PROXY") != "") {
+		os.Exit(12)
+	}
 	value, ok := init["dataDirectory"]
 	if (mode == "product") != ok || ok && value != os.Getenv("EXPECTED_DIRECTORY") {
 		os.Exit(11)
@@ -59,6 +62,10 @@ func (c cancelOnWrite) Write(b []byte) (int, error) { c.cancel(); return len(b),
 func TestServiceOwnership(t *testing.T) {
 	for _, mode := range []string{"product", "dev", "broken", "blocked", "bad", "timeout"} {
 		t.Run(mode, func(t *testing.T) {
+			if mode == "product" {
+				t.Setenv("HTTPS_PROXY", "http://127.0.0.1:8989")
+				t.Setenv("NO_PROXY", "test.invalid")
+			}
 			p := paths{explicit: mode == "product", data: t.TempDir() + "\\合成"}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestServiceChild$")
 			cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "ASKSOLVER_TEST_HANDSHAKE=" + mode, "EXPECTED_DIRECTORY=" + p.data}
