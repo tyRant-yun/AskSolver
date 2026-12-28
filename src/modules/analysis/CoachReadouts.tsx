@@ -8,7 +8,8 @@ import type { CoachReading } from "./coach-steps";
 import {CoachResponse} from "./CoachResponse";
 import type { PairedBrief } from "./coach-paired";
 import { effectLabel, experimentQuality, observationWindow } from "./coach-paired";
-import { resultFrequency as pct } from "./coach-display";
+import { formatProbability, resultFrequency as pct } from "./coach-display";
+import { useProbabilityUnit } from "./probability-display";
 
 function useText() {
   const { locale } = useProductLocale();
@@ -25,6 +26,7 @@ export function StepFacts({ steps,historical,locate:open,disabled }: {
  steps: CoachReading[];historical?:boolean;locate?:(step:CoachReading)=>void;disabled?:boolean;
 }) {
   const t = useText();
+  useProbabilityUnit();
   return (
     <section className="rl-coach-read" data-local-steps aria-live={historical?"off":"polite"}>
       <b>{historical?t("原档记录","Archive record"):t("本机已核实", "Checked locally")}</b>
@@ -35,7 +37,9 @@ export function StepFacts({ steps,historical,locate:open,disabled }: {
           : s.hand
             ? s.hand.combo
             : t("节点", "Node");
-        const freq = s.hand ? s.hand.jointMass > 0 && s.hand.strategy : s.absoluteReach > 0 && i.actor === i.seat && s.frequencies;
+        const acting = s.absoluteReach > 0 && i.actor === i.seat;
+        const hasHand = acting && s.hand && s.hand.jointMass > 0;
+        const freq = s.hand ? hasHand && s.hand.strategy : acting && s.frequencies;
         const lead = freq && freq.length ? freq.indexOf(Math.max(...freq)) : -1;
         return (
           <details key={s.ref.receiptSha256}>
@@ -51,8 +55,13 @@ export function StepFacts({ steps,historical,locate:open,disabled }: {
                     : t("底池 ", "Pot ") + bb(s.potBb)}
             </summary>
             <div>
-              {t("质量", "Quality")} · {s.quality === "not-evaluated" ? t("GPU 检查点未做全局评估", "GPU checkpoint has no global evaluation") : s.quality} ·{" "}
-              {t("从根到达", "Root reach")} {pct(s.absoluteReach)}
+              {t("精度", "Accuracy")} · {{
+                "not-evaluated": t("未做全局评估", "No global evaluation"),
+                met: t("全局达标", "Global target met"),
+                unmet: t("全局未达标", "Global target unmet"),
+                unknown: t("未知", "Unknown"),
+              }[s.quality]} ·{" "}
+              {t("全节点到达率（从档案根起，含发牌）", "Node reach from study root including deals")} {formatProbability(s.absoluteReach)}
             </div>
             {s.range && (
               <div>
@@ -61,20 +70,22 @@ export function StepFacts({ steps,historical,locate:open,disabled }: {
             )}
             {s.hand && (
               <div>
-                {t("手牌到达", "Hand reach")} {pct(s.hand.reach)}
+                {t("本手自身权重", "Own hand weight")} {short(s.hand.reach)}
+                {" · "}{t("相容对手权重", "Compatible opponent weight")} {short(s.hand.opponentMass)}
+                {" · "}{t("联合权重", "Joint weight")} {short(s.hand.jointMass)}
                 {s.hand.eq != null && " · EQ " + pct(s.hand.eq)}
               </div>
             )}
             {s.line?.length ? <div>{s.line.join(" → ")}</div>:null}
-            {!s.hand && i.actor!==null&&i.actions.length>0 && (
-              <small>{t("行动方整体策略","Acting range")} · {seat(i.actor)}</small>
-            )}
-            {i.actions.map((a, j) => (
+            {i.actor!==null && i.actor!==i.seat &&
+              <small>{t("轮到","Action on")} {seat(i.actor)} · {t("当前查看席没有行动频率","No action frequencies for the viewed seat")}</small>}
+            {freq && <small>{s.hand?t("本手行动频率","This hand"):t("行动方整体策略","Acting range")} · {seat(i.seat)}</small>}
+            {freq && i.actions.map((a, j) => (
               <div key={a} className="rl-tutor-row">
                 <span>{action(a)}</span>
                 <span>
-                  {s.hand ? pct(s.hand.strategy?.[j]) : pct(s.frequencies?.[j])}{" "}
-                  {s.hand?.actionEv?.[j] != null && bb(s.hand.actionEv[j])}
+                  {pct(freq[j])}{" "}
+                  {s.hand?.actionEv?.[j] != null && <>EV {bb(s.hand.actionEv[j])}</>}
                 </span>
               </div>
             ))}

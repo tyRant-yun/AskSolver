@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "react-router-dom";
 import { studyTerm } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { physicalFlopKey } from "../../../contracts/solver/offline-turn-source";
@@ -88,6 +89,7 @@ export function OfflineTurnStudyList({
   const { locale } = useProductLocale();
   const [rank, setRank] = useState("all"),
     [suits, setSuits] = useState("all");
+  const navigate = useNavigate();
   const [boardText, setBoardText] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [exactMatch, setExactMatch] = useState<string>();
@@ -120,7 +122,7 @@ export function OfflineTurnStudyList({
       setLookupError("");
       return;
     }
-    location.assign(url(matching[0]));
+    navigate(url(matching[0]));
   }
   const shown = entries.filter((entry) => {
     const r = classify(entry.board.slice(0, 3));
@@ -213,9 +215,9 @@ export function OfflineTurnStudyList({
               ? studyTerm("条件转牌与河牌")
               : studyTerm("翻牌与转牌");
           return (
-            <a
+            <Link
               key={(e.profile ?? "local") + ":" + e.key}
-              href={url(e)}
+              to={url(e)}
               aria-label={label(e) + " · " + e.board.join(" ") + " · " + source}
             >
               <Board cards={e.board} small />
@@ -224,7 +226,7 @@ export function OfflineTurnStudyList({
                 <small>{source}</small>
               </span>
               <Icon name="chevron" size={16} />
-            </a>
+            </Link>
           );
         })}
         {!loading &&

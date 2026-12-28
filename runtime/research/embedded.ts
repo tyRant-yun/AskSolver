@@ -3,10 +3,11 @@ import {publicLockDetail} from "./lock-budget.ts";
 import type {PolicyLimitDetail} from "../../contracts/solver/policy-evaluation.ts";
 import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
-import {EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
+import {closeReportEv, EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
 import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
+import {groupRequirements} from "./coach-group-requirements.ts";
 import {specifiedTarget} from "./action-coach-coverage.ts";
 import {comparisonIntent} from "./comparison-prefetch.ts";
 import {equityResult} from "../../contracts/research-numeric.ts";
@@ -481,6 +482,7 @@ export function embeddedAgent(
     let simple = true;
     let basis: unknown[] | undefined;
     let contributions: string | undefined;
+    const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     const local: LocalView = {
       focus: q.focus,
@@ -499,6 +501,15 @@ export function embeddedAgent(
           (proof.panel==="ev"&&proof.identity.actor!==target.seat)||proof.identity.seat!==target.seat||proof.panel!==target.panel||
           proof.hand!==target.hand||keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
           throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
+        // Re-authentication for display must not silently substitute a different
+        // archive context, action menu or encoding after the strategy read.
+        if (proof) {
+          const position = hash([proof.identity.studyId,path]);
+          const prior = verifiedDecisions.get(position) ??
+            (currentIdentity && hash([currentIdentity.studyId,currentIdentity.path])===position ? currentIdentity : undefined);
+          if (prior && !sameImmutable({...prior,seat:proof.identity.seat},proof.identity))
+            throw problem("EVIDENCE_MISMATCH","The research position changed before display.");
+        }
         const endAck = latency.begin("displayAck", undefined, undefined, id);
         type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
         let published=false;
@@ -532,6 +543,7 @@ export function embeddedAgent(
             const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
               JSON.stringify(f.path)===JSON.stringify(path)&&
               (target.seat===undefined||f.seat===target.seat)&&
+              (target.panel!=="composition"||target.combo||target.hand||(!f.combo&&!f.hand))&&
               (!target.hand||(f.hand===target.hand&&!f.combo))&&
               (!target.combo||keyOf(f.combo)===keyOf(target.combo));
             if(!matches){end({status:"stale"});return;}
@@ -738,6 +750,10 @@ export function embeddedAgent(
     }
     let initialRef: ReturnType<RecoveryTracker["track"]>;
     if(first?.ok){
+      // The authenticated question-time node is also a valid first menu.
+      const initialMenu = menuFields.safeParse((first.data as {node?:unknown}).node);
+      if (q.focus && initialMenu.success)
+        menus.set(menuKey(q.focus), {ok:true, data:initialMenu.data});
       budget.verified("view.current");
       lifecycle?.setBudget(budget.receipt());
       lifecycle?.freeze(first.data,local.revision);
@@ -791,6 +807,7 @@ export function embeddedAgent(
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
     const researchSubject=resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
+    const groupChecks=groupRequirements(q.question,rules);
     if(researchSubject.kind==="clarify"){
       lifecycle?.noteMissing(researchSubject.reason==="source-changed"?"REFERENCE_SCOPE_CHANGED":"REFERENCE_SUBJECT_UNRESOLVED");
       lifecycle?.markFailure(researchSubject.reason==="source-changed"?"stale-context":"tool-failure");
@@ -864,7 +881,6 @@ export function embeddedAgent(
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
-    const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
@@ -1104,6 +1120,29 @@ export function embeddedAgent(
         if(!id||!currentIdentity||!sameImmutable(currentIdentity,id)||id.valueAvailability!=="fixed-policy-ready")
           result={ok:false,code:"EVIDENCE_MISMATCH",message:"Supplementary value does not match the current strategy."};
       }
+      let sheetChart: unknown;
+      if (result.ok && name==="combo.contributions" && latestHand) {
+        // A policy sheet can be read from a deferred node. Check it against
+        // the separately materialized hand before publishing any chart.
+        const prior = evidenceIdentity(latestHand);
+        const row = latestHand as {combo?:string;strategy?:unknown;ev?:number|null;eq?:number|null;actionEv?:(number|null)[]|null};
+        if (prior && prior.studyId===valueInput.studyId && prior.seat===valueInput.seat &&
+            hash(prior.path)===hash(valueInput.path) && keyOf(row.combo)===keyOf(valueInput.combo)) {
+          const actual = evidenceIdentity(result.data);
+          const sheet = (result.data as {result:{nodeEv:number;weights:number[]}}).result;
+          if (!actual || !sameImmutable(prior,actual) || !isDeepStrictEqual(row.strategy,sheet.weights) ||
+              row.ev!=null && !closeReportEv(row.ev,sheet.nodeEv))
+            result={ok:false,code:"EVIDENCE_MISMATCH",message:"The contribution sheet disagrees with the verified hand."};
+          else if (row.ev != null && prior.valueAvailability === "fixed-policy-ready" &&
+                   actual.valueAvailability === "deferred") {
+            // A strategy-only report omits values. Reuse the separately verified
+            // same-turn row for display only, leaving both source receipts intact.
+            const read = result.data as {combo?:string; eq?:number|null; actionEv?:unknown};
+            if (keyOf(read.combo) === keyOf(row.combo))
+              sheetChart = { ...read, actionEv: read.actionEv ?? row.actionEv, eq: read.eq ?? row.eq };
+          }
+        }
+      }
       if(deadline?.aborted&&!result.ok){expiredValueWaits.add(waitKey);result={ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"This answer stopped waiting for the shared fixed-policy evaluator; another UI subscriber may continue. No value was returned."};}
 
       if (result.ok) {
@@ -1147,7 +1186,7 @@ export function embeddedAgent(
             .object({ result: z.unknown() })
             .parse(result.data);
           contributions = comboMetrics(result.data, parts);
-          project("combo.inspect", result.data, parts);
+          project("combo.inspect", sheetChart ?? result.data, parts);
           refs.push(name + " " + text(valid.data));
           return {
             ok: true,
@@ -1363,6 +1402,7 @@ export function embeddedAgent(
             lifecycle.markFailure("stale-context");lifecycle.noteMissing("EVIDENCE_MISMATCH");lifecycle.markBlocked();
             return {ok:false,code:"EVIDENCE_MISMATCH",message:"Range presentation evidence could not be bound to its actual receipt."};
           }
+          groupChecks.observe(event.data);
           emit(event.data);
         }
         if(!result.ok&&["revoked","stale-context"].includes(failureForTool(result.code)))lifecycle.markBlocked();
@@ -1511,6 +1551,7 @@ export function embeddedAgent(
             if(!limitedOutput&&(name==="range.analyze"||name==="range.contrast")){
               const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref:rebound,data:result.data});
               if(!event.success){lifecycle.markBlocked();throw Object.assign(Error("Recovered range evidence mismatch."),{code:"STALE_CONTEXT"});}
+              groupChecks.observe(event.data);
               emit(event.data);
             }
             budget.reused();
@@ -1600,6 +1641,7 @@ export function embeddedAgent(
         const question=q.question;
         const groupComparison=/(?:前门.{0,36}后门|后门.{0,36}前门|front.?door.{0,50}back.?door|back.?door.{0,50}front.?door|两组|两类手牌|同类手牌|two (?:draw )?groups|range groups)/i.test(question)&&/(?:比|差异|区别|为什么|更|compare|why|differ)/i.test(question);
         if(researchSubject.kind==="none"&&groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+        for(const code of groupChecks.missing())lifecycle.noteMissing(code);
         if(requestedValue?.metric==="ev"&&/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
       }
       if(lifecycle?.missing.length){

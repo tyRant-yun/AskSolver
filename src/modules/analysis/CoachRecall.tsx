@@ -4,6 +4,7 @@ import type { CoachReading } from "./coach-steps";
 import { useProductLocale } from "../../i18n/product-locale";
 import { StepFacts } from "./CoachReadouts";
 import type { Turn } from "./agent-history";
+import { coachCoverage } from "./coach-coverage";
 import "./coach-recall.css";
 
 function useText() {
@@ -66,7 +67,9 @@ export function CoachIndex({
                 {r === goal
                   ? t("最初问题", "Goal")
                   : r.archive?.missing.length
-                    ? t("当时未完成", "Incomplete")
+                    ? coachCoverage(r).observed
+                      ? t("仅档内组合", "Observed combos")
+                      : t("当时未完成", "Incomplete")
                     : t("近期证据", "Evidence")}
               </b>
               <span>{r.question}</span>
@@ -80,10 +83,12 @@ export function CoachIndex({
 
 export function PastReadings({
   archive,
+  observed,
   locate,
   disabled,
 }: {
   archive: ReadingArchive;
+  observed?: boolean;
   locate: (s: CoachReading) => void;
   disabled: boolean;
 }) {
@@ -95,7 +100,7 @@ export function PastReadings({
       <summary>
         {t("当时的读数", "Saved readings")} · {facts.length + groups.length}
         {missing.length > 0 &&
-          " · " + t("当时未完整核实", "Incomplete at that time")}
+          " · " + (observed ? t("仅档内组合", "Observed combos only") : t("当时未完整核实", "Incomplete at that time"))}
       </summary>
       {open && (
         <>
@@ -107,7 +112,9 @@ export function PastReadings({
           </small>
           {!!missing.length && (
             <div>
-              {t("当时的缺口", "Missing then")} · {missing.join(" · ")}
+              {observed
+                ? t("当时只统计了档内可查组合，缺失组合的权重未知。", "Only observed combos were counted. Missing weights were unknown.")
+                : t("当时的缺口", "Missing then") + " · " + missing.join(" · ")}
             </div>
           )}
           {!!omitted && (

@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
+import { requestedGroupValues, valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { namesLaterStreet, requestedNumeric } from "../../runtime/research/numeric-coach.ts";
+
+test("group values are an output requirement only for explicit group questions",()=>{
+  const required=(q:string)=>requestedGroupValues(q,valuePolicy(q));
+  assert.deepEqual(required("各组的EV和权益是多少？"), {ev:true,eq:true});
+  assert.deepEqual(required("Show equity for each group."), {ev:false,eq:true});
+  for (const q of ["只看分组频率，不要读取EV和EQ", "只查每组下注频率。必要时看组内 EV。", "比较分组下注频率，举例给一手牌的EQ。", "不用查各组EV"]) {
+    assert.deepEqual(required(q),{ev:false,eq:false},q);
+  }
+});
 
 test("a future board does not prefetch or require EV at the current street",()=>{
   assert.ok(namesLaterStreet("转牌A♣，我这手7♠7♥的EV构成",3));

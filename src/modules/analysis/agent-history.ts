@@ -10,7 +10,7 @@ import { taskState } from "../../../contracts/research-agent";
 import type { Exchange, Outcome } from "../../../contracts/research-agent";
 import type { SavedTurn } from "../../../contracts/research-notebook";
 import type { Decision } from "./AgentProposal";
-import { historyContext, summarize } from "./notebook-client";
+import { historyContext, historyFocus, summarize } from "./notebook-client";
 
 export type Turn = {
   id: number;
@@ -30,6 +30,7 @@ export type Turn = {
   startedAt?: number;
   startedFocus?: import("./research-focus").Focus | null;
   displayedFocus?: import("./research-focus").Focus;
+  detached?: boolean;
   draft?: string;
   outcome?: Outcome;
   error?: string;
@@ -90,6 +91,7 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
 export function restore(saved: SavedTurn, id: number): Turn {
   const { question, source, snapshot, location, steps, answer, context, task } =
     saved;
+  const last=historyFocus(saved,"最后定位");
   return {
     id,
     ...(saved.selection && { selection: saved.selection }),
@@ -101,6 +103,8 @@ export function restore(saved: SavedTurn, id: number): Turn {
     ...(saved.archive && { archive: saved.archive }),
     ...(saved.lineNote && { lineNote: saved.lineNote }),
     location: location ?? "",
+    startedFocus: historyFocus(saved,"提问时"),
+    displayedFocus: (last===undefined ? historyFocus(saved,"结束位置") : last) ?? undefined,
     steps,
     outcome: {
       answer,

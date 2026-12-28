@@ -66,6 +66,18 @@ export function valuePolicy(question: string) {
 }
 export type ValuePolicy = ReturnType<typeof valuePolicy>;
 
+// Required outputs only. This never initiates a read or grants access.
+// An example hand's EQ alongside group rates is not a request for group EQ.
+export function requestedGroupValues(question: string, policy: ValuePolicy) {
+  const clauses = question.normalize("NFKC").split(/[,。;!?！？，；\n]/u).filter(part =>
+    /组内|各组|每组|这两组|分组|各类|每类|\bgroups?\b/iu.test(part) &&
+    !/举例|比如|例如|这手|单手|组合的|example|this hand|specific combo/iu.test(part));
+  return {
+    ev: policy.ev.eager && clauses.some(part => ev.test(part)),
+    eq: policy.eq.eager && clauses.some(part => eq.test(part)),
+  };
+}
+
 // Include all implicit routes. Lineage on a policy archive evaluates reached
 // equity independently of EV. A stored legacy prefix loads both columns.
 // An explicit request for a dealt card may refer to a later street. Only

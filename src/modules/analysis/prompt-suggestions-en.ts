@@ -66,6 +66,12 @@ export function englishSuggestion(
           x.pair?.[1] +
           " have different deal probabilities on this line? How do both players' reach ranges affect them?",
       ];
+    case "second-barrel":
+    case "bet-candidates":
+      return [
+        id === "second-barrel" ? "Which hands barrel the turn?" : "Which hands should bet?",
+        here + "look at the whole range. Which hands should bet? Compare betting frequencies within hand groups and explain one example.",
+      ];
     case "combo-motive":
       return [
         x.mixed

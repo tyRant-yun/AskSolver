@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Outcome } from "../../contracts/research-agent";
+import { ledgerFacts } from "../../contracts/research-ledger";
 import type { Focus } from "../../src/modules/analysis/research-focus";
 import {
   suggestedPrompts,
@@ -34,6 +35,75 @@ const facts: SuggestionFacts = {
 };
 const ids = (items: ReturnType<typeof suggestedPrompts>) =>
   items.map((p) => p.id);
+
+test("a near-check suggests betting candidates, and only a verified bet-call line suggests barreling", () => {
+  const here = { ...focus, path: [2, 1, "Td"] };
+  const ledger = ledgerFacts.parse({
+    version: 1,
+    status: "verified",
+    potBb: 24,
+    actor: 0,
+    streetCommitmentsBb: null,
+    cumulativeStudyCommitmentsBb: null,
+    remainingStacksBb: null,
+    effectiveRemainingBb: null,
+    currentRemainingStackToPot: null,
+    streetStartSpr: null,
+    outstandingBb: null,
+    callCostBb: null,
+    history: [
+      { kind: "action", actor: 0, action: "bet-to:500", index: 2 },
+      { kind: "action", actor: 1, action: "call", index: 1 },
+      { kind: "deal", card: "Td" },
+    ],
+    actions: [],
+    basis: "study-relative-commitments; actual-node-menu; no-new-solve",
+  });
+  const spot = {
+    ...facts,
+    board: [...facts.board, "Td"],
+    ledgerFacts: ledger,
+    combo: { ...facts.combo!, strategy: [0.997, 0.001, 0.002] },
+  };
+  for (const locale of ["zh-CN", "en"] as const) {
+    const prompts = suggestedPrompts({ locale, focus: here, facts: spot });
+    assert.equal(prompts[0].id, "second-barrel");
+    assert.match(prompts[0].prompt, /整个范围|whole range/);
+    assert.doesNotMatch(prompts.map((p) => p.label).join(" "), /混合|mix/);
+    assert.equal(
+      suggestedPrompts({
+        locale,
+        focus: here,
+        facts: { ...spot, ledgerFacts: undefined },
+      })[0].id,
+      "bet-candidates",
+    );
+    assert.equal(
+      suggestedPrompts({
+        locale,
+        focus: { ...here, path: [1, 2, "Td"] },
+        facts: spot,
+      })[0].id,
+      "bet-candidates",
+    );
+    for (const changed of [
+      { actor: 1 as const },
+      { frequencies: [1, 0, 0] },
+      { combo: { ...spot.combo, blocked: true } },
+      { combo: { ...spot.combo, strategy: [0.999, 0.5, 0.5] } },
+      { combo: { ...spot.combo, strategy: [0.2, 0.5, 0.3] } },
+    ])
+      assert(
+        !ids(
+          suggestedPrompts({
+            locale,
+            focus: here,
+            facts: { ...spot, ...changed },
+          }),
+        ).includes("second-barrel"),
+      );
+  }
+});
 
 test("prompt suggestions use only the current verified board and action evidence, never stale or unavailable combinations", () => {
   const generic = suggestedPrompts({ focus: null });

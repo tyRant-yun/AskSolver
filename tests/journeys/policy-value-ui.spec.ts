@@ -214,6 +214,10 @@ async function openBilateral(page: Page, locale: "zh-CN"|"en", intercept?: (rout
   await page.setViewportSize({width:locale==="en"?1100:1520,height:940});
   await page.route("**/api/analysis/policy-evaluation", async route=>{
     expect(route.request().postDataJSON().action).toBe("status");
+    // Only a completed root bank allows foreground projection. The other
+    // cases must show the bank limit without scheduling another root EV.
+    if(evGate) return json(route,{status:"complete",archiveSha256:archive,physicalPath:[],jobId,evaluatorSha256:evalHash,
+      bankProgress:{completed:49,total:49},readiness:{equity:"ready",ev:"ready","action-ev":"ready"},error:null});
     await json(route,{status:"resource-limit",archiveSha256:archive,physicalPath:[],jobId,evaluatorSha256:evalHash,
       bankProgress:{completed:0,total:49},readiness:{equity:"deferred",ev:"deferred","action-ev":"deferred"},error:"POLICY_VALUE_RESOURCE_LIMIT"});
   });
@@ -230,7 +234,7 @@ async function openBilateral(page: Page, locale: "zh-CN"|"en", intercept?: (rout
       // A delayed synthetic value reply supplies EV but no independent EQ.
       const payload=bilateralView(child,seat,false), values=view([],seat,"values");
       return json(route,{...payload,study:{...payload.study,valueStatus:"ready",evaluation:values.study.evaluation,evBb:values.study.evBb},
-        rows:payload.rows.map(row=>({...row,evBb:0,actionEvBb:[0,0,0]})).reverse()});
+        rows:payload.rows.map(row=>({...row,evBb:row.compatibleMass>0?0:null,actionEvBb:seat===payload.actor&&row.compatibleMass>0?[0,0,0]:null})).reverse()});
     }
     if(intercept&&name==="root/1/eq")return intercept(route,calls.filter(call=>call===name).length);
     await json(route,bilateralView(child,seat,lane==="eq"));
@@ -264,12 +268,12 @@ test("策略档详情按需读取双席 EQ 且 EV 资源受限不遮蔽曲线", 
   await page.screenshot({path:info.outputPath("root-progress-zh.png")});
   await page.locator(".policy-root-status summary").click();
   expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq","root/1/eq"]);
-  expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev"]);
+  expect(calls.filter(c=>c.endsWith("/ev"))).toEqual([]);
   await page.locator('[data-hu-view="strategy"]').click();
   await page.locator('[data-hu-view="ranges"]').click();
   await expect(row).toHaveCount(2);
   expect(calls.filter(c=>c.endsWith("/eq"))).toHaveLength(2);
-  expect(calls.filter(c=>c.endsWith("/ev"))).toHaveLength(1);
+  expect(calls.filter(c=>c.endsWith("/ev"))).toHaveLength(0);
 });
 
 test("策略档双席 EQ 按身份重试并丢弃旧节点响应",async({page},info)=>{
@@ -317,7 +321,7 @@ test("策略档双席 EQ 按身份重试并丢弃旧节点响应",async({page},i
   await page.locator('[data-hu-view="ranges"]').click();
   await expect(page.locator(".study-chart-readouts [data-surface=percentile-hand]")).toHaveCount(2);
   await expect(page.locator(".rl-quality-badge")).toHaveAttribute("data-quality","unmet");
-  expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev","0/1/ev"]);
+  expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["0/1/ev"]);
   expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq",...Array(4).fill("root/1/eq"),"0/1/eq","0/0/eq"]);
   await page.screenshot({path:info.outputPath("child-en.png")});
   await writeFile(info.outputPath("aborted.json"),JSON.stringify({calls,aborted:failed.failure()?.errorText},null,2));
@@ -339,12 +343,13 @@ test("补读副席 EQ 时保留已启动的 EV 请求",async({page})=>{
     await expect(readouts).toHaveCount(2);
     const exact=await readouts.allTextContents();
     await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("data-state","loading");
+    expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev"]);
     ev.release();
     await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("data-state","ready");
     await expect(page.locator(".rl-node-readings")).toContainText("81.19%");
     expect(await readouts.allTextContents()).toEqual(exact);
     expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq","root/1/eq","root/1/eq"]);
-    expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev"]);
+    await expect.poll(()=>calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev","root/1/ev"]);
   } finally {
     ev.release();
   }
@@ -474,7 +479,7 @@ test("pre-existing assistant coordinates are not reinterpreted as first use", as
   expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual(old);
 });
 
-test("first-use result orb opens and returns to the marked inspector slot",async({page})=>{
+test("first-use result orb opens beside the matrix and returns to the marked inspector slot",async({page},info)=>{
  await openBilateral(page,"zh-CN");
  await page.setViewportSize({width:1920,height:1032});
  await page.locator('[data-hu-view="strategy"]').click();
@@ -489,12 +494,23 @@ test("first-use result orb opens and returns to the marked inspector slot",async
  expect(before.y+before.height/2).toBeLessThan(456);
  await orb.click();
  await expect(shell).toHaveAttribute("data-open","true");
- await expect(shell).toHaveAttribute("data-docked","false");
+ await expect(shell).toHaveAttribute("data-docked","true");
+ await expect.poll(async()=>{const m=await page.locator(".hu-main-matrix").boundingBox(),s=await shell.boundingBox();
+   return !!m&&!!s&&m.width>0&&m.x+m.width<=s.x+1;
+ }).toBe(true);
  const panel=(await shell.boundingBox())!;
  expect(panel.x>=0&&panel.y>=0&&panel.x+panel.width<=1920&&panel.y+panel.height<=1032).toBe(true);
  await page.getByRole("button",{name:"收起研究助手",exact:true}).click();
  await expect(shell).toHaveAttribute("data-default-anchor","inspector");
  await expect.poll(async()=>{const b=(await orb.boundingBox())!;return Math.abs(b.x-before.x)<2&&Math.abs(b.y-before.y)<2;}).toBe(true);
  expect(await page.evaluate(()=>localStorage.getItem("riverline.assistant.dock.v1"))).toBeNull();
- await page.screenshot({path:".artifacts/orb-chosen-default-return.png"});
+ expect(await page.evaluate(()=>localStorage.getItem("riverline.assistant.mode.v1"))).toBeNull();
+ await page.screenshot({path:info.outputPath("orb-chosen-default-return.png")});
+ await orb.click();
+ await page.getByRole("button",{name:"恢复浮动窗口",exact:true}).click();
+ await expect(shell).toHaveAttribute("data-docked","false");
+ await page.getByRole("button",{name:"收起研究助手",exact:true}).click();
+ await orb.click();
+ await expect(shell).toHaveAttribute("data-docked","false");
+ expect(await page.evaluate(()=>localStorage.getItem("riverline.assistant.mode.v1"))).toBe("floating");
 });

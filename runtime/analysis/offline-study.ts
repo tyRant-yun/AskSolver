@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PolicyArchiveReader, type PolicyHost } from "../engines/policy-archive-reader.ts";
 import type {RootAction} from "../../contracts/solver/policy-evaluation.ts";
@@ -45,6 +46,7 @@ import {
 import { dirname, join } from "node:path";
 type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available"> & Partial<Pick<StudyReader,"chanceMenu">>;
 type Book = {
+  readerRevision?: string;
   policyLock?:boolean; legacyLock?:boolean;
   trial?: boolean;
   recycleMarker?: string;
@@ -881,6 +883,7 @@ export class OfflineStudies {
       key,
       identity: book.reader.entry.manifestSha256,
       study: {
+        readerRevision: book.readerRevision ??= randomUUID(),
         rootPotBb: book.root.potBb,
         reports: capabilities.chance || capabilities.evBreakdown || capabilities.contributions,
         reportCapabilities: capabilities,

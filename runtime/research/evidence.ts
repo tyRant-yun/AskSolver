@@ -235,7 +235,7 @@ export function bindEvidence(
 export function evidenceTrace(turn: string, clock = Date.now) {
   const events: ResearchTrace["events"] = [];
   function record(
-    operation: ResearchOperation | "tool.unknown",
+    operation: ResearchOperation | "line.read" | "tool.unknown",
     started: number,
     reply: ResearchReply,
     refs: EvidenceRef[],
