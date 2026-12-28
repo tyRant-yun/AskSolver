@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { presentationPanel } from "./research-harness.ts";
 import { lockLimitDetail } from "./solver/lock-budget.ts";
 import { matchesPolicyLimit, policyLimitDetail } from "./solver/policy-evaluation.ts";
 import { rangeAnalyzeQuery,rangeContrastQuery } from "./research-matrix.ts";
@@ -96,7 +97,7 @@ export const operations = {
   "view.current": z.strictObject({}),
   "view.show": z.strictObject({
     ...node,
-    panel: z.enum(["strategy", "ev", "report"]),
+    panel: presentationPanel,
     seat: seat.optional(),
     combo: combo.optional(),
   }),

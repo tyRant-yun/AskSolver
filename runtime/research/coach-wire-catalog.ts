@@ -29,7 +29,7 @@ const reference = /(?:那两|那类|那组|刚才|之前|上一|刚刚|上个|th
 const allowed = new Set([
   "theory_lookup", "theory_search", "capabilities_get", "study_list", "node_inspect",
   "node_locate", "view_current", "view_show", "chance_report", "combo_contributions",
-  "combo_inspect", "range_report", "range_lineage", "range_analyze", "range_contrast", "node_compare", "range_equity",
+  "combo_inspect", "range_report", "range_lineage", "range_analyze", "range_contrast", "node_compare",
 ]);
 const decisionTools = new Set(["capabilities_get","theory_lookup","theory_search","node_inspect","view_current","view_show","combo_inspect","combo_contributions","range_report","range_analyze","range_contrast","range_equity","action_response"]);
 const lineTools = new Set([...decisionTools,"range_lineage","chance_report"]);
@@ -65,7 +65,8 @@ export function createCoachWireCatalog<T extends Tool>(
     current.length <= 320 && group.test(current) && read.test(current) && !other.test(current) &&
     (!referent || (!!prior && group.test(prior) && read.test(prior) && !other.test(prior)));
   const ordinary = !forceFull ? coachReadIntent(q,evidence) : undefined;
-  const chosen = ordinary === "decision" ? decisionTools : ordinary === "line" ? lineTools : allowed;
+  const chosen = ordinary === "decision" ? decisionTools : ordinary === "line" ? lineTools :
+    /权益|胜率|\beq\b|equit(?:y|ies)/iu.test(current) ? new Set([...allowed, "range_equity"]) : allowed;
   const narrow = allTools.filter(t => chosen.has(t.function.name));
   const discovery = narrow.some(t => t.function.name === "capabilities_get");
   // Never narrow an older/partial host or lose an operation needed by the intent.

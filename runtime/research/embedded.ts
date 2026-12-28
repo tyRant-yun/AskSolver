@@ -568,7 +568,8 @@ export function embeddedAgent(
             const fresh=await Promise.race([
               // This is the real post-display view.current read, including any
               // selected combo. Reuse that exact receipt in executeTool below.
-              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard,verifyEvDisplay:proof.panel==="ev"}),
+              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard,
+                verifyEvDisplay:proof.panel==="ev" || proof.panel==="ranges" && proof.identity.valueAvailability==="archived-ready"}),
               cancelled,
             ]);
             verifyGuard();

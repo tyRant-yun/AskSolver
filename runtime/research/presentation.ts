@@ -21,7 +21,7 @@ const desktopMessage = z.discriminatedUnion("action", [
 export type Target = {
   study: string;
   initialPath: string;
-  panel: "strategy" | "ev" | "report";
+  panel: z.infer<typeof presentationTarget>["panel"];
   seat?: 0 | 1;
   combo?: string;
   /** Only a trusted, authenticated embedded decision target has this proof. */

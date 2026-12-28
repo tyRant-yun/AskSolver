@@ -31,7 +31,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "view.current":
     "For questions about here or the displayed hand, read the opted-in desktop selection and verified study evidence. Distinguish focus.seat from node.actor and combo from hand class. Recheck revision after following other lines. Do not guess from prior selections.",
   "view.show":
-    "Show a verified study node in the user's opted-in AI presentation window. Use strategy on decisions for either seat (non-actor range only, no strategy), or ev for supported turn/river actor EV breakdown, with optional physical combo, report on chance nodes without seat or combo. Only status shown confirms display. Does not solve or change stored data.",
+    "Show a verified study node in the opted-in desktop. Decision: strategy for either seat. Actor only: ranges for both equity distributions, composition for strategy groups, lineage for action-line reach, ev for supported turn/river breakdown. Chance: report without seat or combo. Only status shown confirms display.",
   "node.locate":
     "Locate a verified node in the current desktop session. Use the returned route only inside the desktop. Keep studyId and physical path as durable evidence.",
   "chance.report":

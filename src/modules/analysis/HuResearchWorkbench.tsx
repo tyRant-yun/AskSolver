@@ -366,7 +366,7 @@ export function HuResearchWorkbench(e: Props) {
       }
     );
   }, []);
-  let [n, r] = k.useState<Tab>(e.presentation?.panel ?? "strategy"),
+  let [n, r] = k.useState<Tab>(e.presentation?.panel === "lineage" ? "strategy" : e.presentation?.panel ?? "strategy"),
     [i, a] = k.useState<Inspect>(`combos`),
     [o, s] = k.useState(() =>
       e.presentation?.combo ? comboHand(e.presentation.combo) : "AA",
@@ -378,7 +378,7 @@ export function HuResearchWorkbench(e: Props) {
     ),
     [strategyOverlay, setStrategyOverlay] = k.useState<"ev" | "equity" | null>(null),
     [comboSlots, setComboSlots] = k.useState(false),
-    [showActionLine, setShowActionLine] = k.useState(false),
+    [showActionLine, setShowActionLine] = k.useState(e.presentation?.panel === "lineage"),
     [heightMode, setHeightMode] = k.useState<StrategyHeightMode>(() => {
       try {
         return preferredStrategyHeight(
@@ -394,7 +394,7 @@ export function HuResearchWorkbench(e: Props) {
       (i === `block` && e.kind === `decision` && e.actor !== e.player),
     [h, g] = k.useState<
       ["weight" | "equity" | "ev", "weight" | "equity" | "ev"]
-    >(["weight", "weight"]),
+    >(e.presentation?.panel === "ranges" ? ["equity","equity"] : ["weight", "weight"]),
     [_, v] = k.useState<[string, string]>([`AA`, `AA`]),
     [y, b] = k.useState<{
       identity: string;
@@ -796,14 +796,22 @@ export function HuResearchWorkbench(e: Props) {
     D && re.length > 0 && e.metric === "strategy" &&
     (!requested || (i === "combos" && !!actual?.row &&
       comboKey(actual.combo) === comboKey(requested)));
+  const visiblePanel = n === "strategy" && showActionLine && loadActionLine ? "lineage" : n;
+  const line = lineReach?.key === inspectionKey ? lineReach : undefined;
+  const rangeReady = e.archive?.rangeError ? false :
+    se?.every(series => series.rows.some(row => (row.conditionalProbability ?? 0) > 0) &&
+      series.rows.every(row => !(Number(row.conditionalProbability) > 0) || row.equity != null)) || undefined;
   usePresentationResult(
     e.presentation,
     e.loading || !e.presentation
       ? undefined
-      : n !== e.presentation.panel
+      : visiblePanel !== e.presentation.panel
         ? false
-        : n === "strategy" ? strategyReady : undefined,
-    n==="strategy"?{panel:"strategy",combo:actual?.row?.combo}:undefined,
+        : visiblePanel === "lineage" ? line && !!line.data && strategyReady
+        : visiblePanel === "composition" ? D && ee && e.actor === e.player
+        : visiblePanel === "ranges" ? rangeReady
+        : visiblePanel === "strategy" ? strategyReady : undefined,
+    {panel:visiblePanel,combo:confirmed?.combo},
   );
   const showActions = D && !selected?.reason;
   const showHands = () => (
@@ -1974,7 +1982,7 @@ export function HuResearchWorkbench(e: Props) {
         <WorkbenchFocus
           value={{
             ...focus,
-            panel: n,
+            panel: visiblePanel,
             hand: focus.hand === o ? o : undefined,
             combo: confirmed?.combo,
           }}

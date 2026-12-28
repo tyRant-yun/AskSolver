@@ -114,7 +114,7 @@ const embedded = {
   ...descriptions,
   "view.current": "读取本次提问的工作台选择与证据，不依赖外部共享。",
   "view.show":
-    "在工作台展示已核实节点，等待 status=shown。决策节点用 strategy 指定任一席，ev 仅限有构成能力的转河行动席，发牌节点按能力用 report。",
+    "工作台须等 status=shown。决策节点 strategy 任一席；行动席用 ranges 展示双方权益曲线，composition 展示策略分组，lineage 展示手牌行动线到达率，ev 展示转河 EV 构成。发牌节点用 report，省略席位和手牌。先读取数字再展示。",
   "constraint.preview":
     "配对实验须查 lock.paired 和节点的 lockReference.paired，按 node-lock/2 使用手动逐组合频率。省略 paired 只预览河牌派生档，root 和 path 从原档根算起。例：对手面对下注多弃 10 个百分点，用 equilibrium 和 {kind:'aggregate',action:'fold',deltaPp:10}。仅提出计划。",
   "job.cancel":

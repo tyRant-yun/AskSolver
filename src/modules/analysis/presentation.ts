@@ -1,6 +1,6 @@
 import { createContext, useEffect } from "react";
 import { z } from "zod";
-import { harnessVersion,harnessNodeIdentity,presentationTarget,type HarnessNodeIdentity } from "../../../contracts/research-harness";
+import { harnessVersion,harnessNodeIdentity,presentationPanel,presentationTarget,type HarnessNodeIdentity } from "../../../contracts/research-harness";
 import type {Focus} from "./research-focus";
 import type { ArchivedStudyView, OfflineTurnView } from "../../../contracts/solver/offline-turn-source";
 import { comboKey } from "./workbench-data";
@@ -31,7 +31,7 @@ export const target = z.object({
     .string()
     .regex(/^(?:[AKQJT2-9][shdc]){2}$/i)
     .optional(),
-  panel: z.enum(["strategy", "ev", "report"]),
+  panel: presentationPanel,
   comparison: comparison.optional(),
   proofTarget:presentationTarget.optional(),
 }).superRefine((command,ctx)=>{
@@ -84,7 +84,7 @@ export function matchesProofFocus(focus:Focus|null,actual:ActualPresentation) {
  * verified actual selection. An unsupported filter is never acknowledged. */
 export function actualPresentation(
   requested:ActualPresentation,loaded:HarnessNodeIdentity|undefined,
-  selection: {panel:"strategy"|"ev"|"report";combo?:string}|undefined,
+  selection: {panel:Presentation["panel"];combo?:string}|undefined,
 ):ActualPresentation|undefined {
   if(!loaded||!selection||requested.querySha256!==undefined)return;
   const parsed=presentationTarget.safeParse({
@@ -269,7 +269,7 @@ export function startPresentation(
 export function usePresentationResult(
   presentation: Presentation | undefined,
   ready: boolean | undefined,
-  selection?:{panel:"strategy"|"ev"|"report";combo?:string},
+  selection?:{panel:Presentation["panel"];combo?:string},
 ) {
   const finish = presentation?.finish;
   const proof=presentation?.proofTarget;

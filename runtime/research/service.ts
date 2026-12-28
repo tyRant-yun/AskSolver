@@ -123,7 +123,7 @@ export function researchService(
           context: { sharing: local ? !!local.focus : context.live() },
           presentation: {
             active: !!local || viewer.live(),
-            panels: ["strategy", ...(reports.evBreakdown?["ev"]:[]), ...(reports.chance?["report"]:[])],
+            panels: ["strategy","ranges","composition","lineage", ...(reports.evBreakdown?["ev"]:[]), ...(reports.chance?["report"]:[])],
             confirmation: "shown",
           },
           solve:
@@ -207,7 +207,7 @@ export function researchService(
         let { observation: n } = await read.inspect(q.studyId, q.path,undefined,false,false,local?.signal,q.seat);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
-        if(q.panel!=="strategy"){
+        if(q.panel==="ev" || q.panel==="report"){
           const caps=n.reportCapabilities??await reportSupport(studies,q.studyId,false);
           if(q.panel==="report"?!caps.chance:!caps.evBreakdown)
             throw problem("REPORT_UNAVAILABLE",q.panel==="report"?"此档没有逐牌报告。":"此档不支持 EV 构成，可单独查询条件 EV。");
@@ -227,7 +227,7 @@ export function researchService(
             n.kind !== "decision" ||
             n.actor === null ||
             !n.absoluteReach ||
-            (q.panel === "ev" && q.seat !== undefined && q.seat !== n.actor) ||
+            (q.panel !== "strategy" && q.seat !== undefined && q.seat !== n.actor) ||
             (q.panel === "ev" && n.board.length < 4)
           )
             throw problem(
@@ -248,8 +248,8 @@ export function researchService(
         }
         // A typed EV presentation must name the evaluated policy, never the
         // deferred identity obtained when checking strategy and reach.
-        if(q.panel==="ev" && (n.valueStatus==="stored-deferred" ||
-          (n.valueStatus==="deferred" && attemptScope(local)))) {
+        if(((q.panel==="ev" || q.panel==="ranges") && n.valueStatus==="stored-deferred") ||
+          (q.panel==="ev" && n.valueStatus==="deferred" && attemptScope(local))) {
           local?.guardRead?.();
           n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal,selected.seat)).observation;
           local?.guardRead?.();

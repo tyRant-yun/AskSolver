@@ -16,6 +16,8 @@ test("strict verified group catalog contains unchanged read/coach/display tools,
  assert.equal(route.mode,"verified-group-coach");
  assert.ok(route.notice.includes("capabilities_get"));
  const actual=route.tools();assert.equal(actual.length,16);
+ const equity=createCoachWireCatalog({...q,question:"比较这两组牌的权益分布"},evidence,tools);
+ assert.ok(equity.tools().some(t=>t.function.name==="range_equity"));
  for(const n of ["range_analyze","range_contrast","combo_inspect","node_inspect","range_lineage","theory_search","view_show","capabilities_get"]){
   assert.deepEqual(actual.find(x=>x.function.name===n),tools.find(x=>x.function.name===n));
  }
