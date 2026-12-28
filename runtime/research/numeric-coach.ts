@@ -146,6 +146,10 @@ function defenseTerms(q: Question, origin: HarnessNodeIdentity, pot?: number) {
 
 function asksCurrentValue(q: Question, raw: unknown) {
   const position=evidenceIdentity(raw);
+  // A chance report is the parent of all candidate deals. It has no call,
+  // bet or fold EV of its own. Resolve that value on the inspected decision
+  // after the named deal, even when the card precedes the street in prose.
+  if (position?.kind==="chance" && requestedNumeric(q.question)?.needsActions) return false;
   if(position && (namesLaterStreet(q.question,position.board.length) || defenseRequest(q,raw)))return false;
   return !!(
     requestedNumeric(q.question) &&
