@@ -1303,7 +1303,7 @@ export async function runAgent(
             const children: {name:ResearchOperation;input:unknown;result:Extract<ResearchReply,{ok:true}>}[] = [];
             const receipt = await readDecisionLine(
               call.function.arguments, lineOrigin, (evidence as {node:unknown}).node,
-              async (name, input) => {
+              async (name, input, scope) => {
                 signal.throwIfAborted();
                 authorize?.();
                 if (displayChanged || !advertisedNames.has(name.replace(".", "_")))
@@ -1318,7 +1318,7 @@ export async function runAgent(
                 const defenseCombo = defense && name==="combo.inspect";
                 if (defenseCombo && (input as {includeValues:boolean}).includeValues) defenseValueRequested=true;
                 const read = await execute(name, input, defenseCombo ? "defense-line" :
-                  name === "combo.inspect" ? "resolved-combo-line" : undefined);
+                  name === "combo.inspect" ? "resolved-combo-line" : scope);
                 if (name === "view.show") lineDisplays.add(displayKey(input));
                 // A failed child already has a trace. A plan validation failure
                 // after reading valid prefixes still needs its own disposition.

@@ -1016,7 +1016,20 @@ export function embeddedAgent(
         if(q.selection&&qAction.seat!==q.selection.seat)return failure("Action-response must use the explicitly selected seat.");
         if(q.selection?.combo&&(qAction.target.kind!=="combo"||keyOf(qAction.target.combo)!==keyOf(q.selection.combo)||qAction.seat!==q.selection.seat))return failure("Action-response must use the explicitly selected physical hand and seat.");
       }
-      if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
+      if (scenario==="prior-bettor") {
+        const last=currentIdentity?.path.at(-1);
+        if (name!=="range.analyze" || valueInput.includeValues || lifecycle?.recovery ||
+            !currentIdentity || !inspected || !local.focus || local.revision!==initialRevision ||
+            local.focus.studyId!==currentIdentity.studyId || hash(local.focus.path)!==hash(currentIdentity.path) ||
+            typeof last!=="number" || !currentIdentity.actions.includes("call") ||
+            currentIdentity.actor!==currentIdentity.seat || currentIdentity.actor===inspected.actor ||
+            inspected.actor!==valueInput.seat || inspected.seat!==valueInput.seat ||
+            inspected.studyId!==currentIdentity.studyId || inspected.contextId!==currentIdentity.contextId ||
+            inspected.gameId!==currentIdentity.gameId || hash(inspected.board)!==hash(currentIdentity.board) ||
+            hash(inspected.path)!==hash(currentIdentity.path.slice(0,-1)) ||
+            !/^(?:bet|raise)-to:/.test(inspected.actions[last]??""))
+          return failure("Only the verified immediately preceding bet can be inspected.");
+      } else if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
         /(?:这里|当前|这个节点|这手|this node|here|current)/i.test(q.question)&&
         !/(?:另一|其它|其他节点|切换|换到|different node|another node|switch)/i.test(q.question)){
         const group=valid.data as {studyId?:string;path?:unknown;seat?:0|1};

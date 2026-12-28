@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { operations, type ResearchReply } from "../../contracts/research.ts";
+import { rangeAnalyzeResult } from "../../contracts/research-matrix.ts";
 import { type HarnessNodeIdentity } from "../../contracts/research-harness.ts";
 import { studyCombo } from "../../contracts/solver/offline-study.ts";
 import { verifiedDefense } from "./coach-value-policy.ts";
@@ -15,8 +16,8 @@ const lineInput = z
   .strictObject({
     studyId: range.studyId,
     start: z
-      .enum(["root", "current"])
-      .describe("root 从本档根按口述还原；current 从本次提问位置继续，原位追问 path=[]。"),
+      .enum(["root", "current", "beforeBet"])
+      .describe("root 从本档根还原；current 从提问位置继续。当前面对下注，查对手这笔下注的构成用 beforeBet，path=[]、seat=对手、read=groups，最多 8 组，不估值不切屏。"),
     path: z
       .array(z.union([displayInput.shape.path.element, z.literal("IP:bet-pot"), z.string().regex(/^(OOP|IP):(bet|raise)$/)]))
       .max(24)
@@ -57,7 +58,7 @@ export const lineTool = {
   },
 };
 
-export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。口述过牌后对方打满池，直接用 OOP:check、IP:bet-pot，按真实菜单换算，切勿猜金额。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，能否跟注按需传 includeValues=true 查 hand.actionEv。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
+export const lineGuidance = `同一决策的单手、EV 构成或策略分组优先一次 line_read，直接提交已知行动线，不先逐步调用 node_inspect、capabilities_get。用提问时 studyId。原位的 contributionsAvailable 不代表后续节点，本工具会核实目标支持。明确整条线用 start=root，逐项写席位与动作（下注/加注为 cbb 到额），发牌写实体牌；只写到决策之前，不把正要分析的行动走掉。尺度不明而有多个选项只问缺的尺度，拒绝的路径不可换近似线。追问这里用 start=current,path=[]。当前面对下注问阻断或更大对子为何更少跟，先一起读取防守两类牌，再用 line_read(start=beforeBet,path=[],seat=对手,read=groups,show=false,includeValues=false) 一次核对最相关的两三个听牌、诈唬候选在这笔下注中的实际份额 betComposition，sampleLimit=2。不要把对手当当前行动席。只举有实质权重的例子，极少见的候选不作主因。例如从当前 OOP 过牌后看对手，用 start=current,path=["OOP:check"],seat=1,read=node 查对手的范围策略与各下注尺度，不带自己的手牌；明确问过牌后面对某注时，不先查对手。口述过牌后对方打满池，直接用 OOP:check、IP:bet-pot，按真实菜单换算，切勿猜金额。若有 defenseLine，直接一次提交其具名参数，仍由本机逐步核对。read=combo 同时返回目标 node.frequencies 和 hand.strategy，能否跟注按需传 includeValues=true 查 hand.actionEv。未给尺度则澄清，不猜到额。权限拒绝、缺值或等待超时不得换路径取值或重复同一请求，按已核实项说明缺口。read=contributions 传 combo 即含行动 EV；read=groups 传 groups，不带 combo，内部调用 range_analyze，仅明确问组内 EV/EQ 时用 includeValues=true。要求调出时同次传 show=true，内部完成 view_show，禁止再单独展示。只有 display.status=shown 才能说已打开；失败或未请求只解释已核实证据，不重试切屏。已有充分证据直接回答。其他任务仍可用细粒度工具。`;
 
 // Do not let a generic model success message contradict a negative ACK.
 // Keep independent explanation clauses when the model also reports UI success.
@@ -74,6 +75,7 @@ export function withoutDisplayClaims(answer: string) {
 type Read = (
   op: "node.inspect" | "combo.inspect" | "combo.contributions" | "range.analyze" | "view.show",
   input: unknown,
+  scope?: "prior-bettor",
 ) => Promise<ResearchReply>;
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const key = (s?: string) => s?.match(/../g)?.sort().join("");
@@ -171,7 +173,15 @@ async function resolveDecision(
   initial: unknown,
   execute: Read,
 ) {
-  const start = q.start === "current" ? origin.path : [];
+  const last = origin.path.at(-1);
+  if (q.start === "beforeBet" &&
+      (q.read !== "groups" || q.show || q.includeValues || q.path.length ||
+       !q.groups || typeof last !== "number" ||
+       origin.kind !== "decision" || origin.actor !== origin.seat ||
+       !origin.actions.includes("call") || q.seat === origin.actor))
+    return {ok:false as const,code:"INVALID_PATH",message:"须从当前面对下注的决策查询对手分组，不指定额外路径、估值或展示。"};
+  const start = q.start === "beforeBet" ? origin.path.slice(0,-1) :
+    q.start === "current" ? origin.path : [];
   if (start.length + q.path.length > 96)
     return { ok: false as const, code: "INVALID_PATH", message: "路径过长。" };
   const privateCards: string[] = q.combo?.match(/../g) ?? [];
@@ -260,7 +270,11 @@ async function resolveDecision(
     id.actor !== q.seat
   )
     return mismatch;
-  return { ok: true as const, at, node, id, line, parent, parentPotBb, facing };
+  const bet = q.start === "beforeBet" && typeof last === "number" ? id.actions[last] : undefined;
+  if (q.start === "beforeBet" && (!bet || !/^(?:bet|raise)-to:/.test(bet) ||
+      id.actions.indexOf(bet) !== id.actions.lastIndexOf(bet) || !equal(id.board, origin.board)))
+    return mismatch;
+  return { ok: true as const, at, node, id, line, parent, parentPotBb, facing, bet };
 }
 
 export async function readDecisionLine(
@@ -326,9 +340,10 @@ export async function readDecisionLine(
   if (q.read === "node") {
     panel = "strategy";
   } else if (q.read === "groups") {
+    const groups = q.groups ?? [];
     const query = operations["range.analyze"].safeParse({
       ...requested,
-      groups: q.groups,
+      groups,
       includeValues: allowGroupValues && !!q.includeValues,
       sampleLimit: q.sampleLimit,
     });
@@ -338,9 +353,28 @@ export async function readDecisionLine(
         code: "INVALID_INPUT",
         message: "检查分组条件和唯一 id。",
       };
-    const result = await execute("range.analyze", query.data);
+    const result = await execute("range.analyze", query.data, resolved.bet ? "prior-bettor" : undefined);
     if (!result.ok) return result;
     if (!matches(result.data)) return mismatch;
+    if (resolved.bet) {
+      const report = rangeAnalyzeResult.safeParse(result.data);
+      if (!report.success || !equal(report.data.groups.map(g=>g.id),groups.map(g=>g.id))) return mismatch;
+      const index = id.actions.indexOf(resolved.bet);
+      // Divide the group's joint contribution by the verified actor's rate
+      // for this exact action. Overlapping filters cannot supply a denominator.
+      const rate = node.frequencies?.[index];
+      const total = rate != null && rate > 0 && rate <= 1 ? rate : null;
+      evidence.betComposition = {
+        action: resolved.bet,
+        observedBetFrequency: total,
+        basis: "占档内这笔下注的联合到达质量，各组可重叠。未按任何具体防守手牌重新条件化，不能从该占比推算阻断效应的大小或因果。",
+        groups: report.data.groups.map(g=>{
+          const part = g.actions[index].observedRangeContribution;
+          const ratio = total && part.state === "ready" ? part.value / total : null;
+          return {id:g.id, shareOfObservedBet:ratio !== null && ratio <= 1 + 1e-6 ? Math.min(1,ratio) : null};
+        }),
+      };
+    }
     if (q.includeValues && !allowGroupValues)
       evidence.values = "按本题授权和选牌范围，仅查分组策略，未请求分组 EV/EQ。";
     evidence.range = projectPublicEvidence(result.data, {
@@ -416,10 +450,10 @@ export async function readDecisionLine(
   }
   // Only an explicit user display request for this verified target can fill
   // an omitted show flag. A model-provided false stays read-only.
-  const show = q.show ?? ((defending && showDefense) ||
+  const show = resolved.bet ? false : q.show ?? ((defending && showDefense) ||
     (q.read === "groups" && showGroups) ||
     (q.combo && requestedCombo && showHand && key(q.combo) === key(requestedCombo)));
-  if (!show || !allowShow)
+  if (!show || !allowShow || resolved.bet)
     return {
       ok: true,
       data: {

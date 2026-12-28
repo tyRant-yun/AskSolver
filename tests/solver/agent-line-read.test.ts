@@ -168,7 +168,8 @@ test(
           opponentMass: 1,
           jointMass: zeroReach ? 0 : 1,
           blocked: false,
-          strategy: index >= 5 ? [0.95, 0.04, 0.01] : i ? [0.25, 0.75] : [0.75, 0.25],
+          strategy: index === 4 ? (i ? [0.05,0.1,0.1,0.75] : [0.15,0.3,0.3,0.25]) :
+            index >= 5 ? [0.95, 0.04, 0.01] : i ? [0.25, 0.75] : [0.75, 0.25],
           eq: values ? (i ? 0.4 : 0.6) : null,
           ev: values ? (index >= 5 ? -0.09 : 3) : null,
           eqr: null,
@@ -484,6 +485,24 @@ test(
           assert(!result.receipt.data?.hand?.actionEv, bad);
         }
       } finally {lazy=false;}
+    });
+    await t.test("facing a bet, inspect actual prior bettor mass without moving the current view", async () => {
+      const focus = {...root, path:facingPath};
+      const read = {...groups,start:"beforeBet",seat:1,includeValues:false,show:false,
+        groups:[...groups.groups, {id:"observed",filter:{allOf:[]}}]};
+      const text = "为什么这手反倒更少跟，对手满池里有多少 JT？";
+      const result = await ask(read, text, focus);
+      assert.equal(result.receipt.ok,true,JSON.stringify(result.receipt).slice(0,240));
+      const b = result.receipt.data.betComposition;
+      assert.equal(b.action, "bet-to:2900");
+      assert.deepEqual(b.groups.map((g:any)=>g.shareOfObservedBet),[0.25,0.75,1]);
+      assert.deepEqual(result.acks,[]);
+      for(const bad of [{seat:0},{path:["OOP:check"]},{includeValues:true},{show:true}]){
+        const r = await ask({...read,...bad},text,focus);
+        assert.equal(r.receipt.ok,false);
+        assert.deepEqual(r.acks,[]);
+      }
+      assert.equal((await ask(read,text,root)).receipt.ok,false);
     });
     await t.test("defense after a check returns range, hand, action EV and display in one round", async (t) => {
       lazy = true;
