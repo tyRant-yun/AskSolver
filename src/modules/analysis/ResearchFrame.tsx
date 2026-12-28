@@ -1,7 +1,7 @@
 import {useProductLocale} from "../../i18n/product-locale";
 import { createPortal } from "react-dom";
 import {
-  useEffect,
+  useEffect, useMemo,
   useRef,
   useState,
   useLayoutEffect,
@@ -11,11 +11,12 @@ import { z } from "zod";
 import { connectAnalysis } from "./client";
 import type { FocusIssue } from "./node-availability";
 import { PublishFocusIssue, ObservedFocus, PublishFocus, type Focus } from "./research-focus";
+import { ArchiveWork, ArchiveWorkContext } from "./archive-work";
 import { ResearchBubble } from "./ResearchBubble";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { useLocation } from "react-router-dom";
 import type { Display } from "./agent-client";
-import {VisibleArchive, previousPresentationValues, matchesProofFocus,type ActualPresentation,type Presentation} from "./presentation";
+import {VisibleArchive, canTakeOverPresentation, previousPresentationValues, matchesProofFocus,type ActualPresentation,type Presentation} from "./presentation";
 import s from "./RealAnalysisPage.module.css";
 
 const reply = z.discriminatedUnion("ok", [
@@ -34,6 +35,7 @@ type Panel = { slot: 0 | 1; view: Presentation };
 export function ResearchFrame({ children }: { children: ReactNode }) {
   const {locale}=useProductLocale();
   const route = useLocation();
+  const work = useMemo(() => new ArchiveWork(), [route.key]);
   const [originalIssue, setOriginalIssue] = useState<FocusIssue>("choose");
   const [original, set] = useState<Focus | null>(null);
   // At most one previous presentation stays mounted during a transition.
@@ -146,17 +148,20 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   // Keep the player's own editor / archive mounted, including unsaved inputs.
   // The embedded view is local to this tab, independent of external grants.
   const pending = useRef<(() => void) | null>(null);
+  const takeOver = useRef<(() => void) | null>(null);
+  const manualRevision = useRef(0);
   useLayoutEffect(() => {
     show([]);clearProof();
     return () => { pending.current?.(); afterRollback.current?.(); afterRollback.current = null; };
   }, [route.key]);
   const display: Display = {
     current: () => current.current,
+    manualRevision: () => manualRevision.current,
     renderedProof: id=>{
       const r=lastRendered.current;
       return r?.id===id&&matchesProofFocus(current.current,r.actual)?r.actual:null;
     },
-    show(command, signal) {
+    show(command, signal, expectedPath) {
       return new Promise((resolve) => {
         if (signal.aborted || pending.current) {
           resolve(null);
@@ -168,6 +173,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
         const archive = previous ? viewers[previous.slot].archive : visibleArchive;
         const retained: Presentation = {
           ...command,
+          expectedPath,
           previousValues: previousPresentationValues(archive.current, current.current, command),
           invalidateProof: () => clearProof(command.id),
         };
@@ -176,6 +182,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
         function finish(status: "shown" | "failed",proof?:ActualPresentation) {
           if (pending.current !== fail) return;
           pending.current = null;
+          takeOver.current = null;
           clearTimeout(timer);
           signal.removeEventListener("abort", fail);
           const f=status==="shown"?current.current:null;
@@ -192,6 +199,18 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
             show(previous ? [previous] : []);
           }
         }
+        // If a player acts in the newly visible candidate before its paint
+        // receipt, leave their panel mounted. Neither ACK nor roll it back.
+        takeOver.current = () => {
+          if (pending.current !== fail || !canTakeOverPresentation(viewers[slot].archive.current, retained)) return;
+          manualRevision.current++;
+          pending.current = null;
+          takeOver.current = null;
+          clearTimeout(timer);
+          signal.removeEventListener("abort", fail);
+          show([{slot,view:retained}]);
+          resolve(null);
+        };
         pending.current = fail;
         signal.addEventListener("abort", fail, { once: true });
         viewers[slot].publish(null);
@@ -201,14 +220,18 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
     },
   };
   return (
-    <>
+    <ArchiveWorkContext.Provider value={work}>
       <PublishFocusIssue.Provider value={setOriginalIssue}><ObservedFocus.Provider value={original}><PublishFocus.Provider value={set}>
         <VisibleArchive.Provider value={screen ? null : visibleArchive}>
           <div style={{ display: screen ? "none" : "contents" }}>{children}</div>
         </VisibleArchive.Provider>
       </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
       {panels.map(({slot, view}) => (
-        <div key={view.id} style={{display:screen?.slot === slot ? "contents" : "none"}}>
+        <div key={view.id} style={{display:screen?.slot === slot ? "contents" : "none"}}
+          onClickCapture={event=>{
+            if (view.finish && event.target instanceof Element && event.target.closest(".hu-research-workbench button, .hu-research-workbench select, .hu-research-workbench input"))
+              takeOver.current?.();
+          }}>
         <PublishFocusIssue.Provider value={viewers[slot].report}><ObservedFocus.Provider value={viewers[slot].focus}><PublishFocus.Provider value={viewers[slot].publish}>
           <VisibleArchive.Provider value={viewers[slot].archive}>
           <ArchiveWorkspace
@@ -223,6 +246,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={() => {
+                    manualRevision.current++;
                     pending.current?.();clearProof();
                     show([]);
                   }}
@@ -258,6 +282,6 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
         </div>,
         document.body,
       )}
-    </>
+    </ArchiveWorkContext.Provider>
   );
 }

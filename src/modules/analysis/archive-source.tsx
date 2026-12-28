@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { formatEquityRealization, formatStrategyProbability } from "./probability-display";
 import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
 import { useProbabilityUnit, rawProbability } from "./probability-display";
@@ -165,6 +166,7 @@ export function ArchiveSource({
   presenting,
   openLibrary,
   children,
+  preparation,
   local,
   equityLoading,
   restoreValues, equityError,metricLoading,metricError,requestValues,currentPolicyMetrics,requestPolicyEquity,rootEvaluation,
@@ -178,6 +180,7 @@ export function ArchiveSource({
   presenting?: boolean;
   openLibrary?: () => void;
   children: ReactNode;
+  preparation?: ReactNode;
   local: boolean;
   equityLoading: boolean;
   equityError?: string;
@@ -328,20 +331,21 @@ export function ArchiveSource({
                 : studyText("archiveDetails")}
           </button>
         )}
-        {!presenting && <a
-          href={trial?"/solver/real?new=1":"/solver/real"}
+        {!presenting && <Link
+          to={trial?"/solver/real?new=1":"/solver/real"}
           aria-label={t("returnWorkbench")}
           className="rl-study-return"
         >
           <Icon name="arrow" size={15} />
           {t("backStudy")}
-        </a>}
+        </Link>}
       </div>
       {open && view && (
         <Dialog title={fullTitle} onClose={() => setOpen(false)}>
           <div className="rl-archive-info">
             {archived && <p>{status}</p>}
             {archived && <ArchiveQualityNotice quality={quality}/>}
+            {preparation}
             {rootEvaluation && <RootPolicyValueStatus state={rootEvaluation} inArchive />}
             {archived && (
               <StudyEvidence

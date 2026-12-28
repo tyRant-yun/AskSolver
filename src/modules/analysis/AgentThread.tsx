@@ -23,6 +23,7 @@ import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentTrace } from "./AgentTrace";
 import { AgentResult, localTranscript } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
+import { TurnOrigin } from "./TurnOrigin";
 import { AgentLatency } from "./AgentLatency";
 import { AgentComposer } from "./AgentComposer";
 import { PromptSuggestions } from "./PromptSuggestions";
@@ -429,13 +430,13 @@ export function AgentThread({
     },
     [],
   );
-  // Revoke the pending turn on the first manual switch. A → B → A must
-  // not revive a draft, a delayed view command or a completed old answer.
+  // Stop only navigation and live previews. Explicit Stop and revocation
+  // still cancel the entire request, including its pending server attempt.
   useLayoutEffect(() => {
     if(preview.current && !sameFocus(preview.current.scope.focus,focus))dismiss();
     const live = liveView.current;
     if (live?.bound && !live.navigating && !sameFocus(live.expected, focus))
-      void stop(true);
+      detachView(live);
   }, [focus, latest?.id]);
   // DOM commit, not a GPU paint timer. A hidden/reset panel is not a visible draft.
   useLayoutEffect(() => {
@@ -511,6 +512,11 @@ export function AgentThread({
       : latest?.decision?.type,
   ]);
 
+  function detachView(live: {id:number;navigation:AbortController}) {
+    if (live.navigation.signal.aborted) return;
+    live.navigation.abort();
+    patch(live.id,{detached:true,draft:undefined});
+  }
   function patch(id: number, update: Partial<Turn>) {
     setTurns((items) =>
       items.map((turn) => (turn.id === id ? { ...turn, ...update } : turn)),
@@ -638,6 +644,7 @@ export function AgentThread({
     const id = ++sequence.current;
     const live = { id, bound, expected: bound?focus:null, navigating: false, navigation: new AbortController() };
     liveView.current = live;
+    const revision = display.manualRevision?.();
     const start = performance.now();
     clientClock.current = { id, start };
     const turnConfig: AgentConfig = {
@@ -699,8 +706,9 @@ export function AgentThread({
         {
           ...display,
           current:()=>bound?display.current():null,
+          detached:()=>live.navigation.signal.aborted || display.manualRevision?.()!==revision,
           show: async (command) => {
-            if (!bound || !accepting()) return null;
+            if (!bound || !accepting() || live.navigation.signal.aborted) return null;
             live.navigating = true;
             try {
               const shown = await display.show(command, live.navigation.signal);
@@ -711,8 +719,8 @@ export function AgentThread({
               return accepting() ? shown : null;
             } finally {
               live.navigating = false;
-              if (accepting() && !sameFocus(live.expected, display.current()))
-                void stop(true);
+              if (accepting() && (display.manualRevision?.()!==revision || !sameFocus(live.expected, display.current())))
+                detachView(live);
             }
           },
         },
@@ -743,12 +751,14 @@ export function AgentThread({
       }
       if(outcome.proposal){
         const attempt=lastAttempt();
-        if(!bound || !attempt || attempt.state!=="complete" || attempt.turn!==outcome.trace?.turn ||
-            !sameFocus(live.expected,display.current())){
+        if(!bound || !attempt || attempt.state!=="complete" || attempt.turn!==outcome.trace?.turn){
           release(outcome.proposal.id);
           throw Error(aiUi("方案不再有效。"));
         }
-        preview.current={id:outcome.proposal.id,scope:{
+        if(live.navigation.signal.aborted || !sameFocus(live.expected,display.current())){
+          release(outcome.proposal.id);
+          delete outcome.proposal;
+        } else preview.current={id:outcome.proposal.id,scope:{
           turn:attempt.turn,conversation:attempt.conversation,attempt:attempt.attempt,
           focus:structuredClone(live.expected),
         }};
@@ -833,7 +843,7 @@ export function AgentThread({
     openTools(false);
     setDraft("");
   }
-  async function stop(switched = false) {
+  async function stop() {
     const c = pending.current, a = attemptRef.current;
     const id = liveView.current?.id;
     if (!c || id === undefined) return;
@@ -843,11 +853,10 @@ export function AgentThread({
     liveView.current = null;
     attemptRef.current = undefined;
     setContinuing(undefined);
-    const changed = coachText("研究位置已切换，旧回答已丢弃。", "View changed. The old reply was discarded.");
     patch(id, {
       draft: undefined, activity: undefined, steps: [], verifiedSteps:undefined, coachEvidence: undefined, presentationAcks: undefined,
       attempt: undefined,
-      error: switched ? changed : coachText("已停止等待，正在确认取消。", "Stopped waiting. Confirming cancellation."),
+      error: coachText("已停止等待，正在确认取消。", "Stopped waiting. Confirming cancellation."),
     });
     let confirmed = false;
     if (a?.state === "running") {
@@ -861,7 +870,7 @@ export function AgentThread({
       finally { window.clearTimeout(timeout); }
     }
     c.abort();
-    if (!switched) patch(id, { error: confirmed
+    patch(id, { error: confirmed
       ? coachText("已取消本轮。", "Turn cancelled.")
       : coachText("已停止本地等待，远端请求可能已产生费用。", "Stopped waiting locally. The provider request may already have incurred cost.") });
   }
@@ -1041,7 +1050,7 @@ export function AgentThread({
             archive,
             decision,
             activity,
-            startedAt, startedFocus, displayedFocus,
+            startedAt, startedFocus, displayedFocus, detached,
             draft: draftText,
           } = turn;
           const coverage = coachCoverage(turn);
@@ -1069,9 +1078,11 @@ export function AgentThread({
                   </div>
                 )}
               </div>
+              <TurnOrigin original={displayedFocus ?? startedFocus} focus={focus} disabled={busy}
+                reopen={outcome ? target=>void visitSource(signal=>locate(target,display,signal)) : undefined}/>
               {!outcome?.trace && <div className="rl-evidence-process">
                 <div className="rl-tutor-muted">{source}</div>
-                {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus)) && (
+                {!detached && !!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus)) && (
                   <details className="rl-tutor-steps" aria-live="polite">
                     <summary>
                       {outcome || error
@@ -1090,7 +1101,7 @@ export function AgentThread({
                   </details>
                 )}
               </div>}
-              {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(displayedFocus??startedFocus??null,focus)&&
+              {!detached&&!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(displayedFocus??startedFocus??null,focus)&&
                 <StepFacts steps={verifiedSteps}/>}
               {errorLatency && <AgentLatency latency={errorLatency} />}
               {!outcome && !error && startedAt !== undefined && activity ? (

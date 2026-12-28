@@ -51,6 +51,7 @@ import {
 import { readRangeComparison } from "./range-comparison-client";
 import type { RealSolution } from "./real-domain";
 import { HuBlockerComparison } from "./HuBlockerComparison";
+import { ArchiveGroupReadings } from "./ArchiveGroupReadings";
 import { HuStrategyGroups } from "./HuStrategyGroups";
 import { HuAttributionView, type HuAttribution } from "./HuAttributionView";
 import {
@@ -81,6 +82,7 @@ type Props = {
   archive?: {
     focus?: Omit<Focus, "panel" | "combo">;
     onHand?: (hand: string) => void;
+    clearSelection?: () => void;
     resident?: boolean;
     hasValues?: boolean;
     policyMetrics?: CurrentPolicyMetrics;
@@ -769,6 +771,8 @@ export function HuResearchWorkbench(e: Props) {
     n === "strategy" ||
     (n === "ranges" && !!se) ||
     (n === "composition" && D);
+  const selectedHand = focus ? focus.hand ?? "" : o;
+  const groupOverview = n === "composition" && D && !!focus && !selectedHand && !e.hero;
   const confirmed =
     focus?.hand === o && e.hero
       ? activeHand === o
@@ -813,7 +817,7 @@ export function HuResearchWorkbench(e: Props) {
         : visiblePanel === "composition" ? D && ee && e.actor === e.player
         : visiblePanel === "ranges" ? rangeReady
         : visiblePanel === "strategy" ? strategyReady : undefined,
-    {panel:visiblePanel,hand:o,combo:actual?.row?.combo},
+    {panel:visiblePanel,hand:selectedHand || undefined,combo:confirmed?.row?.combo},
   );
   const showActions = D && !selected?.reason;
   const showHands = () => (
@@ -927,7 +931,7 @@ export function HuResearchWorkbench(e: Props) {
       )}
       <HuComboCards
         items={items}
-        selectedCombo={displayedCombo}
+        selectedCombo={focus ? confirmed?.combo : displayedCombo}
         actions={D ? e.actions : []}
         sizeContext={e.sizeContext}
         preflop={Boolean(e.preflop)}
@@ -1391,7 +1395,7 @@ export function HuResearchWorkbench(e: Props) {
                           actions={e.actions}
                           sizeContext={e.sizeContext}
                           ready={ee && e.kind === "decision"}
-                          selected={o}
+                          selected={selectedHand}
                           highlightAction={te}
                           onSelect={(hand, combo) => {
                             A(hand);
@@ -1421,7 +1425,7 @@ export function HuResearchWorkbench(e: Props) {
                               ? lineReach?.error
                               : undefined
                           }
-                          selected={o}
+                          selected={selectedHand}
                           onSelect={A}
                           showNumbers={numbers === "show"}
                           previewHand={i === "combos" ? activeHand : undefined}
@@ -1515,7 +1519,7 @@ export function HuResearchWorkbench(e: Props) {
                                 classes={rangeClasses(t.rows)}
                                 actions={e.actions}
                                 metric={e.preflop ? "weight" : h[n]}
-                                selected={n === e.player ? o : ""}
+                                selected={n === e.player ? selectedHand : ""}
                                 onSelect={(t) => {
                                   e.onPlayer(n === 0 ? 0 : 1);
                                   A(t);
@@ -1691,7 +1695,7 @@ export function HuResearchWorkbench(e: Props) {
                 board={e.board}
                 actions={e.actions}
                 sizeContext={e.sizeContext}
-                hand={o}
+                hand={selectedHand}
                 available={D}
                 onHand={A}
                 onCombo={(t) => {
@@ -1731,7 +1735,7 @@ export function HuResearchWorkbench(e: Props) {
           )}
           {n === `ev` &&
             (e.archive?.trialEv?.(
-              picked?.combo ?? displayedCombo,
+              focus ? confirmed?.combo : picked?.combo ?? displayedCombo,
               (combo) => {
                 A(comboHand(combo));
                 e.onInspect(combo);
@@ -1823,7 +1827,10 @@ export function HuResearchWorkbench(e: Props) {
                       type={`button`}
                       disabled={e.loading || e.archive?.canSwitch === false}
                       aria-pressed={e.player === t}
-                      onClick={() => e.onPlayer(t)}
+                      onClick={() => {
+                        if ((n === "ev" || n === "composition") && e.archive && e.player !== t) r("strategy");
+                        e.onPlayer(t);
+                      }}
                       key={t}
                     >
                       {le(t)}
@@ -1935,7 +1942,14 @@ export function HuResearchWorkbench(e: Props) {
                       ) : (
                         fe(studyText("readingFullOpponentRange"))
                       ))}
-                    {i === "combos" &&
+                    {i === "combos" && groupOverview && ee &&
+                      <ArchiveGroupReadings rows={O} board={e.board} actions={e.actions} sizeContext={e.sizeContext}
+                        filtered={!!(T.actions.length || T.suits.length || T.draws.length || T.made.length || T.madeDetail?.length || T.equity!=="all")}/>}
+                    {i === "combos" && n === "composition" && selectedHand && e.archive?.clearSelection &&
+                      <button type="button" onClick={e.archive.clearSelection}>
+                        {locale==="en"?"Clear hand and view groups":"清除手牌选择，查看分组"}
+                      </button>}
+                    {i === "combos" && !groupOverview &&
                       (ee && ie.length
                         ? showHands()
                         : fe(

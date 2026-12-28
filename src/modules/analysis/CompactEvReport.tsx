@@ -1,7 +1,11 @@
+import { checkBreakdown, readBreakdown } from "./archive-breakdown";
+import { lazyMetricCacheKey } from "./archive-query";
+import type { ArchiveWork } from "./archive-work";
 import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  ArchivedStudyView,
   OfflineEvBreakdown,
   OfflineTurnRow,
 } from "../../../contracts/solver/offline-turn-source";
@@ -29,27 +33,28 @@ type Sort = "totalEv" | "ownReachWeight";
 export function CompactEvReport({
   presentation,
   position,
-  id,
-  path,
-  seat,
+  view,
+  work,
   rows,
   focused,
   inspect,
   selectHand,
+  clearSelection,
 }: {
-  id: string;
-  path: string;
-  seat: 0 | 1;
+  view: ArchivedStudyView;
+  work: ArchiveWork;
   rows: OfflineTurnRow[];
   focused?: string;
   inspect: (combo: string) => void;
   selectHand: (hand: string) => void;
+  clearSelection: () => void;
   presentation?: Presentation;
   position?: Omit<Focus, "panel">;
 }) {
   const {locale}=useProductLocale();
   const en=locale==="en";
-  const identity=JSON.stringify([id,path,seat]);
+  const seat = view.player;
+  const identity=lazyMetricCacheKey(view);
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
     identity: string;
@@ -57,7 +62,7 @@ export function CompactEvReport({
     report: Report;
   }>();
   const [mode, setMode] = useState<"table" | "matrix">("table");
-  const initialCombo = presentation?.combo ?? position?.combo ?? "";
+  const initialCombo = position?.combo ?? "";
   const [search, setSearch] = useState(initialCombo);
   const [hand, setHand] = useState("");
   const [expanded, setExpanded] = useState(comboKey(initialCombo));
@@ -71,35 +76,8 @@ export function CompactEvReport({
 
   useEffect(() => {
     const abort = new AbortController();
-    const query = new URLSearchParams({
-      profile: "solutions",
-      board: id,
-      path,
-      report: "ev-breakdown",
-      player: String(seat),
-    });
-    void fetch("/api/analysis/offline-turn?" + query, {
-      signal: abort.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        const value = await response.json();
-        if (!response.ok && (value?.code?.startsWith("POLICY_VALUE_") || value?.code==="BUSY"))
-          throw new PolicyMetricFailure(value);
-        if (!response.ok)
-          throw Error(
-            value.code === "EV_BREAKDOWN_LIMIT"
-              ? studyText("theOutcomeTraversalExceedsTheNodeLimitSelect")
-              : studyText("cannotReadEvBreakdownForThisNode"),
-          );
-        if (
-          value.key !== id ||
-          value.path !== path ||
-          value.seat !== seat ||
-          value.combo !== null ||
-          !Array.isArray(value.rows)
-        )
-          throw Error(studyText("evBreakdownDoesNotMatchTheCurrentNode"));
+    void readBreakdown(work,view,abort.signal)
+      .then(value => {
         if (!abort.signal.aborted) setResponse({ identity, attempt, report: { value } });
       })
       .catch((error) => {
@@ -116,10 +94,12 @@ export function CompactEvReport({
           });
       });
     return () => abort.abort();
-  }, [id, path, seat, attempt, identity, en]);
+  }, [work, attempt, identity, en]);
 
   const model = useMemo(() => {
     if (!value) return;
+    // A manual report can finish before the independently loaded EV rows.
+    try { checkBreakdown(view,value); } catch { return; }
     const reached = new Map(
       rows
         .filter((row) => row.availability === "available")
@@ -163,7 +143,7 @@ export function CompactEvReport({
         ...all.map((row) => evContributionExtent(row.contributions)),
       ),
     };
-  }, [rows, value]);
+  }, [rows, value, view]);
   const visible = useMemo(() => {
     const query = search
       .toUpperCase()
@@ -252,6 +232,8 @@ export function CompactEvReport({
           value={search}
           disabled={!model}
           onChange={(event) => {
+            clearSelection();
+            setHand("");
             setSearch(event.target.value);
             setExpanded("");
             setMode("table");
@@ -278,8 +260,9 @@ export function CompactEvReport({
         </div>
         <button
           type="button"
-          disabled={!hand && !search && !expanded && mode === "table"}
+          disabled={!hand && !search && !expanded && !position?.hand && mode === "table"}
           onClick={() => {
+            clearSelection();
             setHand("");
             setSearch("");
             setExpanded("");

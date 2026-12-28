@@ -225,6 +225,9 @@ export class PolicyArchiveReader {
   private idle?: ReturnType<typeof setTimeout>;
   private closed = false;
   private evaluator?: string;
+  // A single open archive may replace its idle native worker. Pin each
+  // metric independently for the lifetime of this reader generation.
+  private metricVersions = new Map<string, string>();
   private pending = new Map<string, Pending>();
   private running?: Pending;
   private constructor(
@@ -468,6 +471,10 @@ export class PolicyArchiveReader {
     try{
       hybrid=await this.acquireHybrid(signal);
       const r=await hybrid.read(schema,[...path],seat,lane,signal);
+      const version = this.metricVersions.get(lane);
+      if (version && version !== r.evaluation.evaluatorSha256)
+        throw Object.assign(Error("Policy evaluator changed"), {code:"POLICY_VALUE_IDENTITY"});
+      this.metricVersions.set(lane, r.evaluation.evaluatorSha256);
       if("visitedNodes" in r){
         if(lane!=="attribution"||r.node.valueStatus!=="ready"||r.seat!==seat||
           r.visitedNodes>this.meta.provenance.nodes)invalid();

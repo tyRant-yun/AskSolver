@@ -50,6 +50,8 @@ type Result = "shown" | "failed";
 export const VisibleArchive = createContext<{current?: ArchivedStudyView} | null>(null);
 export type Presentation = PresentationCommand & {
   previousValues?: ArchivedStudyView;
+  /** Physical path from an explicit history click, separate from menu indices. */
+  expectedPath?: Focus["path"];
   /** Derived independently from the actual loaded archive, never from a model or command claim. */
   loadedIdentity?:HarnessNodeIdentity;
   invalidateProof?:()=>void;
@@ -81,8 +83,9 @@ export function matchesProofFocus(focus:Focus|null,actual:ActualPresentation) {
   const i=actual.identity;
   return !!focus&&focus.studyId===i.studyId&&same(focus.path,i.path)&&
     focus.seat===i.seat&&focus.panel===actual.panel&&
-    (!actual.hand||(focus.hand===actual.hand&&!focus.combo))&&
-    (!actual.combo||!!focus.combo&&comboKey(focus.combo)===comboKey(actual.combo));
+    (actual.combo ? !!focus.combo && comboKey(focus.combo)===comboKey(actual.combo) &&
+      (!focus.hand || focus.hand===comboHand(actual.combo)) :
+      !focus.combo && focus.hand===actual.hand);
 }
 /** Construct a receipt only from independent loaded identity AND the panel's
  * verified actual selection. An unsupported filter is never acknowledged. */
@@ -90,7 +93,9 @@ export function actualPresentation(
   requested:ActualPresentation,loaded:HarnessNodeIdentity|undefined,
   selection: {panel:Presentation["panel"];hand?:string;combo?:string}|undefined,
 ):ActualPresentation|undefined {
-  if(!loaded||!selection||(requested.hand&&selection.combo)||requested.querySha256!==undefined)return;
+  if(!loaded||!selection||requested.querySha256!==undefined)return;
+  if(!requested.combo && (selection.combo || selection.hand!==requested.hand))return;
+  if(requested.combo && (!selection.combo || comboKey(selection.combo)!==comboKey(requested.combo)))return;
   const parsed=presentationTarget.safeParse({
     identity:loaded,panel:selection.panel,
     ...(requested.hand?{hand:selection.hand}:{}),
@@ -101,14 +106,31 @@ export function actualPresentation(
     !same(parsed.data,expected.data))return;
   return parsed.data;
 }
+// The player can take control of an independently matched strategy while
+// a cold EV display is still loading. This path only cancels a presentation,
+// never supplies its proof or confirms a value as ready.
+export function canTakeOverPresentation(view:ArchivedStudyView|undefined, command:Presentation) {
+  if (matchesPresentation(view,command)) return true;
+  if (!view || command.panel!=="ev" || view.actor!==view.player ||
+      !matchesPresentation(view,{...command,panel:"strategy",proofTarget:undefined})) return false;
+  const loaded=loadedHarnessIdentity(view);
+  if (!loaded || (loaded.valueAvailability!=="deferred" && loaded.valueAvailability!=="stored-deferred")) return false;
+  const expected=command.proofTarget?.identity;
+  if (!expected) return true;
+  const ready=loaded.valueAvailability==="deferred" ? "fixed-policy-ready" : "archived-ready";
+  return expected.valueAvailability===ready &&
+    same(loaded,{...expected,valueAvailability:loaded.valueAvailability,evaluatorSha256:null});
+}
+
 export function matchesPresentation(
   view: OfflineTurnView | undefined,
-  { study, initialPath, seat, combo, hand, panel, comparison,proofTarget }: Presentation,
+  { study, initialPath, seat, combo, hand, panel, comparison,proofTarget, expectedPath }: Presentation,
 ) {
   if (
     view?.nonterminalEv !== "ARCHIVED" ||
     view.key !== study ||
     view.path.join(".") !== initialPath ||
+    (expectedPath && !same(view.study.path, expectedPath)) ||
     (seat !== undefined && view.player !== seat)
   )
     return false;

@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { formatStudyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { trial } from "./compact-api";
@@ -23,6 +24,7 @@ export function ArchiveWorkspace({
 }: React.ComponentProps<typeof OfflineTurnWorkbenchSource> & {
   workspaceKey: string;
 }) {
+  const route = useLocation();
   const viewport=useRef<HTMLElement>(null);
   useLayoutEffect(()=>{
     const el=viewport.current;if(!el)return;
@@ -48,7 +50,7 @@ export function ArchiveWorkspace({
       }
       data-four-color
     >
-      <ArchiveReader key={workspaceKey} {...props} />
+      <ArchiveReader key={route.key + ":" + workspaceKey} {...props} />
     </main>
   );
 }

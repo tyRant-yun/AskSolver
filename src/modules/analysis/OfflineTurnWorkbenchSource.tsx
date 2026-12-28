@@ -21,7 +21,8 @@ import type {
 import { ArchiveSource } from "./archive-source";
 import { ArchiveRangeTransfer } from "./ArchiveRangeTransfer";
 import s from "./RealAnalysisPage.module.css";
-import { useArchiveQuery } from "./archive-query";
+import { ArchiveReadiness } from "./ArchiveReadiness";
+import { lazyMetricCacheKey, useArchiveQuery } from "./archive-query";
 import {
   VisibleArchive, matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
@@ -131,7 +132,8 @@ export function OfflineTurnWorkbenchSource({
   const reportCache = useMemo(()=>new Map<string,SavedDealReport>(),[study,refresh]);
   const [origin,setOrigin]=useState<{id:string; path:number[]; child:number; seat:0|1; filter:string}>();
   const visibleArchive = useContext(VisibleArchive);
-  const availability = presentation?.proofTarget?.identity.valueAvailability;
+  const atTarget = !!presentation && initialPath === pathKey && player === presentation.seat;
+  const availability = atTarget ? presentation.proofTarget?.identity.valueAvailability : undefined;
   const deferred = availability === "deferred" || availability === "stored-deferred";
   // Preserve ordinary reader/job defaults. A repeated location with prior
   // metrics must not start a new evaluation if validation fails.
@@ -143,7 +145,7 @@ export function OfflineTurnWorkbenchSource({
     player,
     refresh,
     metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
-    presentation?.panel==="ev"||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
+    (atTarget && presentation.panel==="ev")||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
     automatic || availability === "archived-ready",
     automatic || availability === "fixed-policy-ready",
     !presentation,
@@ -154,14 +156,18 @@ export function OfflineTurnWorkbenchSource({
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const {rootEvaluation}=state;
+  const reload = () => { state.work.clear(); setRefresh(n => n + 1); };
   useLayoutEffect(() => {
     if (!visibleArchive || profile !== "solutions" || view?.nonterminalEv !== "ARCHIVED") return;
-    visibleArchive.current = state.restorableValues ?? view;
+    visibleArchive.current = presentation?.finish ? view : state.restorableValues ?? view;
     return () => { visibleArchive.current = undefined; };
-  }, [visibleArchive, profile, view, state.restorableValues]);
+  }, [visibleArchive, profile, view, state.restorableValues, presentation?.finish]);
+  // Restoring local numbers after the strategy-only ACK does not upgrade
+  // that receipt. Its identity remains the independently read strategy.
+  const proofView = deferred && !presentation?.finish ? state.base : view;
   const target =
-    presentation && matchesPresentation(view, presentation)
-      ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
+    presentation && matchesPresentation(proofView, presentation)
+      ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(proofView)}:{})}
       : undefined;
   const awaitingRequestedValues = availability === "fixed-policy-ready" ||
     availability === "archived-ready" || presentation?.panel === "ev";
@@ -509,6 +515,10 @@ export function OfflineTurnWorkbenchSource({
         <ArchiveSource
           issue={state.error ? "read-error" : state.loading || !view ? "loading" : view.nonterminalEv !== "ARCHIVED" || localResult ? "unsupported" : "panel"}
           presenting={!!presentation}
+          preparation={!presentation?.finish && profile==="solutions" && !localResult && !state.loading && !state.error &&
+            state.base?.nonterminalEv==="ARCHIVED" && state.base.kind==="decision" &&
+            <ArchiveReadiness key={lazyMetricCacheKey(state.base)} view={state.base} work={state.work} line={labels} selection={selection.combo}/>}
+
           openLibrary={openLibrary}
           view={view}
           error={state.error}
@@ -522,13 +532,13 @@ export function OfflineTurnWorkbenchSource({
           } : undefined}
           metricLoading={state.metricLoading} metricError={state.metricError} requestValues={state.requestValues}
           currentPolicyMetrics={state.currentPolicyMetrics} requestPolicyEquity={state.requestPolicyEquity} rootEvaluation={rootEvaluation}
-          retry={() => setRefresh((n) => n + 1)}
+          retry={reload}
           reset={() => {
             setPathKey("");
             setPlayer(null);
             setSelection({});
             setMetric("strategy");
-            setRefresh((n) => n + 1);
+            reload();
           }}
         >
           {!presentation && !localResult && !state.loading && !state.error &&
@@ -598,8 +608,9 @@ export function OfflineTurnWorkbenchSource({
                 }
                 archive={{
                   focus: position && { ...position, hand: selection.hand },
+                  clearSelection: position ? () => setSelection({}) : undefined,
                   onHand: position
-                    ? (hand) => setSelection(current => current.hand === hand ? current : { hand })
+                    ? (hand) => setSelection({ hand })
                     : undefined,
                   trialEv:
                     reportProps && (reportCaps?.evBreakdown ?? true) &&
@@ -613,7 +624,8 @@ export function OfflineTurnWorkbenchSource({
                           actor === selected ? (
                             <CompactEvReport
                               key={currentFilter}
-                              {...reportProps}
+                              work={state.work}
+                              view={view}
                               position={position && { ...position, ...selection }}
                               presentation={
                                 target?.panel === "ev" ? target : undefined
@@ -621,6 +633,7 @@ export function OfflineTurnWorkbenchSource({
                               rows={rows}
                               focused={focused}
                               inspect={inspect}
+                              clearSelection={() => setSelection({})}
                               selectHand={selectHand}
                             />
                           ) : (
@@ -779,7 +792,7 @@ export function OfflineTurnWorkbenchSource({
                     setSelection({});
                   }
                 }}
-                onRefresh={() => setRefresh((v) => v + 1)}
+                onRefresh={reload}
                 chance={
                   <>
                     {chance}

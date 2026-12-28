@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { Board } from "../../shared/ui";
@@ -76,9 +77,9 @@ export function StudyFileRow({
     <article ref={article} data-kind={kind} className="study-file-row">
       {primary ? (
         "href" in primary ? (
-          <a className="file-main" aria-label={aria} href={primary.href}>
+          <Link className="file-main" aria-label={aria} to={primary.href}>
             {content}
-          </a>
+          </Link>
         ) : (
           <button
             type="button"
