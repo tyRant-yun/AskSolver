@@ -16,7 +16,7 @@ function combineFilter(filter:RangeFilter,en:boolean){
   const draw:Record<string,string[]>={"direct":["直接听牌","direct draw"],"backdoor":["后门听牌","backdoor draw"],"none":["无听牌","no draw"],"made-flush":["已成花","made flush"],"made-straight":["已成顺","made straight"]};
   return filter.allOf.map(s=>{
     switch(s.kind){
-      case "hand-class":return s.hands.join(", ");
+      case "hand-class":return (en?"Hand class · ":"牌类 · ")+s.hands.join(", ");
       case "combos":return s.combos.join(", ");
       case "contains-card":return s.card;
       case "made":return (s.street==="flop-origin"?(en?"Flop: ":"翻牌起点："):"")+s.made;
@@ -80,12 +80,21 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
     {data.rootRelativeReach>0&&data.rootRelativeReach<0.001&&<small className="rl-tutor-muted">{t("此节点到达率极低；不要把它当作常见局面。","Very low node reach; not representative of common situations.")}</small>}
     {data.proof.sourceQuality==="unmet"&&<p className="rl-tutor-muted">{t("源策略全局精度未达目标。","Source strategy did not meet its global target.")}</p>}
     {data.proof.sourceQuality==="unknown"&&<p className="rl-tutor-muted">{t("源策略精度未知。","Source strategy accuracy is unknown.")}</p>}
+    {data.proof.sourceQuality==="not-evaluated"&&<p className="rl-tutor-muted">{t("源策略尚未做全局精度评估。","Global accuracy has not been evaluated.")}</p>}
     {groups.map(g=><div key={g.id} className="rl-coach-group">
       <b>{combineFilter(g.filter,en)}</b>
       <span> · {g.coverage.positive} {t("有效组合","positive-reach combos")} / {g.coverage.legal} {t("合法","legal")}</span>
       {g.coverage.absentLegal>0&&<div>{g.coverage.absentLegal} {t("合法组合缺失（不能按零权重处理）","legal rows absent (not assumed zero)")}</div>}
       {g.coverage.zeroReach>0&&<small>{g.coverage.zeroReach} {t("零到达","zero reach")}</small>}
-      <div>{t("已观察节点范围份额","Observed node-range share")} {metric(g.share,en,"share")} · EV {metric(g.evBb,en,"ev")}</div>
+      <div>{t("已观察节点范围份额","Observed node-range share")} {metric(g.share,en,"share")}</div>
+      <div>{t("组内策略 EV","Group strategy EV")} {metric(g.evBb,en,"ev")} · EQ {metric(g.equity,en,"frequency")}</div>
+      {!rendered && canLocate && g.actions.length > 0 && g.actions.length <= 5 &&
+        g.filter.allOf.some(s=>s.kind==="hand-class") &&
+        <div data-class-frequencies>
+          {t("组内频率","Within group")} · {g.actions.map(a=>
+            agentActionLabel(a.action)+" "+metric(a.conditionalFrequency,en,"frequency")
+          ).join(" · ")}
+        </div>}
       {g.share.state==="ready"&&g.share.value>0&&g.share.value<0.001&&<small className="rl-tutor-muted">{t("范围份额极低；组内高频不代表全范围贡献高。","Very low group share; a high within-group frequency need not contribute much to the range.")}</small>}
       {rendered&&g.actions.length>0&&<div role="table" aria-label={t("分组行动频率与EV","Group action frequency and EV")} className="rl-coach-action-table">
         <div role="row" className="rl-coach-action-row"><small role="columnheader">{t("行动","Action")}</small><small role="columnheader">{t("组内频率","Within group")}</small><small role="columnheader">{t("节点频率贡献","Node contribution")}</small><small role="columnheader">{t("固定动作 EV","Fixed-action EV")}</small></div>

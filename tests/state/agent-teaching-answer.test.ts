@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { outcome, type Outcome } from "../../contracts/research-agent";
-import { AgentResult } from "../../src/modules/analysis/AgentResult";
+import { AgentResult, localTranscript } from "../../src/modules/analysis/AgentResult";
 import {
   answerSections,
   splitAnswerLead,
@@ -112,7 +112,9 @@ describe("Teaching answer first", () => {
     expect(p.lead + p.rest).toBe(linked);
   });
   it("renders one primary composition before full original body; support is collapsible, original text is not", () => {
-    const html = render(headed);
+    const other = outcome.parse({answer:"",context:"", visuals:[visual, {...visual,combo:"7s7d"}]}).visuals;
+    const html = render(headed, { visuals: other });
+    expect(html).not.toContain("其他已核对证据");
     expect(html.indexOf("三向混合")).toBeLessThan(
       html.indexOf('data-presentation-version="1"'),
     );
@@ -131,6 +133,20 @@ describe("Teaching answer first", () => {
     ).toHaveLength(20);
     expect(html).toContain("rl-answer-continuation");
     expect(html).not.toContain("模型摘要");
+  });
+  it("combines two views only when bound to the same receipt", () => {
+    const html = render(headed);
+    expect(html.match(/class="rl-evidence-strategy"/g)).toHaveLength(1);
+    expect(html).toContain('data-view="full"');
+    expect(html).toContain("42.9%");
+    expect(html).toContain("14.155916");
+    expect(html).not.toContain("更多策略图与理论依据");
+  });
+  it("recognizes bilingual local report separators without treating ordinary prose as a report", () => {
+    expect(localTranscript("Solver 核对\n原文\n\n模型讲解\n解释")).toBe("Solver 核对\n原文");
+    expect(localTranscript("Solver check\r\noriginal\r\n\r\nModel commentary\r\nbody")).toBe("Solver check\r\noriginal");
+    expect(localTranscript("讨论模型讲解时不能删掉后文")).toBeUndefined();
+    expect(localTranscript("段落\n\n模型讲解\n结论")).toBeUndefined();
   });
   it("long no-lead answer keeps complete original prose before primary evidence and offers a jump", () => {
     const raw = "开头很长：" + theory.repeat(18);

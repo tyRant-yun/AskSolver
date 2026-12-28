@@ -21,7 +21,7 @@ import { useProductLocale } from "../../i18n/product-locale";
 import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentTrace } from "./AgentTrace";
-import { AgentResult } from "./AgentResult";
+import { AgentResult, localTranscript } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
 import { AgentLatency } from "./AgentLatency";
 import { AgentComposer } from "./AgentComposer";
@@ -1123,22 +1123,31 @@ export function AgentThread({
               )}
               {archive&&outcome&&<PastReadings archive={archive} locate={openReading} disabled={busy||openingSource}/>}
               {outcome?.explanation &&
-                outcome.explanation !== outcome.answer && (
+                outcome.explanation !== outcome.answer && (() => {
+                  const transcript = localTranscript(outcome.answer);
+                  return (
                   <details>
                     <summary>
-                      {outcome.answer.includes("模型讲解")
-                        ? aiUi("完整核验数据")
+                      {transcript
+                        ? coachText("本轮核对原文", "Local check transcript")
                         : aiUi("完整原答与来源")}
                     </summary>
                     <div className="rl-tutor-answer">
-                      {outcome.answer.includes("模型讲解") ? (
-                        <CardText text={outcome.answer.split("模型讲解")[0]} />
+                      {transcript ? (
+                        <>
+                          <small className="rl-tutor-muted">{coachText(
+                            "原文可能只记录部分读数。未提供的值仅限对应回执，请按节点、席位和手牌核对上方证据。",
+                            "This text can cover only part of the data. Missing values apply to that receipt. Check the node, seat and hand on the evidence above."
+                          )}</small>
+                          <div><CardText text={transcript} /></div>
+                        </>
                       ) : (
                         <Answer text={outcome.answer} />
                       )}
                     </div>
                   </details>
-                )}
+                  );
+                })()}
               {localSource&&<button type="button" data-recheck-source disabled={busy}
                 onClick={()=>reviewSource(localSource,question)}>
                 {coachText("复核原材料","Recheck source")}

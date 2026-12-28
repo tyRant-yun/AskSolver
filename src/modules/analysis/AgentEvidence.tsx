@@ -9,7 +9,7 @@ import { type Visual } from "../../../contracts/research-agent";
 import { type Display, locate } from "./agent-client";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import { type Focus } from "./research-focus";
-import { comboKey } from "./workbench-data";
+import { comboHand, comboKey } from "./workbench-data";
 import { evidenceTarget } from "./evidence-target";
 import { CardText } from "./AgentCards";
 import { AgentCopy, evidenceCopyText } from "./AgentCopy";
@@ -18,6 +18,7 @@ import {
   archiveNumber as formatNumber,
 } from "./archive-display";
 import { resultEv, resultFrequency as frequency, formatProbability } from "./coach-display";
+import { rawProbability } from "./probability-display";
 const ranks = [..."AKQJT98765432"];
 const outcomeNames = () => ({
   fold: reportText("本方弃牌"),
@@ -34,7 +35,7 @@ function exactDelta(value: number) {
 
 function FrequencyCell({ value, paint }: { value: Reading; paint: string }) {
   return (
-    <div className="rl-evidence-frequency">
+    <div className="rl-evidence-frequency" title={rawProbability(value, "%")}>
       <span>{frequency(value,1)}</span>
       {measured(value) && (
         <div className="rl-evidence-track" aria-hidden="true">
@@ -50,11 +51,47 @@ function FrequencyCell({ value, paint }: { value: Reading; paint: string }) {
   );
 }
 
+type StrategyVisual = Extract<Visual, { kind: "strategy" }>;
+
+// Audit only the displayed receipt. Do not infer a missing solver EV, normalize
+// incomplete weights, or mix this combo with class or range frequencies.
+export function weightedActionEv(v: StrategyVisual) {
+  const { actions, strategy, actionEv } = v;
+  if (!v.combo || !strategy || !actionEv ||
+      strategy.length !== actions.length || actionEv.length !== actions.length ||
+      !strategy.every(measured) || !actionEv.every(measured) ||
+      strategy.some(p => p < 0 || p > 1) ||
+      Math.abs(strategy.reduce((sum, p) => sum + p, 0) - 1) > 1e-6) return;
+  const total = strategy.reduce((sum, p, i) => sum + p * actionEv[i], 0);
+  return Number.isFinite(total) ? total : undefined;
+}
+
+function StrategyAudit({ v }: { v: StrategyVisual }) {
+  const weighted = weightedActionEv(v);
+  const raw = (n: Reading, unit = "") => measured(n) ? String(n) + unit : "—";
+  return (
+    <details className="rl-evidence-audit">
+      <summary>{reportText("核对原始读数与加权计算")}</summary>
+      <div>{reportText("本手")} {v.combo} · EQ {raw(v.eq)} · {reportText("策略 EV")} {raw(v.ev, " bb")}</div>
+      <small>{reportText("概率按 0 到 1 显示。加权值仅供复算，不能补作缺失的策略 EV。")}</small>
+      {v.actions.map((action, i) => (
+        <div key={i}>
+          <b>{lockAction(action)}</b> · {reportText("全范围")} {raw(v.frequencies?.[i])}
+          <div>{reportText("本手")} {raw(v.strategy?.[i])} × {reportText("动作 EV")} {raw(v.actionEv?.[i], " bb")}</div>
+        </div>
+      ))}
+      <strong>{reportText("加权合计")} {weighted === undefined
+        ? reportText("读数不完整或频率无效")
+        : "≈ " + String(Number(weighted.toPrecision(9))) + " bb"}</strong>
+    </details>
+  );
+}
+
 function Strategy({
   v,
   view,
 }: {
-  v: Extract<Visual, { kind: "strategy" }>;
+  v: StrategyVisual;
   view: "full" | "frequency" | "ev";
 }) {
   const menu = v.actions.map((action) =>
@@ -62,7 +99,7 @@ function Strategy({
   );
   const indices = actionDisplayOrder(menu);
   const most =
-    (v.strategy ?? v.frequencies)?.reduce<number>(
+    (v.combo ? v.strategy : v.frequencies)?.reduce<number>(
       (best, value, i, all) =>
         measured(value) && (best < 0 || value > (all[best] ?? -Infinity))
           ? i
@@ -70,7 +107,7 @@ function Strategy({
       -1,
     ) ?? -1;
   const evs = v.actions.map((_, i) => v.actionEv?.[i]);
-  const complete = !!v.combo && evs.every(measured);
+  const complete = !!v.combo && v.actionEv?.length === v.actions.length && evs.every(measured);
   const bestEv = complete ? Math.max(...evs.filter(measured)) : undefined;
   const showFreq = view !== "ev",
     showEv = view !== "frequency" && !!v.combo;
@@ -81,15 +118,21 @@ function Strategy({
           <span>{reportText("底池")}</span>
           <b>{formatNumber(v.potBb, " bb")}</b>
         </div>
+        {!v.combo && measured(v.seatEv) && (
+          <div data-copy-evidence>
+            <span>{reportText("范围 EV / bb")}</span>
+            <b title={String(v.seatEv)}>{formatNumber(v.seatEv)}</b>
+          </div>
+        )}
         {v.combo && (
           <>
             <div data-copy-evidence>
               <span>{reportText("手牌权益")}</span>
-              <b>{frequency(v.eq, 1)}</b>
+              <b title={rawProbability(v.eq, "%")}>{frequency(v.eq, 1)}</b>
             </div>
             <div data-copy-evidence>
-              <span>{reportText("手牌 EV")}</span>
-              <b>{formatNumber(v.ev, " bb", 2)}</b>
+              <span>{reportText("策略 EV")}</span>
+              <b title={measured(v.ev) ? v.ev + " bb" : undefined}>{formatNumber(v.ev, " bb")}</b>
             </div>
           </>
         )}
@@ -149,7 +192,7 @@ function Strategy({
                   role="cell"
                   className="rl-evidence-ev"
                   title={
-                    measured(evs[i]) ? evs[i] + " bb" : reportText("档案未提供")
+                    measured(evs[i]) ? evs[i] + " bb" : reportText("本条回执未提供")
                   }
                 >
                   {formatNumber(evs[i], "", 3)}
@@ -163,6 +206,15 @@ function Strategy({
           );
         })}
       </div>
+      {v.combo && (
+        <div className="rl-evidence-note" data-copy-evidence>
+          {reportText("本手只指上方两张牌，不代表整个牌类")} {comboHand(v.combo)}{getProductLocale() === "en" ? ". " : "。"}
+          {showEv && reportText("表内 EV 为固定后续策略的动作 EV，策略 EV 按本手频率加权。EQ 表示权益。")}
+          {(!measured(v.ev) || !measured(v.eq) || (showEv && !complete) ||
+            (showFreq && v.actions.some((_, i) => !measured(v.strategy?.[i]) || !measured(v.frequencies?.[i])))) &&
+            " " + reportText("— 表示本条回执未提供，不能按零计算。")}
+        </div>
+      )}
       {complete && showEv && (
         <div className="rl-evidence-note" data-copy-evidence>
           {reportText(
@@ -170,6 +222,7 @@ function Strategy({
           )}{" "}
         </div>
       )}
+      {v.combo && <StrategyAudit v={v}/>}
       {showEv && v.contributions && <Contributions sheet={v.contributions}/>}
       {showEv && v.parts?.length ? (
         <details className="rl-evidence-decomposition">
