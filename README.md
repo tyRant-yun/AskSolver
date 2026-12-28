@@ -7,11 +7,11 @@
 
 开源的单挑翻后 Solver + AI 教练。自己定义范围与行动树，在本机求解、复盘，让每个解释回到策略证据。
 
-**[下载 Windows 11 x64 安装包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/AskSolver-0.5.3-win-x64.exe)**
+**[下载 Windows 11 x64 安装包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/AskSolver-0.5.4-win-x64.exe)**
 
 [在线体验固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra) · [官网](https://tyrant-yun.github.io/AskSolver/) · [给项目 Star](https://github.com/tyRant-yun/AskSolver) · [English](README.en.md)
 
-[正式发行 v0.5.3](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.3) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
+[正式发行 v0.5.4](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.4) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/SHA256.txt) · [AGPL-3.0-or-later](LICENSE)
 
 </div>
 
@@ -41,10 +41,10 @@ AskSolver 连接这些问题与可检查的本机求解结果。它并不需要�
 1. 从上方下载正式安装包，下载目录中用 PowerShell 校验对应的发布清单：
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.3-win-x64.exe
+   Get-FileHash -Algorithm SHA256 .\AskSolver-0.5.4-win-x64.exe
    ```
 
-   比对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/SHA256.txt) 中完整文件名和摘要，确认无误后执行。EXE 没有 Windows 发布者签名；项目的更新票据是另一层校验，不要关闭系统安全保护。
+   比对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/SHA256.txt) 中完整文件名和摘要，确认无误后执行。EXE 没有 Windows 发布者签名；项目的更新票据是另一层校验，不要关闭系统安全保护。
 2. 打开桌面研究工作台，新建局面。输入公共牌、底池、有效后手和位置；从 Range Studio 编辑或导入双方范围。
 3. 设置每街允许的下注及加注尺度，确认求解资源预检。选择 CPU 或符合条件的 NVIDIA GPU Beta；同一棵树的求解与存档使用相同输入语义。
 4. 求解、保存并打开研究。先查看策略矩阵和行动线，再查看某个组合的 EV / EQ、对手范围、以及不同公共牌上的分支。
@@ -167,7 +167,7 @@ BB 对 BTN，翻牌 Q♠ 8♥ 4♦，底池 20 bb，有效后手 90 bb。下注 
 | 使用方式 | 如何开始 |
 | --- | --- |
 | 内置 AI | 桌面研究中打开助手、选择模型、提供你的 API key；手动求解始终可离线使用 |
-| Codex / Claude Code | 下载与产品同版的 [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.3/asksolver-research-0.5.3.zip)，按 [安装说明](https://github.com/tyRant-yun/AskSolver/blob/v0.5.3/INSTALL-AGENT.md) 接入 |
+| Codex / Claude Code | 下载与产品同版的 [AskSolver Research Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/asksolver-research-0.5.4.zip)，按 [安装说明](https://github.com/tyRant-yun/AskSolver/blob/v0.5.4/INSTALL-AGENT.md) 接入 |
 | 工程集成 | 通过本机 CLI 或 MCP 使用共享研究服务，先授只读，检查真实当前研究与节点，再按需允许计算和约束 |
 
 接入后可以从你的真实局面开始对话，例如：
