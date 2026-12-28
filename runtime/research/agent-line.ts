@@ -23,6 +23,16 @@ const menu = z.object({
 type NodeInput = z.infer<(typeof operations)["node.inspect"]>;
 type Visit = (q: NodeInput) => Promise<ResearchReply>;
 
+// Only an opening bet has amount-to equal to the pot. The caller still
+// matches the exact option on the live actor's menu, never a nearby size.
+export function namedPotBet(step: string, potBb: unknown) {
+  if (step !== "IP:bet-pot" || typeof potBb !== "number") return step;
+  const amount = potBb * 100;
+  const cbb = Math.round(amount);
+  return cbb > 0 && Number.isSafeInteger(cbb) && Math.abs(cbb - amount) < 1e-7
+    ? "IP:bet-to:" + cbb : step;
+}
+
 // Named actions are for the model only. Translate against each actual menu,
 // never assume that the same index has the same meaning on another line.
 export async function resolveLine(
@@ -50,7 +60,8 @@ export async function resolveLine(
       path.push(step);
       continue;
     }
-    const index = typeof step === "number" ? step : options.indexOf(step);
+    const index = typeof step === "number" ? step :
+      options.indexOf(namedPotBet(step, (parent.data as {potBb?: unknown}).potBb));
     if (
       actor === null ||
       !options[index] ||

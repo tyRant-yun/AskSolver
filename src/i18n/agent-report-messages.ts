@@ -53,6 +53,7 @@ const en = {
   项: "items",
   次模型: "model calls",
   项未取得: "unavailable",
+  次尝试失败: "failed attempts",
   教学知识: "Teaching references:",
   条: "entries",
   知识检索无条目: "No teaching references found",

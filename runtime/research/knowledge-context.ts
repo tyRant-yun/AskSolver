@@ -43,7 +43,7 @@ const explicit =
 const optOut =
   /(?:不查|不检索|不参考)(?:本机|本地|任何)?(?:知识|理论|教学|资料)|(?:不要|不用|不需要|无需)(?:本地|本机)?(?:知识库|理论参考)|(?:不要|别|无需|不用|不必|不需要|禁止).{0,10}(?:检索|查询|查阅|查|参考|引用).{0,12}(?:知识库|本地知识|本机知识|本地教学|本地理论|理论参考|理论)|(?:don't|do not|no need to).{0,15}(?:look up|search|retrieve|consult|cite).{0,15}(?:knowledge|theory|reference)/i;
 const onlyNumbers =
-  /(?:只|仅)(?:要|看|读|报|给|提供|告诉我|显示|展示).{0,12}(?:数字|数值|数据|频率|EV|权益|结果)|(?:不需要|无需|不用|别|不要)(?:解释|分析|讲解)|(?:numbers|values|data) only|no explanation/i;
+  /(?<!不是|并非)(?:只|仅)(?:要|看|读|报|给|提供|告诉我|显示|展示)[^？?。！!]{0,12}(?:数字|数值|数据|频率|EV|权益|结果)|(?:不需要|无需|不用|别|不要)(?:解释|分析|讲解)|(?:numbers|values|data) only|no explanation/i;
 const reasons =
   /为什么|为何|为啥|原因|解释|讲解|理解|原理|推导|如何|什么是|是什么意思|区别|有何不同|怎样|怎么|多少.{0,8}(?:机会|样本|观察).{0,8}(?:才|足够|可靠)|怎么(?:理解|判断|保持|做到|选择|调整|分析|算|得出|会|是)|会.{0,10}吗|是否.{0,30}(?:亏|更|合理|安全|剥削|最优|收敛|纯策略|混合)|最优吗|合理吗|安全吗|(?:哪|哪个|哪种).{0,20}(?:更好|更差|更优|合适)|why|explain|how (?:does|would|can|should)|reason|justify/i;
 const hypothetical =
@@ -239,6 +239,26 @@ function unitTopics(
   }
   return [];
 }
+// Spoken puzzles often include a request to open the evidence, without “why”.
+function pokerPuzzle(q: string): TheoryTopic[] {
+  if (
+    /权益|胜率|赔率|equity|pot odds/i.test(q) &&
+    /跟|弃|接|扔|满池|摊牌|call|fold|showdown/i.test(q) &&
+    /明明|还要|却|反而|不是只|不就|怎么|为啥|为什么|为何|够了|why|even though|still/i.test(q)
+  ) return ["realization", "pot-odds"];
+  if (
+    /反倒|反而|明明|却|why|stronger/i.test(q) &&
+    /更大|比.{1,8}大|更强|牌力|stronger|higher/i.test(q) &&
+    /跟|接|抓诈|弃|call|fold|bluff.?catch/i.test(q)
+  ) return ["blockers", "realization"];
+  if (/哪些|哪种|怎么选|which/i.test(q) && /没成对|没中|听牌|诈唬|bluff|unpaired|draw/i.test(q) &&
+      /第二枪|满池|下注|开火|bet|barrel/i.test(q)) return ["defense", "realization"];
+  if (/怎么防|怎么守|凭什么接|how.{0,10}defend/i.test(q) &&
+      /满池|范围|下注|range|bet/i.test(q)) return ["defense", "pot-odds"];
+  if (/过牌.{0,14}(?:靠什么|怎么|还能).{0,8}(?:赚|盈利|摊牌)|how.{0,16}check.{0,10}profit/i.test(q))
+    return ["realization", "ev"];
+  return [];
+}
 function defaults(panel?: string): TheoryTopic[] {
   if (panel === "ev") return ["ev", "realization"];
   if (panel?.includes("range")) return ["reach", "mixing"];
@@ -273,12 +293,13 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
   }
   // A read/display request is not a theoretical explanation. A mixed request
   // ("打开这个节点并解释原因") still contains a reasoning clause.
-  const reason =
+  const puzzle = pokerPuzzle(q);
+  const reason = puzzle.length > 0 || (
     reasons.test(q) &&
     !(
       navigation.test(q) &&
       !/为什么|为何|原因|解释|分析|原理|why|explain|reason/i.test(q)
-    );
+    ));
   const scenario =
     (hypothetical.test(q) ||
       (percent.test(q) &&
@@ -305,6 +326,8 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
     return { kind: "skip", reason: "ambiguous-unit", clarification };
   if (scenario && percent.test(q) && !resolvedUnits.length)
     return { kind: "skip", reason: "ambiguous-unit" };
+  if (puzzle.length && !scenario && !unitSelection.length && !clarification)
+    return { kind: "reasoning", topics: puzzle };
   const preceding = matched(prior);
   const grounded = !!(
     context.focus ||

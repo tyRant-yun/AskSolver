@@ -15,7 +15,7 @@ const selector=z.discriminatedUnion("kind",[
 ]);
 export const rangeFilter=z.strictObject({allOf:selector.array().max(6)});
 export type RangeFilter=z.infer<typeof rangeFilter>;
-const groupRequest=z.strictObject({id:z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),filter:rangeFilter});
+const groupRequest=z.strictObject({id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/),filter:rangeFilter});
 const requested=z.strictObject({...canonicalNodeTarget.shape,includeValues:z.boolean().optional(),sampleLimit:z.number().int().min(0).max(12).optional()});
 export const rangeAnalyzeQuery=requested.extend({groups:groupRequest.array().min(1).max(8)}).refine(q=>new Set(q.groups.map(g=>g.id)).size===q.groups.length);
 export const rangeContrastQuery=requested.extend({

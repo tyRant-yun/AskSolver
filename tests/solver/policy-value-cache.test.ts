@@ -1,0 +1,429 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { Duplex } from "node:stream";
+import { test, type TestContext } from "node:test";
+import { setImmediate as tick } from "node:timers/promises";
+import {
+  PolicyArchiveReader,
+  type PolicyHost,
+} from "../../runtime/engines/policy-archive-reader.ts";
+import { PolicyValueCache } from "../../runtime/engines/policy-value-cache.ts";
+import type { StudyReader } from "../../runtime/engines/offline-study-reader.ts";
+
+const evaluators = { values: "e".repeat(64), equity: "f".repeat(64) };
+function directory(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "policy-cache-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("authenticated compressed records bind the host, evaluator, lane, physical path and archive generation", (t) => {
+  const dir = directory(t),
+    cache = new PolicyValueCache(dir, "host", evaluators);
+  const key = cache.key("a", [0, "Ac"], "values");
+  cache.write(key, { value: 42 });
+  assert.deepEqual(cache.read(key), { value: 42 });
+  for (const other of [
+    cache.key("b", [0, "Ac"], "values"),
+    cache.key("a", [0, "Ac"], "equity"),
+    cache.key("a", [0, "As"], "values"),
+    cache.key("a", [1, "Ac"], "values"),
+    new PolicyValueCache(dir, "other", evaluators).key(
+      "a",
+      [0, "Ac"],
+      "values",
+    ),
+    new PolicyValueCache(dir, "host", {
+      ...evaluators,
+      values: evaluators.equity,
+    }).key("a", [0, "Ac"], "values"),
+  ])
+    assert.notEqual(key, other);
+  const file = join(dir, "policy-values/pairs.sqlite");
+  const db = new DatabaseSync(file);
+  try {
+    db.prepare("UPDATE pairs SET id='other'").run();
+    assert.equal(cache.read("other"), undefined);
+    db.exec("BEGIN IMMEDIATE");
+    cache.write(key, { value: 100 });
+    db.exec("ROLLBACK");
+    assert.equal(cache.read(key), undefined);
+    cache.write(key, { value: 43 });
+    db.prepare("UPDATE pairs SET payload=randomblob(length(payload))").run();
+    assert.equal(cache.read(key), undefined);
+  } finally {
+    db.close();
+  }
+  cache.write(key, { value: 44 });
+  const other = directory(t),
+    foreign = new PolicyValueCache(other, "host", evaluators);
+  foreign.write(key, { value: 45 });
+  copyFileSync(file, join(other, "policy-values/pairs.sqlite"));
+  assert.equal(foreign.read(key), undefined);
+  writeFileSync(file, "broken");
+  assert.equal(cache.read(key), undefined);
+  cache.write(key, { value: 46 });
+  assert.equal(cache.read(key), undefined);
+});
+
+test("the storage budget evicts whole pairs and never replaces an answer with oversized data", (t) => {
+  const cache = new PolicyValueCache(directory(t), "host", evaluators, 256);
+  const large = randomBytes(160).toString("hex");
+  cache.write("old", large);
+  assert.equal(cache.read("old"), large);
+  cache.write("new", large);
+  assert.equal(cache.read("old"), undefined);
+  cache.write("new", randomBytes(1024).toString("hex"));
+  assert.equal(cache.read("new"), large);
+});
+
+// A minimal JSONL transport exercises the real strategy and hybrid adapters
+// without starting Python or requiring a private archive.
+type Request = Parameters<StudyReader["request"]>[1];
+function fixture(t: TestContext) {
+  const dir = directory(t),
+    archive = join(dir, "study.rls");
+  const raw = Buffer.from(JSON.stringify({ layout: "policy-lossless-1" }));
+  const digest = createHash("sha256").update(raw).digest(),
+    manifestSha256 = digest.toString("hex");
+  const length = Buffer.alloc(8);
+  length.writeBigUInt64LE(BigInt(raw.length));
+  const magic = Buffer.from("RLSTUDY3");
+  writeFileSync(archive, Buffer.concat([magic, raw, digest, length, magic]));
+  const entry = { archive, manifestSha256, label: "test" };
+  const meta = {
+    gameId: manifestSha256,
+    contextId: manifestSha256,
+    scope: "complete-tree",
+    mode: "fixed-policy",
+    analysis: "riverline-policy-evaluation/2",
+    currency: "bb",
+    units: {
+      amount: "cbb",
+      ev: "display-bb",
+      quality: "centred-bb",
+      frequency: "fraction",
+      equity: "fraction",
+    },
+    game: { board: ["Ks", "7d", "6h"], paidBb: [1, 1], potBb: 2 },
+    provenance: {
+      nodes: 100,
+      policySha256: manifestSha256,
+      topologySha256: manifestSha256,
+    },
+    analysisProfile: "fixed-policy-lazy/1",
+    strategyEncoding: "raw-average-fp32",
+    storageMode: "compact",
+    metricsState: "not-materialized",
+    sourceKind: "cpu-physical-average/2",
+    qualityBasis: "training-source",
+    sourceQuality: {},
+    capabilities: ["strategy", "reach"],
+  };
+  const control = {
+    workers: 0,
+    subscribers: 0,
+    releases: 0,
+    cancels: 0,
+    waiting: false,
+    missing: false,
+    mismatch: false,
+    pressure: () => {},
+  };
+  const subs = new Map<string, Request>();
+  function answer(q: Request) {
+    if (q.op === "meta") return meta;
+    if (q.op === "subscribe") {
+      const subscription = String(++control.subscribers).padStart(32, "0");
+      subs.set(subscription, q);
+      return { subscription };
+    }
+    if (q.op === "release") {
+      control.releases++;
+      return { ok: true };
+    }
+    if (q.op === "cancel") {
+      control.cancels++;
+      return { ok: true };
+    }
+    const req =
+      "subscription" in q && q.subscription ? subs.get(q.subscription)! : q;
+    const path = req.path!,
+      seat = req.seat ?? 0;
+    const equity = "metric" in req && req.metric === "equity",
+      evaluated = q.op === "result",
+      values = evaluated && !equity;
+    const evaluatorSha256 = equity ? evaluators.equity : evaluators.values;
+    if (q.op === "state")
+      return {
+        jobId: "1".repeat(32),
+        status: control.cancels
+          ? "cancelled"
+          : control.waiting
+            ? "running"
+            : "ready",
+        error: null,
+        archiveSha256: manifestSha256,
+        physicalPath: path,
+        seat,
+        requested: equity ? "equity" : "values",
+        evaluatorSha256,
+        readiness:
+          control.waiting || control.cancels
+            ? { ev: "deferred", equity: "deferred", "action-ev": "deferred" }
+            : {
+                ev: equity ? "deferred" : "ready",
+                equity: "ready",
+                "action-ev": equity
+                  ? "deferred"
+                  : seat
+                    ? "not-applicable"
+                    : "ready",
+              },
+        attempts: 1,
+        preemptions: 0,
+        shared: true,
+        bankProgress: { completed: 1, total: 1 },
+      };
+    const node = {
+      gameId: manifestSha256,
+      path,
+      board: [...meta.game.board, ...path.filter((s) => typeof s === "string")],
+      actor: 0,
+      kind: "decision",
+      potBb: 2,
+      absoluteReach: 1,
+      actions: ["check", "bet-to:100"],
+      frequencies: [0.4, 0.6],
+      valueStatus: values ? "ready" : evaluated ? "equity-ready" : "deferred",
+      ev: values ? [1, 1] : [null, null],
+      eq: evaluated ? [0.5, 0.5] : [null, null],
+      eqr: [null, null],
+    };
+    if (q.op === "node") return node;
+    const row = {
+      combo: seat ? "QsQd" : "JhJd",
+      handClass: seat ? "QQ" : "JJ",
+      reach: 1,
+      jointMass: 1,
+      opponentMass: 1,
+      blocked: false,
+      strategy: seat
+        ? null
+        : evaluated && control.mismatch
+          ? [0.2, 0.8]
+          : [0.4, 0.6],
+      ev: values ? 1 : null,
+      eq: evaluated && !control.missing ? 0.5 : null,
+      eqr: null,
+      actionEv: values && !seat ? [0.25, 1.5] : null,
+      bestEvBb: null,
+      actionLossBb: null,
+      strategyLossBb: null,
+    };
+    const range = { node, seat, jointMass: 1, rows: [row], classes: {} };
+    if (q.op === "range") return range;
+    assert.equal(q.op, "result");
+    return {
+      result: {
+        ...range,
+        evaluation: {
+          cacheHit: false,
+          evaluatorSha256,
+          archiveSha256: manifestSha256,
+          estimatedBytes: 10,
+          method: equity
+            ? "fixed-reached-equity-native/1"
+            : "fixed-subtree-native/1",
+        },
+      },
+    };
+  }
+  const host: PolicyHost = {
+    compact: true,
+    python: "unused",
+    evaluationRoot: "unused",
+    evaluationProtocol: "fixed-policy-hybrid/1",
+    valueCache: new PolicyValueCache(dir, "host", evaluators),
+    readers: {
+      prepare() {},
+      onPressure(cb) {
+        control.pressure = cb;
+        return () => {};
+      },
+      take(_file, _digest, mode) {
+        if (mode === "hybrid") control.workers++;
+        const stream = new Duplex({
+          read() {},
+          write(data, _encoding, done) {
+            stream.push(
+              JSON.stringify(answer(JSON.parse(data.toString()))) + "\n",
+            );
+            done();
+          },
+        });
+        stream.push(
+          JSON.stringify({
+            ready: true,
+            profile: meta.analysisProfile,
+            mode,
+            ...(mode === "hybrid" ? { protocol: host.evaluationProtocol } : {}),
+          }) + "\n",
+        );
+        return stream;
+      },
+    },
+  };
+  async function open() {
+    const reader = await PolicyArchiveReader.open(host, entry);
+    t.after(() => reader.close());
+    return reader;
+  }
+  return { open, control, entry, dir, meta };
+}
+
+test("root completion alone persists both seats; pressure and reopen do not resubscribe or upgrade lazy reads", async (t) => {
+  const { open, control, entry, dir, meta } = fixture(t);
+  const reader = await open();
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  const state = await reader.rootEvaluation("start-root");
+  assert.equal(state.status, "complete");
+  assert.equal(control.subscribers, 2);
+  control.pressure();
+  await tick();
+  assert.deepEqual(await reader.rootEvaluation("status"), state);
+  assert.deepEqual(
+    (await reader.metricRange([], 0)).rows[0].actionEv,
+    [0.25, 1.5],
+  );
+  await reader.close();
+  const next = await open();
+  assert.deepEqual(await next.rootEvaluation("start-root"), state);
+  assert.equal((await next.metricRange([], 1)).rows[0].actionEv, null);
+  assert.equal((await next.range([], 0)).rows[0].ev, null);
+  assert.equal(control.workers, 1);
+  assert.equal(control.subscribers, 2);
+  await assert.rejects(next.metricRange([], 1, AbortSignal.abort()), {
+    name: "AbortError",
+  });
+  assert.equal(
+    (await next.equityRange([], 0)).node.valueStatus,
+    "equity-ready",
+  );
+  assert.equal(control.subscribers, 4);
+  const db = new DatabaseSync(join(dir, "policy-values/pairs.sqlite"));
+  db.exec("UPDATE pairs SET mac=zeroblob(32)");
+  db.close();
+  assert.equal((await next.rootEvaluation("status")).status, "idle");
+  await next.metricRange([], 1);
+  assert.equal(control.subscribers, 6);
+  await next.close();
+  meta.provenance.policySha256 = "1".repeat(64);
+  const changed = await open();
+  assert.equal((await changed.rootEvaluation("status")).status, "idle");
+  await changed.close();
+  meta.provenance.policySha256 = entry.manifestSha256;
+  const audit = { halfNashConvPctPot: 0 };
+  const locked = Object.assign(meta, {
+    quality: {
+      solution: {
+        mode: "response",
+        targets: [],
+        restricted: audit,
+        unlocked: audit,
+      },
+    },
+  });
+  const lockReader = await open();
+  assert.equal((await lockReader.rootEvaluation("status")).status, "idle");
+  await lockReader.close();
+  Reflect.deleteProperty(locked, "quality");
+  const same = await open();
+  assert.equal((await same.rootEvaluation("status")).status, "complete");
+  const replacement = join(dir, "replaced.rls");
+  writeFileSync(replacement, readFileSync(entry.archive));
+  renameSync(replacement, entry.archive);
+  await assert.rejects(same.metricRange([], 1), /changed/);
+  assert.equal((await (await open()).rootEvaluation("status")).status, "idle");
+});
+
+test("one cancelled caller cannot cancel the other seat; a lone abort leaves no entry", async (t) => {
+  const { open, control } = fixture(t),
+    reader = await open();
+  const path = [0, 0, "Ac"];
+  control.waiting = true;
+  const first = new AbortController();
+  const left = reader.metricRange(path, 0, first.signal),
+    right = reader.metricRange(path, 1);
+  await tick();
+  first.abort();
+  await assert.rejects(left, { name: "AbortError" });
+  control.waiting = false;
+  assert.equal((await right).seat, 1);
+  assert.equal(control.subscribers, 2);
+  assert.equal((await reader.metricRange(path, 0)).evaluation.cacheHit, true);
+  const other = [0, 0, "As"];
+  const last = new AbortController();
+  control.waiting = true;
+  const task = reader.metricRange(other, 0, last.signal);
+  await tick();
+  last.abort();
+  await assert.rejects(task, { name: "AbortError" });
+  await tick();
+  control.waiting = false;
+  assert.equal((await reader.metricRange(other, 0)).evaluation.cacheHit, false);
+  assert.equal(control.subscribers, 6);
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+});
+
+test("a cancelled background job, incomplete EQ and mismatched policy never publish a complete pair", async (t) => {
+  const { open, control } = fixture(t),
+    reader = await open();
+  control.waiting = true;
+  await reader.rootEvaluation("start-root");
+  assert.equal((await reader.rootEvaluation("cancel")).status, "cancelled");
+  assert.equal(control.cancels, 2);
+  await reader.close();
+  control.cancels = 0;
+  control.waiting = false;
+  const fresh = await open();
+  assert.equal((await fresh.rootEvaluation("status")).status, "idle");
+  control.missing = true;
+  await assert.rejects(
+    fresh.metricRange([], 0),
+    /Invalid lazy-policy evidence/,
+  );
+  assert.equal((await fresh.rootEvaluation("status")).status, "idle");
+  control.missing = false;
+  control.mismatch = true;
+  await assert.rejects(
+    fresh.metricRange([], 0),
+    /Invalid lazy-policy evidence/,
+  );
+  assert.equal((await fresh.rootEvaluation("status")).status, "idle");
+});
+
+test("an unusable cache directory leaves the managed native reader functional", async (t) => {
+  const { open, dir, control } = fixture(t);
+  writeFileSync(join(dir, "policy-values"), "occupied");
+  const reader = await open();
+  assert.equal((await reader.rootEvaluation("start-root")).status, "complete");
+  assert.equal((await reader.metricRange([], 0)).rows[0].ev, 1);
+  await reader.close();
+  const reopened = await open();
+  assert.equal((await reopened.rootEvaluation("status")).status, "idle");
+  assert.equal((await reopened.metricRange([], 1)).evaluation.cacheHit, false);
+  assert.equal(control.workers, 2);
+  assert.equal(readFileSync(join(dir, "policy-values"), "utf8"), "occupied");
+});

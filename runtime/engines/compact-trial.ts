@@ -1,4 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
+import { packagedValueCache } from "./policy-value-cache.ts";
 import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,authenticatePolicyImport,assertRecoveredCpuPolicyTarget } from "./policy-publication.ts";
 import { isLazyPolicyArchive, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -183,6 +184,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     ? config.readers : undefined;
   const host = {
     ...(readers ? {readers} : {}),
+    ...(policyHost === packagedPolicyHost && policyHost?.evaluationProtocol === "fixed-policy-hybrid/1"
+      ? { valueCache: packagedValueCache(data, dep, pin, dist.files) } : {}),
     python,
     evaluationRoot: join(dep, "solver"),
     compact: true as const,

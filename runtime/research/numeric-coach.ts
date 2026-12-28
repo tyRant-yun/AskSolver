@@ -1,4 +1,5 @@
-import { valuePolicy } from "./coach-value-policy.ts";
+import { requestedValueLine, valuePolicy, verifiedDefense } from "./coach-value-policy.ts";
+import type { HarnessNodeIdentity } from "../../contracts/research-harness.ts";
 import { z } from "zod";
 import type { askAgent } from "../../contracts/research-agent.ts";
 import {
@@ -66,9 +67,86 @@ export function namesLaterStreet(question:string, boardLength:number) {
   return [...question.matchAll(streets)].some(([cue]) =>
     boardLength < (/^(?:转牌|turn)/iu.test(cue) ? 4 : 5));
 }
+// A check followed by a bet is a different decision even on the same board.
+// The model cannot supply a missing size. Translate only a single user-named
+// opening bet, in street-total cbb, and still require an exact menu match.
+export function defenseRequest(q: Question, raw: unknown) {
+  const origin = evidenceIdentity(raw);
+  const text = q.question.normalize("NFKC");
+  if (!origin || !q.focus || q.resultJobId || origin.actor !== 0 || origin.seat !== 0 ||
+      q.focus.seat !== 0 || q.focus.studyId !== origin.studyId || !same(q.focus.path, origin.path) ||
+      !origin.actions.includes("check") || theoryOnly.test(text) || namesLaterStreet(text, origin.board.length)) return;
+  const pot = z.object({ node: z.object({ potBb: z.number().positive() }) }).safeParse(raw).data?.node.potBb;
+  return defenseTerms(q, origin, pot);
+}
+
+// A spoken bet/call → deal → check/bet can begin at the previous street.
+// Authenticate each decision against this turn's actual menus and pot sizes.
+export function dealtDefense(q: Question, origin: HarnessNodeIdentity | undefined,
+  target: HarnessNodeIdentity, combo: string | undefined,
+  lookup: (path: HarnessNodeIdentity["path"]) => { id?: HarnessNodeIdentity; pot?: number }) {
+  const selected = specifiedTarget(q);
+  if (!origin || origin.actor !== 0 || origin.seat !== 0 || !q.focus || q.resultJobId ||
+      q.focus.seat !== 0 || q.focus.studyId !== origin.studyId || !same(q.focus.path, origin.path) ||
+      selected?.kind !== "combo" || theoryOnly.test(q.question) ||
+      !namesLaterStreet(q.question, origin.board.length) ||
+      !requestedValueLine(q.question, origin, target, combo, selected.combo, 0)) return false;
+  const path = target.path;
+  const suffix = path.slice(origin.path.length);
+  if (suffix.length !== 5 || typeof suffix[0] !== "number" || typeof suffix[1] !== "number" ||
+      suffix[2] !== target.board.at(-1) || typeof suffix[2] !== "string") return false;
+  const opening = q.question.normalize("NFKC").match(/(?:我|OOP|BB|I)?\s*(?:打|下注|bet)\s*(?:了|到|至|to)?\s*(\d+(?:\.\d+)?)\s*(?:bb)?[，,\s]*(?:他|对手|BTN|IP|villain|he)?\s*(?:跟|call)/iu);
+  if (!opening) return false;
+  const amount = Number(opening[1]) * 100;
+  if (origin.actions[suffix[0]] !== "bet-to:" + Math.round(amount) ||
+      Math.abs(amount - Math.round(amount)) > 1e-7) return false;
+  const caller = lookup(path.slice(0, -4)).id;
+  const start = lookup(path.slice(0, -2)), parent = lookup(path.slice(0, -1));
+  if (!caller || caller.actor !== 1 || caller.actions[suffix[1]] !== "call" ||
+      caller.contextId !== origin.contextId || !start.id || !start.pot || start.pot !== parent.pot) return false;
+  const terms = defenseTerms(q, start.id, start.pot);
+  return !!terms?.allowValues && verifiedDefense(start.id, parent.id, target, terms.bet);
+}
+
+function defenseTerms(q: Question, origin: HarnessNodeIdentity, pot?: number) {
+  const text = q.question.normalize("NFKC");
+  const continuation = /(?:过牌|\bcheck(?:ed)?\b)(.*)/isu.exec(text)?.[1];
+  if (!continuation || !/(?:下注|打(?!开)|下了|满池|\bbets?\b)/iu.test(continuation) ||
+      !/(?:跟|接|防|弃牌|对手|他|面对|\b(?:IP|BTN|call|defend|facing|villain|opponent)\b)/iu.test(continuation)) return;
+  const target = specifiedTarget(q);
+  if (target?.kind !== "combo") return;
+  const rules = valuePolicy(text);
+  const metric = requestedNumeric(text);
+  const need = metric?.metric === "ev" ||
+    /(?:能|该|可以|值得|要不要|应该|还能|还要|舍得|忍心).{0,4}(?:接|跟|防|扔|弃)|怎么防|如何防|\b(?:can|should|could|do)\s+(?:I|we)\s+(?:still\s+)?(?:call|defend|continue|fold)\b/iu.test(text);
+  const bets = [...continuation.matchAll(
+    /满池|(?:100\s*%|一倍)\s*底池|\b(?:bets?\s+(?:the\s+)?pot|pot[- ]sized? bet)\b|(?:打|下注|下了|bets?)\s*(?:了|到|至|to)?\s*(\d+(?:\.\d+)?)\s*(cbb|bb|%|成|倍)?(?![\dA-Za-z%成倍]|\.\d)/giu,
+  )];
+  const [, amount, unit] = bets[0] ?? [];
+  const scale = unit?.toLowerCase();
+  const fullPot = !amount || scale === "%" && Number(amount) === 100;
+  const cbb = fullPot
+    ? (pot ?? 0) * 100
+    : !scale || scale === "bb" ? Number(amount) * 100 : scale === "cbb" ? Number(amount) : 0;
+  const bet = bets.length === 1 && cbb > 0 && Number.isSafeInteger(Math.round(cbb)) &&
+    Math.abs(Math.round(cbb) - cbb) < 1e-7 &&
+    !/(?:或|(?:还是|和|[、/])\s*(?:半池|满池|\d)|不是|不到|超过|接近|大约|半满池|不打|没打|(?:\d|bb)\s*[-~–/至到]\s*\d|\b(?:or|about|not|half)\b)/iu.test(continuation)
+      ? "bet-to:" + Math.round(cbb) : undefined;
+  return {
+    bet, combo: target.combo, potBb: fullPot ? pot : undefined,
+    range: /范围|\brange\b/iu.test(text),
+    requireEv: metric?.metric === "ev",
+    allowValues: !!bet && need && !unsafe.test(text) &&
+      !/(?:我(?:是|在|坐)\s*|\bI(?:'m| am)\s+)(?:IP|BTN)\b/iu.test(text) &&
+      (!q.selection || q.selection.seat === origin.seat) &&
+      rules.ev.access === "on-demand" && rules.eq.access === "on-demand" &&
+      rules.ev.show && rules.eq.show && rules.ev.eager,
+  };
+}
+
 function asksCurrentValue(q: Question, raw: unknown) {
   const position=evidenceIdentity(raw);
-  if(position && namesLaterStreet(q.question,position.board.length))return false;
+  if(position && (namesLaterStreet(q.question,position.board.length) || defenseRequest(q,raw)))return false;
   return !!(
     requestedNumeric(q.question) &&
     q.focus &&

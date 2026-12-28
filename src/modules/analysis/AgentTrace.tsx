@@ -75,6 +75,10 @@ export function AgentTrace({ trace, children }: { trace: ResearchTrace; children
   const successful = trace.events.filter((e) => e.status === "ok");
   const knowledge = successful.flatMap((e) => e.knowledgeRefs ?? []);
   const failed = trace.events.length - successful.length;
+  // Count failed attempts without contradicting a later verified recovery.
+  const failureLabel = budget?.status === "complete" && !budget.missingEvidence?.length
+    ? reportText("次尝试失败")
+    : reportText("项未取得");
   const attempted = trace.events.some(
     (e) => e.operation === "theory.lookup" || e.operation === "theory.search",
   );
@@ -82,7 +86,7 @@ export function AgentTrace({ trace, children }: { trace: ResearchTrace; children
     <details className="rl-trace">
       <summary>
         <span>{reportText("证据来源 ·")} {trace.events.length} {reportText("项")}</span>
-        {failed > 0 && <span className="rl-trace-alert">{failed} {reportText("项未取得")}</span>}
+        {failed > 0 && <span className="rl-trace-alert">{failed} {failureLabel}</span>}
       </summary>
       {children}
       <div>
@@ -103,7 +107,7 @@ export function AgentTrace({ trace, children }: { trace: ResearchTrace; children
           {failed > 0 && (
             <span className="rl-trace-alert">
               {" "}
-              · {failed} {reportText("项未取得")}
+              · {failed} {failureLabel}
             </span>
           )}
         </span>

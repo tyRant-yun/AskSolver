@@ -13,7 +13,8 @@ import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
 import { StudyReader, OfflineReaderDeadline, type ManagedReaders } from "./offline-study-reader.ts";
 import {HybridReader,idleRoot,standaloneMetricError} from "./policy-hybrid-reader.ts";
 import {attributionProtocol,policyAttribution,projectAttribution} from "./policy-attribution.ts";
-import type {RootAction,RootState} from "../../contracts/solver/policy-evaluation.ts";
+import {policyRootState,type RootAction,type RootState} from "../../contracts/solver/policy-evaluation.ts";
+import type {PolicyValueCache,ValueLane} from "./policy-value-cache.ts";
 
 const profile = "fixed-policy-lazy/1";
 const physicalMetaSchema = studyMeta
@@ -111,11 +112,14 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-export type PolicyHost = { readers?: ManagedReaders; python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
+export type PolicyHost = { valueCache?:PolicyValueCache; readers?: ManagedReaders; python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
 type Node = z.infer<typeof nodeSchema>;
+type ValueReport = Metrics | z.infer<typeof equitySchema>;
+type Pair = { ranges: [ValueReport, ValueReport]; root?: RootState };
+type Flight = { controller: AbortController; waiters: number; task: Promise<Pair> };
 type Pending = { waiters: number; task: Promise<Metrics>; started: boolean };
 const invalid = (): never => {
   throw Error("Invalid lazy-policy evidence");
@@ -195,6 +199,7 @@ function checkRange(
       status === "ready" &&
       live &&
       (row.ev === null ||
+        (r.node.eq[seat] !== null && row.eq === null) ||
         (actor &&
           (!row.actionEv ||
             row.actionEv.length !== r.node.actions.length ||
@@ -206,6 +211,37 @@ function checkRange(
   if(status==="equity-ready"&&([...r.node.ev,...r.node.eqr].some(v=>v!==null)||Object.values(r.classes).some(c=>c.ev!==null||c.eqr!==null)))invalid();
 }
 
+// Bind the physical combo order, blockers, actor's ordered action menu,
+// strategy weights and compatible reach independently of numeric results.
+function strategyDigest(report: z.infer<typeof rangeSchema>) {
+  const { node, seat, jointMass, rows } = report;
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        node.gameId,
+        node.path,
+        node.board,
+        node.actor,
+        node.kind,
+        node.potBb,
+        node.absoluteReach,
+        node.actions,
+        node.frequencies,
+        seat,
+        jointMass,
+        rows.map((r) => [
+          r.combo,
+          r.handClass,
+          r.blocked,
+          r.reach,
+          r.opponentMass,
+          r.jointMass,
+          r.strategy,
+        ]),
+      ]),
+    )
+    .digest("hex");
+}
 /** Explicit opt-in adapter for authenticated prototype archives.
  *  Registration is explicitly opt-in (not a default save route). A separately pinned host
  *  selects executable and source; no renderer can supply either. */
@@ -214,6 +250,10 @@ export class PolicyArchiveReader {
   private strategyTail:Promise<unknown>=Promise.resolve();
   private strategyIdle?:ReturnType<typeof setTimeout>;
   private originalStamp:string;
+  private readonly cache?:PolicyValueCache;
+  private readonly identity:string;
+  private readonly flights=new Map<string,Flight>();
+  private readonly strategyDigests=new Map<string,string>();
   private strategyUsers=0;
   private rootUsers=0;
   private unregisterPressure?:()=>void;
@@ -221,6 +261,7 @@ export class PolicyArchiveReader {
   private worker?: StudyReader;
   private hybrid?:HybridReader;
   private rootSnapshot?:RootState;
+  private retainedJob?:string;
   private hybridForeground=0;
   private idle?: ReturnType<typeof setTimeout>;
   private closed = false;
@@ -237,6 +278,14 @@ export class PolicyArchiveReader {
     reader: StudyReader, private readonly deadlineMs:number, private readonly window:boolean,
   ) {
     this.strategy = reader; this.originalStamp=this.stamp();
+    // The authenticated manifest commits the game, both input ranges,
+    // topology, ordered strategy blocks and each compressed chunk digest.
+    // Also require the same file generation: no full scan on lazy open.
+    this.identity=createHash("sha256").update(JSON.stringify([
+      entry.manifestSha256,this.originalStamp,meta,
+    ])).digest("hex");
+    if(this.supportsHybrid()&&!meta.nodeLock&&!meta.quality?.solution)
+      this.cache=host.valueCache;
   }
   static async open(host: PolicyHost, entry: Entry, deadlineMs=30_000) {
     const layout=policyArchiveLayout(entry.archive,entry.manifestSha256);
@@ -269,6 +318,7 @@ export class PolicyArchiveReader {
     // Unbind only a completely idle lease. Each queued call counts as a
     // user before its first await. A paused root owns its own checkpoints.
     if(this.closed)return;
+    this.strategyDigests.clear();
     if(!this.strategyUsers && this.strategyIdle)void this.releaseStrategy();
     if(this.idle && !this.rootUsers && !this.hybridForeground && !this.pending.size &&
        !this.running && !this.hybrid?.protectsRoot())void this.stopMetrics();
@@ -324,6 +374,11 @@ export class PolicyArchiveReader {
     exactPath(r.node, this.meta, snapshot);
     checkRange(r, seat, "deferred");
     this.check();
+    if(this.cache){
+      const key=JSON.stringify([snapshot,seat]);
+      if(this.strategyDigests.size>=16)this.strategyDigests.delete(this.strategyDigests.keys().next().value!);
+      this.strategyDigests.set(key,strategyDigest(r));
+    }
     return r;
   }
   async chanceMenu(path: Path) {
@@ -425,6 +480,7 @@ export class PolicyArchiveReader {
     if (!hybrid || this.idle || this.hybridForeground || this.rootUsers) return;
     const timer = this.idle = setTimeout(async () => {
       const state = await hybrid.rootCommand("status").catch(() => undefined);
+      if(state?.status==="complete"&&this.hybrid===hybrid)await this.saveRoot(hybrid,state);
       if (this.idle !== timer || this.hybrid !== hybrid) return;
       this.idle = undefined;
       if (this.hybridForeground || this.rootUsers) return;
@@ -453,7 +509,7 @@ export class PolicyArchiveReader {
         try{
           await worker.start();
           this.check();
-          this.hybrid=new HybridReader(worker,this.entry.manifestSha256,this.host.metricDeadlineMs??120_000);
+          this.hybrid=new HybridReader(worker,this.entry.manifestSha256,this.host.metricDeadlineMs??120_000,!!this.cache);
         }catch(e){await this.stopMetrics();throw e;}
       }
       return this.hybrid;
@@ -464,12 +520,7 @@ export class PolicyArchiveReader {
   private async hybridRange<T extends z.infer<typeof metricSchema>|z.infer<typeof equitySchema>|z.infer<typeof policyAttribution>>(
     schema:z.ZodType<T>,path:Path,seat:0|1,lane:"values"|"equity"|"attribution",signal?:AbortSignal
   ):Promise<T>{
-    this.check();signal?.throwIfAborted();
-    if(this.hybridForeground>=4||pendingGlobal>=8)throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"BUSY"});
-    this.hybridForeground++;pendingGlobal++;
-    let hybrid: HybridReader | undefined;
-    try{
-      hybrid=await this.acquireHybrid(signal);
+    return this.withHybrid(async hybrid=>{
       const r=await hybrid.read(schema,[...path],seat,lane,signal);
       const version = this.metricVersions.get(lane);
       if (version && version !== r.evaluation.evaluatorSha256)
@@ -485,22 +536,229 @@ export class PolicyArchiveReader {
       }
       this.check();
       return r;
-    }catch(e){
+    },signal);
+  }
+  private async withHybrid<T>(read: (hybrid: HybridReader) => Promise<T>, signal?: AbortSignal) {
+    this.check();
+    signal?.throwIfAborted();
+    if (this.hybridForeground >= 4 || pendingGlobal >= 8)
+      throw Object.assign(Error("Fixed-policy evaluator busy"), { code: "BUSY" });
+    this.hybridForeground++;
+    pendingGlobal++;
+    let hybrid: HybridReader | undefined;
+    try {
+      hybrid = await this.acquireHybrid(signal);
+      return await read(hybrid);
+    } catch (e) {
       signal?.throwIfAborted();
-      if(hybrid && hybrid !== this.hybrid)throw Object.assign(Error("Fixed-policy reader replaced"),{code:"POLICY_VALUE_CANCELLED"});
-      if((e as {code?:string}).code==="POLICY_VALUE_IDENTITY")await this.stopMetrics();
+      if (hybrid && hybrid !== this.hybrid)
+        throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
+      if ((e as { code?: string }).code === "POLICY_VALUE_IDENTITY") await this.stopMetrics();
       throw hybridFailure(e);
-    }finally{
-      this.hybridForeground--;pendingGlobal--;
+    } finally {
+      this.hybridForeground--;
+      pendingGlobal--;
       this.armHybridIdle();
     }
   }
-  async equityRange(path:Path,seat:0|1,signal?:AbortSignal){
-    return this.hybridRange(equitySchema,path,seat,"equity",signal);
+  // Persist the two projections together. Core computes them in one job.
+  // Never mix the independent reached-equity method with value-lane EQ.
+  private validatePair(pair: Pair, path: Path, lane: ValueLane) {
+    const evaluator = this.cache!.evaluators[lane];
+    const version = this.metricVersions.get(lane);
+    if (version && version !== evaluator) invalid();
+    for (const seat of [0, 1] as const) {
+      const report = pair.ranges[seat];
+      const { node, evaluation, rows } = report;
+      exactPath(node, this.meta, path);
+      checkRange(report, seat, lane === "values" ? "ready" : "equity-ready");
+      if (
+        node.kind !== "decision" ||
+        node.absoluteReach <= 0 ||
+        report.jointMass <= 0 ||
+        evaluation.method !==
+          (lane === "values" ? "fixed-subtree-native/1" : "fixed-reached-equity-native/1") ||
+        evaluation.archiveSha256 !== this.entry.manifestSha256 ||
+        evaluation.evaluatorSha256 !== evaluator ||
+        node.eq[seat] === null ||
+        (lane === "values" && node.ev[seat] === null) ||
+        new Set(rows.map((r) => r.combo)).size !== rows.length ||
+        !rows.some((r) => r.jointMass > 0) ||
+        rows.some((r) =>
+          r.jointMass > 0
+            ? r.eq === null
+            : r.ev !== null ||
+              r.eq !== null ||
+              r.eqr !== null ||
+              r.actionEv !== null ||
+              r.bestEvBb !== null ||
+              r.actionLossBb !== null ||
+              r.strategyLossBb !== null,
+        )
+      )
+        invalid();
+    }
+    const [first, second] = pair.ranges;
+    if (JSON.stringify(first.node) !== JSON.stringify(second.node)) invalid();
+    if (!path.length && lane === "values") {
+      const state = pair.root;
+      if (
+        !state ||
+        state.status !== "complete" ||
+        state.error !== null ||
+        state.bankProgress.completed !== state.bankProgress.total ||
+        state.archiveSha256 !== this.entry.manifestSha256 ||
+        state.evaluatorSha256 !== evaluator ||
+        state.readiness.ev !== "ready" ||
+        state.readiness.equity !== "ready" ||
+        state.readiness["action-ev"] !== (first.node.actor === 0 ? "ready" : "not-applicable")
+      )
+        invalid();
+    } else if (pair.root) invalid();
+  }
+  private restore(key: string, path: Path, lane: ValueLane): Pair | undefined {
+    const raw = this.cache!.read(key);
+    if (raw === undefined) return;
+    try {
+      const schema = lane === "values" ? metricSchema : equitySchema;
+      const pair = z
+        .object({ ranges: z.tuple([schema, schema]), root: policyRootState.optional() })
+        .strict()
+        .parse(raw);
+      this.validatePair(pair, path, lane);
+      this.check();
+      for (const report of pair.ranges) report.evaluation.cacheHit = true;
+      this.metricVersions.set(lane, this.cache!.evaluators[lane]);
+      return pair;
+    } catch {
+      return;
+    }
+  }
+
+  private async collectPair(
+    hybrid: HybridReader,
+    key: string,
+    path: Path,
+    lane: ValueLane,
+    signal: AbortSignal,
+    background: boolean,
+  ): Promise<Pair> {
+    const pair = await hybrid.readPair<ValueReport>(
+      lane === "values" ? metricSchema : equitySchema,
+      path,
+      lane,
+      signal,
+      background,
+    );
+    signal.throwIfAborted();
+    this.check();
+    if (hybrid !== this.hybrid)
+      throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
+    for (const seat of [0, 1] as const) {
+      const r = pair.ranges[seat];
+      exactPath(r.node, this.meta, path);
+      checkRange(r, seat, lane === "values" ? "ready" : "equity-ready");
+      const version = this.metricVersions.get(lane);
+      if (version && version !== r.evaluation.evaluatorSha256)
+        throw Object.assign(Error("Policy evaluator changed"), { code: "POLICY_VALUE_IDENTITY" });
+      this.metricVersions.set(lane, r.evaluation.evaluatorSha256);
+    }
+
+    // A partial or unsupported native report is still returned to its
+    // caller as-is, but cannot become durable evidence of completeness.
+    try {
+      this.validatePair(pair, path, lane);
+    } catch {
+      return pair;
+    }
+    // Before authenticating a new record, compare both projections with
+    // the separate lazy reader. A warm hit needs no additional worker.
+    for (const seat of [0, 1] as const) {
+      const id = JSON.stringify([path, seat]);
+      let expected = this.strategyDigests.get(id);
+      if (!expected) {
+        const source = await this.range(path, seat).catch(() => undefined);
+        signal.throwIfAborted();
+        this.check();
+        if (!source) return pair;
+        expected = this.strategyDigests.get(id) ?? strategyDigest(source);
+      }
+      if (strategyDigest(pair.ranges[seat]) !== expected) invalid();
+    }
+    this.check();
+    if (hybrid === this.hybrid) this.cache!.write(key, pair);
+    return pair;
+  }
+
+  private async pairedRange(
+    path: Path,
+    seat: 0 | 1,
+    lane: ValueLane,
+    signal?: AbortSignal,
+    completed?: HybridReader,
+  ) {
+    this.check();
+    signal?.throwIfAborted();
+    const key = this.cache!.key(this.identity, path, lane);
+    let flight = this.flights.get(key);
+    if (flight && flight.waiters >= 8 && !completed)
+      throw Object.assign(Error("Fixed-policy evaluator busy"), { code: "BUSY" });
+    if (!flight || flight.controller.signal.aborted) {
+      const hit = this.restore(key, path, lane);
+      if (hit) return hit.ranges[seat];
+      const controller = new AbortController();
+      const run = (hybrid: HybridReader) =>
+        this.collectPair(hybrid, key, path, lane, controller.signal, !!completed);
+      const task = completed ? run(completed) : this.withHybrid(run, controller.signal);
+      flight = { controller, task, waiters: 0 };
+      this.flights.set(key, flight);
+      const done = () => {
+        if (this.flights.get(key) === flight) this.flights.delete(key);
+        controller.abort();
+      };
+      void task.then(done, done);
+    }
+    flight.waiters++;
+    let cancel: (() => void) | undefined;
+    try {
+      const aborted = new Promise<never>((_, reject) => {
+        if (signal) {
+          cancel = () => reject(signal.reason);
+          signal.addEventListener("abort", cancel, { once: true });
+          if (signal.aborted) cancel();
+        }
+      });
+      const result = await Promise.race([flight.task, aborted]);
+      signal?.throwIfAborted();
+      this.check();
+      return structuredClone(result.ranges[seat]);
+    } finally {
+      if (cancel) signal?.removeEventListener("abort", cancel);
+      flight.waiters--;
+      if (!flight.waiters) flight.controller.abort();
+    }
+  }
+  private async saveRoot(hybrid: HybridReader, state: RootState) {
+    if (!this.cache || !state.jobId || state.jobId === this.retainedJob) return;
+    // Remain on this worker, even if another study is becoming active.
+    // Failure to retain a completed job never changes its native status.
+    await this.pairedRange([], 0, "values", undefined, hybrid).catch(() => {});
+    // Read-only or full disks must not cause repeated result extraction on every status poll.
+    this.retainedJob = state.jobId;
+  }
+  async equityRange(path: Path, seat: 0 | 1, signal?: AbortSignal) {
+    if (this.cache)
+      return this.pairedRange([...path], seat, "equity", signal) as Promise<z.infer<typeof equitySchema>>;
+    return this.hybridRange(equitySchema, path, seat, "equity", signal);
   }
   async rootEvaluation(action:RootAction):Promise<RootState>{
     this.check();
     if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
+    if(this.cache&&!this.hybrid?.protectsRoot()){
+      const key=this.cache.key(this.identity,[],"values");
+      const hit=this.restore(key,[],"values");
+      if(hit?.root)return hit.root;
+    }
     if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
     this.rootUsers++;
     try {
@@ -508,6 +766,7 @@ export class PolicyArchiveReader {
       // Status polls observe the cache without extending its lifetime.
       if (action !== "status") this.clearIdle();
       const next = await hybrid.rootCommand(action);
+      if(next.status==="complete"&&this.hybrid===hybrid)await this.saveRoot(hybrid,next);
       this.check();
       if (hybrid !== this.hybrid) return this.rootSnapshot ?? idleRoot(this.entry.manifestSha256);
       if (next.status !== "idle" || !this.rootSnapshot) this.rootSnapshot = next;
@@ -526,6 +785,7 @@ export class PolicyArchiveReader {
   ): Promise<Metrics> {
     this.check();
     signal?.throwIfAborted();
+    if(this.cache)return this.pairedRange([...path],seat,"values",signal) as Promise<Metrics>;
     if(this.supportsHybrid())return this.hybridRange(metricSchema,path,seat,"values",signal);
     const snapshot = [...path],
       key = JSON.stringify([snapshot, seat]);
@@ -621,6 +881,7 @@ export class PolicyArchiveReader {
     if (this.closed) return;
     this.closed = true;
     this.unregisterPressure?.();
+    for(const flight of this.flights.values())flight.controller.abort();
     await Promise.all([this.releaseStrategy(), this.stopMetrics()]);
     await this.strategyTail;
   }

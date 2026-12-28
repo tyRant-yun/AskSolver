@@ -58,6 +58,15 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
       ) : (
         <>
           <b>{t("本轮未完整回答", "This answer is incomplete")}</b>
+          {missing.includes("DEFENSE_HAND_UNAVAILABLE") && (
+            <div>{t("未核实这手牌在所问下注后的策略。", "This hand’s strategy facing the requested bet is unverified.")}</div>
+          )}
+          {missing.includes("DEFENSE_RANGE_UNAVAILABLE") && (
+            <div>{t("未核实面对该下注的全范围频率。", "Range frequencies facing that bet are unverified.")}</div>
+          )}
+          {missing.includes("DISPLAY_UNCONFIRMED") && (
+            <div>{t("未确认工作台已展示目标手牌。", "The workbench did not confirm display of the requested hand.")}</div>
+          )}
           {groupsMissing && (
             <div>
               {t(
@@ -84,7 +93,9 @@ export function CoachCoverageNotice({ coverage }: { coverage: CoachCoverage }) {
           )}
           {valuesMissing && !groupValuesMissing && (
             <div>
-              {missing.includes("VALUE_ABSENT_IN_ARCHIVE")
+              {missing.includes("VALUE_ACTION_UNAVAILABLE")
+                ? t("目标节点的行动 EV 未核实，不能从频率推算。", "Action EV at the requested decision is unverified and cannot be inferred from frequencies.")
+                : missing.includes("VALUE_ABSENT_IN_ARCHIVE")
                 ? t(
                     "此档未提供所需价值数据。",
                     "The archive does not provide the requested values.",

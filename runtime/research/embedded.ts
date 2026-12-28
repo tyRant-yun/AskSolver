@@ -5,7 +5,7 @@ import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
 import {closeReportEv, EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
-import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine} from "./coach-value-policy.ts";
+import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine,verifiedDefense} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
 import {groupRequirements} from "./coach-group-requirements.ts";
 import {specifiedTarget} from "./action-coach-coverage.ts";
@@ -72,13 +72,13 @@ import { secretText, sameImmutable } from "./turn-recovery.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import {currentNumericPlan,requestedNumeric,storedValueCheck,numericProof} from "./numeric-coach.ts";
+import {dealtDefense,defenseRequest,currentNumericPlan,requestedNumeric,storedValueCheck,numericProof} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
 import { bothRangePlan,verifiedStep } from "./agent-steps.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
-import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,confirmsReadMenu} from "./turn-recovery.ts";
+import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,confirmsReadMenu,readCoverageKey} from "./turn-recovery.ts";
 import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
@@ -483,7 +483,9 @@ export function embeddedAgent(
     let basis: unknown[] | undefined;
     let contributions: string | undefined;
     const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
+    const decisionPots = new Map<string,number>();
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
+    let latestHand:unknown;
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
@@ -494,6 +496,23 @@ export function embeddedAgent(
       show: async (target, path) => {
         check();
         const id = randomUUID();
+        // A strategy-only ACK intentionally suppresses automatic values. When
+        // this turn already verified the exact hand and evaluator, ask the UI
+        // to render that proof and revalidate it after the ACK, just as for EV.
+        const expected = target.proofTarget;
+        if (expected?.panel === "strategy" && expected.combo && latestHand &&
+          !lifecycle?.recovery && rules.ev.show && rules.eq.show &&
+          rules.ev.access === "on-demand" && rules.eq.access === "on-demand" &&
+          expected.identity.valueAvailability === "deferred") {
+          const hand = latestHand as {combo?:string; actionEv?:unknown; eq?:number; ev?:number};
+          const ready = evidenceIdentity(latestHand, expected.identity.seat);
+          if (ready?.valueAvailability === "fixed-policy-ready" &&
+            sameImmutable(ready, expected.identity) && keyOf(hand.combo) === keyOf(expected.combo) &&
+            Number.isFinite(hand.ev) && Number.isFinite(hand.eq) && Array.isArray(hand.actionEv) &&
+            hand.actionEv.length === ready.actions.length && hand.actionEv.every(Number.isFinite)) {
+            target = { ...target, proofTarget: { ...expected, identity: ready } };
+          }
+        }
         const parsed=target.proofTarget?presentationTarget.safeParse(target.proofTarget):undefined;
         if(parsed&&!parsed.success)throw problem("EVIDENCE_MISMATCH","Invalid authenticated display target.");
         const proof=parsed?.data;
@@ -583,7 +602,7 @@ export function embeddedAgent(
               // This is the real post-display view.current read, including any
               // selected combo. Reuse that exact receipt in executeTool below.
               checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard,
-                verifyEvDisplay:proof.panel==="ev" || proof.panel==="ranges" && proof.identity.valueAvailability==="archived-ready"}),
+                verifyEvDisplay:proof.panel==="ev" || proof.panel==="strategy" && proof.identity.valueAvailability==="fixed-policy-ready" || proof.panel==="ranges" && proof.identity.valueAvailability==="archived-ready"}),
               cancelled,
             ]);
             verifyGuard();
@@ -875,9 +894,9 @@ export function embeddedAgent(
       ? hash([lifecycle.scope,q.focus,q.selection??null,currentIdentity,origin?.assessment??null,origin?.harnessSourceQuality??null,origin?.lockReference?.sourcePolicySha256??null]) : undefined;
     // Never inspect the saved receipt on a no-read turn, even to count a hit.
     if(!sessionKey||sessionKey!==receiptCache?.session)receiptCache=undefined;
-    let latestHand:unknown;
     let verifiedEquity:number|undefined;
-    let supplementFailed=false;
+    const failedSupplements = new Set<string>();
+    const defense = defenseRequest(q,current);
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
@@ -950,8 +969,20 @@ export function embeddedAgent(
           requestedValueLine(q.question,currentIdentity,
             inspected,
             valueInput.combo,selected.combo,valueInput.seat);
-        if(explicitRunout)numericIdentity=inspected;
-        if(!explicitRunout&&name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
+        const defenseRead = scenario==="resolved-combo-line" && name==="combo.inspect" &&
+          !lifecycle?.recovery && local.revision===initialRevision && valueInput.seat===0 &&
+          valueInput.includeValues && inspected && dealtDefense(q,currentIdentity,inspected,valueInput.combo,path=>{
+            const key=hash([inspected.studyId,path]);
+            return {id:verifiedDecisions.get(key), pot:decisionPots.get(key)};
+          }) || scenario==="defense-line" && name==="combo.inspect" &&
+          valueInput.includeValues && defense?.allowValues && !lifecycle?.recovery &&
+          local.revision===initialRevision && valueInput.seat===currentIdentity?.seat &&
+          keyOf(valueInput.combo)===keyOf(defense.combo) && inspected &&
+          (inspected.archiveKind==="policy-lossless-1" && ["deferred","fixed-policy-ready"].includes(inspected.valueAvailability) ||
+           inspected.archiveKind==="legacy-valued" && ["stored-deferred","archived-ready"].includes(inspected.valueAvailability)) &&
+          verifiedDefense(currentIdentity,verifiedDecisions.get(hash([inspected.studyId,inspected.path.slice(0,-1)])),inspected,defense.bet);
+        if(explicitRunout || defenseRead)numericIdentity=inspected;
+        if(!explicitRunout&&!defenseRead&&name!=="range.lineage"&&!(name==="view.show"&&(valueInput as {panel?:string}).panel==="report")&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
             hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
             (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
@@ -1100,6 +1131,13 @@ export function embeddedAgent(
         budget.reused();
         reusedValues.add(hash(valid.data));
       }
+      // Validate before collecting visuals or publishing the receipt, including
+      // archived values and a strategy-only fallback after a failed evaluation.
+      if(result.ok && scenario==="defense-line" && name==="combo.inspect"){
+        const id=evidenceIdentity(result.data,valueInput.seat);
+        if(!inspected || !id || !sameImmutable(inspected,id))
+          return {ok:false,code:"EVIDENCE_MISMATCH",message:"The inspected defense decision changed."};
+      }
       if(result.ok && name==="combo.inspect" && valueInput.includeValues && numericIdentity && currentPolicy){
         // Supplementary and requested values must identify the same physical
         // policy, actor, hand and evaluator as a direct numeric answer.
@@ -1117,7 +1155,7 @@ export function embeddedAgent(
       }
       if(result.ok && lane==="ev" && currentPolicy && !requestedValue && name!=="node.compare"){
         const id=evidenceIdentity(result.data);
-        if(!id||!currentIdentity||!sameImmutable(currentIdentity,id)||id.valueAvailability!=="fixed-policy-ready")
+        if(!id||!numericIdentity||!sameImmutable(numericIdentity,id)||id.valueAvailability!=="fixed-policy-ready")
           result={ok:false,code:"EVIDENCE_MISMATCH",message:"Supplementary value does not match the current strategy."};
       }
       let sheetChart: unknown;
@@ -1359,10 +1397,26 @@ export function embeddedAgent(
       }
       if(result.ok && name==="node.inspect" && verifiedDecisions.size<64){
         const node=evidenceIdentity(result.data);
-        if(node?.kind==="decision")verifiedDecisions.set(hash([node.studyId,node.path]),node);
+        if(node?.kind==="decision"){
+          const key=hash([node.studyId,node.path]);
+          verifiedDecisions.set(key,node);
+          const pot=(result.data as {potBb?:number}).potBb;
+          if(typeof pot==="number" && Number.isFinite(pot) && pot>0)decisionPots.set(key,pot);
+          else decisionPots.delete(key);
+        }
       }
-      if(!result.ok&&!requestedValue&&input&&valueLane(name,input,currentPolicy))supplementFailed=true;
-      if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
+      if(readOperations.has(name)){
+        const key=readCoverageKey(name,input);
+        if(result.ok) {
+          failedReads.delete(key);
+          if(failedReads.size && name==="combo.inspect" && (result.data as {strategy?:unknown}).strategy)
+            failedReads.delete(readCoverageKey(name,input,true));
+          failedSupplements.delete(key);
+        } else {
+          if(failedReads.size<32)failedReads.set(key,result.code);
+          if(!requestedValue&&input&&valueLane(name,input,currentPolicy))failedSupplements.add(key);
+        }
+      }
       if (name === "theory.lookup" || name === "theory.search")
         knowledge.collect(result);
       const revision = references.some(
@@ -1671,8 +1725,18 @@ export function embeddedAgent(
       ]
         .join("\n")
         .slice(0, 3000);
-      if(limitedOutput || supplementFailed && !requestedValue){
-        const localFacts=local.revision===initialRevision?visibleStrategy(q,current,rules,latestHand,verifiedEquity):undefined;
+      const missingAction = defense && budget.receipt().missingEvidence?.includes("VALUE_ACTION_UNAVAILABLE");
+      if(limitedOutput || missingAction || failedSupplements.size && !requestedValue){
+        // For a downstream decision the initial hand is never a substitute.
+        // Format only the authenticated target row under restricted output.
+        const handId = evidenceIdentity(latestHand);
+        let localFacts: string | undefined;
+        if (defense && handId && q.focus &&
+            verifiedDefense(currentIdentity,verifiedDecisions.get(hash([handId.studyId,handId.path.slice(0,-1)])),handId,defense.bet)) {
+          const focus = {...q.focus, path:handId.path, combo:defense.combo};
+          localFacts=visibleStrategy({...q,focus},latestHand,rules,latestHand,undefined,defense.range);
+        } else if (!defense && local.revision===initialRevision)
+          localFacts=visibleStrategy(q,current,rules,latestHand,verifiedEquity);
         if(limitedOutput || localFacts){
           if(card)tickets.reject(card.id);
           const en=q.uiLocale==="en";
@@ -1680,7 +1744,10 @@ export function embeddedAgent(
           // Do not expose unreviewed numerical prose or model-supplied cards.
           const teaching=limitedOutput && !rules.frequencyOnly && localFacts &&
             !/[0-9%‰￥$]|\b(?:ev|eq|equity|value|bb)\b|期望|权益|胜率|价值|收益|亏损|盲注|筹码|底池单位/iu.test(answer) ? "\n"+answer : "";
-          return {answer:reply+teaching+(limitedOutput?"":en?"\nSupplementary values could not be verified.":"\n补充数值未能核实。"),context,trace:snapshot()};
+          const limitation = missingAction
+            ? en ? "\nAction EV at the requested decision is unverified." : "\n目标节点的行动 EV 未核实。"
+            : limitedOutput ? "" : en ? "\nSupplementary values could not be verified." : "\n补充数值未能核实。";
+          return {answer:reply+teaching+limitation,context,trace:snapshot()};
         }
       }
       // A failed value request may still show the original strategy, but only

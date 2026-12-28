@@ -180,7 +180,7 @@ export function splitAnswerLead(text: string): { lead: string; rest: string } {
 
 // Evidence should support a complete thought rather than interrupt a section.
 // With an explicit opening heading, keep its whole section before the first
-// selected figure. Otherwise use up to two compact opening paragraphs.
+// selected figure. Keep a compact explanation together, including its takeaway.
 // Without a safe block boundary, let the full answer precede the figure.
 export function splitAnswerForPresentation(text: string): {
   lead: string;
@@ -198,16 +198,14 @@ export function splitAnswerForPresentation(text: string): {
       if (end < 0) return whole;
     } else if (tokens[first].type === "paragraph") {
       end = first + 1;
-      while (tokens[end]?.type === "space") end++;
-      if (
-        tokens[end]?.type === "paragraph" &&
-        tokens
-          .slice(0, end + 1)
-          .map((t) => t.raw)
-          .join("").length <= 500
-      )
-        end++;
-      else end = first + 1;
+      let size = tokens[first].raw.length;
+      for (let i = end; i < tokens.length; i++) {
+        size += tokens[i].raw.length;
+        if (size > 500) break;
+        if (tokens[i].type === "space") continue;
+        if (tokens[i].type !== "paragraph") break;
+        end = i + 1;
+      }
     } else return whole;
     const raw = tokens
       .slice(0, end)

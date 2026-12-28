@@ -113,12 +113,12 @@ export function AgentResult({
   const hasVisuals = visuals.length > 0 || groupCards.length>0;
   const { lead, rest } =
     (hasVisuals || rich) && !error
-      ? proseFirst
+      ? proseFirst || text.trim().length <= 500
         ? splitAnswerForPresentation(text)
         : splitAnswerLead(text)
       : { lead: "", rest: text };
   const short = !lead && text.trim().length <= 320;
-  const front = lead || (short || proseFirst ? text : "");
+  const front = lead || (text.trim().length <= 500 || proseFirst ? text : "");
   const afterLead = coverage?.observed && !!front && front.length <= 500;
   const remaining = lead ? rest : front ? "" : text;
   const sections = answerSections(remaining);

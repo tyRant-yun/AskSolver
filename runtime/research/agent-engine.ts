@@ -19,7 +19,7 @@ import {
   type ResearchOperation,
   type ResearchReply,
 } from "../../contracts/research.ts";
-import { lineGuidance, lineTool, readDecisionLine, withoutDisplayClaims } from "./agent-line-read.ts";
+import { defenseReading, lineGuidance, lineTool, readDecisionLine, withoutDisplayClaims } from "./agent-line-read.ts";
 import { displayInput, resolveLine } from "./agent-line.ts";
 import { descriptions } from "../agent/client.ts";
 import { bothRangePlan, rangeSummary } from "./agent-steps.ts";
@@ -36,7 +36,7 @@ import {specifiedTarget,actionCoachNeed,checkActionCoachReceipt,actionCoachGapTe
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,requestsPreview,wireBreakdown} from "./coach-wire-catalog.ts";
-import {requestedNumeric,currentNumericPlan,storedValueCheck,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
+import {defenseRequest,requestedNumeric,currentNumericPlan,storedValueCheck,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -337,14 +337,24 @@ export async function runAgent(
   const lineOrigin=origin && origin.studyId===q.focus?.studyId && JSON.stringify(origin.path)===JSON.stringify(q.focus.path)
     ? origin : undefined;
   const lineSubject = lineOrigin ? specifiedTarget(q) : undefined;
+  const defense = lineOrigin ? defenseRequest(q, evidence) : undefined;
   const allowGroupValues = valueRules.ev.access==="on-demand" && valueRules.eq.access==="on-demand" &&
     ((!q.focus?.combo && lineSubject?.kind!=="combo") || !!requestedNumeric(q.question));
-  const noDisplay = /(?:别|不要|无需|不用|不必|禁止|不想|don't|do not|never|without).{0,12}(?:调出|展示|打开|切换|open|show|display)|只读|read.only/i.test(q.question);
+  const noDisplay = /(?:别|不要|无需|不用|不必|禁止|不想|不许|不需|不能|don't|do not|never|without).{0,12}(?:调出|调到|展示|打开|点开|切换|切到|切屏|跳转|跳到|放(?:在)?一起|并排|open|show|display|switch)|只读|read.only/i.test(q.question);
+  const handNavigation = /(?:调到|切到|跳到)(?:这里|这儿|这个节点|这条线)|点开(?:这手|看看|[。！？.!?]|$)/u.test(q.question);
+  const groupNavigation = /策略分组|分组策略|分组面板|放(?:在)?一起看|并排(?:展示|看)|side.by.side|strategy groups?/iu.test(q.question);
   const wantsDisplay = !noDisplay && valueRules.ev.show && valueRules.eq.show &&
-    /(?:调出|展示|打开|切换到|带我看|\b(?:open|show me|display|bring up)\b)/i.test(q.question);
+    (handNavigation || /(?:调出|展示|打开|切换到|带我看|放(?:在)?一起看|并排(?:展示|看)|\b(?:open|show me|display|bring up)\b)/i.test(q.question));
   // A provider may still emit a separate view_show for the same line in
   // the batch. Never render twice or replay an earlier ACK as a live one.
   const lineDisplays = new Set<string>();
+  const defenseLine = defense?.bet && lineOrigin ? {
+    studyId: lineOrigin.studyId, start: "current", path: ["OOP:check", "IP:" + defense.bet],
+    seat: 0, read: "combo", combo: defense.combo, includeValues: defense.allowValues,
+    show: wantsDisplay && valueRules.ev.access==="on-demand" && valueRules.eq.access==="on-demand",
+  } : undefined;
+  let defenseKey = "", defenseValues = false, defenseRange = false;
+  let defenseValueRequested = !!defense?.requireEv;
   function displayKey(input: unknown) {
     const at = operations["view.show"].parse(input);
     return JSON.stringify([at.studyId, at.path, at.panel, at.seat, at.combo?.match(/../g)?.sort(), at.hand]);
@@ -438,6 +448,7 @@ export async function runAgent(
   let explored = false;
   const cached = new Map<string, ResearchReply>();
   let displayChanged = false;
+  let groupShown = false;
   const publicFacts=new Map<string,{operation:string,data:unknown}>();
   let publicFactBytes=0,recoverySynthesis=false;
   function retain(name:string,input:unknown,result:ResearchReply,projected?:unknown){
@@ -451,6 +462,10 @@ export async function runAgent(
   }
   const receiptsSeen = new Set<string>();
   const callIdsSeen = new Set<string>();
+  // A denied or impossible line cannot improve by resending the exact same
+  // arguments. Transient service failures, a changed size, mode or display
+  // flag still go through live validation. No successful data or ACK is cached.
+  const rejectedLines = new Map<string, Extract<ResearchReply, {ok:false}>>();
   const immutableReads = new Set([
     "node_inspect",
     "node_compare",
@@ -478,7 +493,7 @@ export async function runAgent(
   }
   function readKey(call: z.infer<typeof toolCall>) {
     // Action response binds two physical nodes; always reauthenticate via the dedicated live service rather than memoizing only one identity.
-    if (call.function.name==="action_response"||!immutableReads.has(call.function.name)) return undefined;
+    if (call.function.name!==lineTool.function.name && !immutableReads.has(call.function.name)) return undefined;
     try {
       return (
         call.function.name +
@@ -584,6 +599,14 @@ export async function runAgent(
     if (primary === "combo.inspect" || primary === "combo.contributions") {
       const key = identity(typeof input === "string" ? JSON.parse(input) : input);
       if (key) reads.add(key);
+      if (key && defense && lineOrigin && primary === "combo.inspect") {
+        const checked = defenseReading(lineOrigin, defense, result.data);
+        if (checked && (!defenseKey || defenseKey === key)) {
+          defenseKey = key;
+          defenseRange ||= checked.range;
+          defenseValues ||= checked.actionEv;
+        }
+      }
       if (key && primary === "combo.contributions") parts.add(key);
     }
     if (primary === "view.show") {
@@ -622,7 +645,20 @@ export async function runAgent(
     if(numericResult.ok&&numericReceipt.data)budget.verified(numericPlan.request.name);
   }
   function noteNumericMissing(){const code=numericMissing();if(code){budget.noteMissing(code);lifecycle?.noteMissing(code);budget.markIncomplete();}return code;}
-  function finalEvidenceLimit(){return [lineAttributionMissingText(q.uiLocale,noteLineMissing()),actionCoachGapText(noteResponseMissing(),q.uiLocale),numericGapText(noteNumericMissing(),q.uiLocale,numericResult&&!numericResult.ok?numericResult.valueLimitDetail:undefined)].filter(Boolean).join("\n\n");}
+  function defenseLimit() {
+    if (!defense || !lineRead && !defenseLine) return;
+    const gaps: string[] = [];
+    if (!defenseKey) gaps.push("DEFENSE_HAND_UNAVAILABLE");
+    if (defense.range && !defenseRange) gaps.push("DEFENSE_RANGE_UNAVAILABLE");
+    if (defenseValueRequested && !defenseValues) gaps.push("VALUE_ACTION_UNAVAILABLE");
+    if (wantsDisplay && (!defenseKey || shownKey !== defenseKey)) gaps.push("DISPLAY_UNCONFIRMED");
+    if (!gaps.length) return;
+    for (const gap of gaps) { budget.noteMissing(gap); lifecycle?.noteMissing(gap); }
+    budget.markIncomplete();
+    if (gaps.includes("VALUE_ACTION_UNAVAILABLE"))
+      return q.uiLocale==="en" ? "Action EV at the requested decision is unverified." : "目标节点的行动 EV 未核实，不能从频率推算。";
+  }
+  function finalEvidenceLimit(){return [defenseLimit(),lineAttributionMissingText(q.uiLocale,noteLineMissing()),actionCoachGapText(noteResponseMissing(),q.uiLocale),numericGapText(noteNumericMissing(),q.uiLocale,numericResult&&!numericResult.ok?numericResult.valueLimitDetail:undefined)].filter(Boolean).join("\n\n");}
   function boundedLineFallback(why: Parameters<TurnBudget["fallback"]>[0]) {
     const text = budget.fallback(why,q.uiLocale==="en"), limit = finalEvidenceLimit();
     return limit ? limit + "\n\n" + text : text;
@@ -792,6 +828,7 @@ export async function runAgent(
           capabilityNote:"本轮已调用 capabilities_get({})，无需重复查询同一位置。仍须核对范围或锁定节点，预检不能代替用户确认。"} : {}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
         ...(lineRequired?{lineAttribution:linePayload()}:{}),
+        ...(defenseLine ? { defenseLine } : {}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
         ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
         question: q.question,
@@ -977,7 +1014,7 @@ export async function runAgent(
           }
           if (credential && full.includes(credential))
             throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
-          if (signal.aborted || deadline.aborted || numericMissing() || lineDisplayFailed || (lineRead && !displayChanged && (noDisplay || wantsDisplay))) return;
+          if (signal.aborted || deadline.aborted || numericMissing() || defenseValueRequested && !defenseValues || lineDisplayFailed || (lineRead && !displayChanged && (noDisplay || wantsDisplay))) return;
           if (previousDraft && performance.now() - lastDraftAt < 80) return;
           const visible = visibleDraft(full,credential);
           if (visible && visible !== previousDraft) {
@@ -1089,7 +1126,11 @@ export async function runAgent(
         }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
-        const displayed = readParts
+        // A combo can be an example within a request for the whole group.
+        // A confirmed composition view must not be replaced by that example.
+        const displayed = groupShown && groupNavigation && !readParts && !defenseLine
+          ? true
+          : readParts
           ? shownPanel === "ev" && parts.has(shownKey)
           : reads.has(shownKey);
         if (
@@ -1121,7 +1162,9 @@ export async function runAgent(
           });
           continue;
         }
-        const unconfirmed = (lineRead || noDisplay) && !displayChanged;
+        const unconfirmed = defenseLine
+          ? !defenseKey || shownKey !== defenseKey
+          : (lineRead || noDisplay) && !displayChanged;
         const prose = unconfirmed ? withoutDisplayClaims(answer) : answer;
         const fullAnswer=unconfirmed && (wantsDisplay || !prose)
           ? (q.uiLocale==="en"?"Display not confirmed.":"本轮未确认展示目标。")+"\n"+prose
@@ -1130,7 +1173,7 @@ export async function runAgent(
         const lineLimit=finalEvidenceLimit();
         // A disclaimer cannot make an unverified value safe to display or
         // persist. The application can still show this turn's strategy cards.
-        if (numericMissing()) return lineLimit;
+        if (numericMissing() || defenseValueRequested && !defenseValues && lineLimit) return lineLimit;
         return knowledge.disclose(lineLimit?lineLimit+"\n\n"+fullAnswer:fullAnswer,()=>budget.markIncomplete("public-text-limit"));
       }
       if(!budget.countToolRound()){
@@ -1161,6 +1204,7 @@ export async function runAgent(
       messages.push(...continueModel(effectiveConfig, message));
       const knownInvalid = new Map<string,ResearchReply>();
       const sentResults = new Map<string,string>();
+      const sentLines = new Map<string,string>();
       for (const [index,call] of batch.entries()) {
         signal.throwIfAborted();
         authorize?.();
@@ -1168,7 +1212,10 @@ export async function runAgent(
         const localTheoryCall =
           call.function.name === "theory_lookup" ||
           call.function.name === "theory_search";
-        const memoKey = readKey(call);
+        const isLine = call.function.name === lineTool.function.name;
+        const requestKey = readKey(call);
+        const lineKey = isLine ? requestKey : undefined;
+        const memoKey = isLine ? undefined : requestKey;
         let result: ResearchReply;
         const started = Date.now();
         activeToolEnd = latency?.begin(
@@ -1177,7 +1224,6 @@ export async function runAgent(
           requestId,
         );
         const primary = names.get(call.function.name);
-        const isLine = call.function.name === lineTool.function.name;
         const sameNumericRequest = numericPlan && !numericMoved &&
           primary === numericPlan.request.name &&
           memoKey === primary.replace(".", "_") + JSON.stringify(normalized(numericPlan.request.input));
@@ -1213,6 +1259,13 @@ export async function runAgent(
             catalog.expand();
             result={ok:false,code:"TOOL_CATALOG_EXPANDED",message:"This operation was not advertised in this request and did not execute. The full catalog will be available on the next turn; request it again if needed."};
           }else result={ok:false,code:"INFORMATION_RESTRICTED",message:"This operation is outside the authorized tool set for this request."};
+        }
+        else if (lineKey && rejectedLines.has(lineKey)) {
+          result = rejectedLines.get(lineKey)!;
+          reused = true;
+        } else if (lineKey && sentLines.has(lineKey)) {
+          result = {ok:true, data:{sameResultAs:sentLines.get(lineKey)}};
+          reused = true;
         }
         else if(sameNumericRequest && numericResult?.ok){
           // The same live attempt, same exact request, already authorized and
@@ -1262,7 +1315,10 @@ export async function runAgent(
                   children.push({name,input,result:numericResult});
                   return numericResult;
                 }
-                const read = await execute(name, input);
+                const defenseCombo = defense && name==="combo.inspect";
+                if (defenseCombo && (input as {includeValues:boolean}).includeValues) defenseValueRequested=true;
+                const read = await execute(name, input, defenseCombo ? "defense-line" :
+                  name === "combo.inspect" ? "resolved-combo-line" : undefined);
                 if (name === "view.show") lineDisplays.add(displayKey(input));
                 // A failed child already has a trace. A plan validation failure
                 // after reading valid prefixes still needs its own disposition.
@@ -1273,7 +1329,10 @@ export async function runAgent(
                 return read;
               }, {
                 allowShow: wantsDisplay && !lineDisplayFailed,
-                allowGroupValues,
+                showDefense: defenseLine?.show && /调出|打开|切换到|带我看|\b(?:open|bring up)\b/iu.test(q.question),
+                showHand: handNavigation && !groupNavigation,
+                showGroups: groupNavigation,
+                allowGroupValues, defense,
                 requestedCombo: lineSubject?.kind==="combo" ? lineSubject.combo : undefined,
               },
             );
@@ -1287,6 +1346,7 @@ export async function runAgent(
               }
               const { display } = receipt.data;
               if (display.status === "shown") {
+                groupShown = display.panel === "composition";
                 observeRead("view.show", undefined, {ok:true,data:display});
                 displayChanged=true;
               } else if (display.status !== "not-requested") {
@@ -1333,6 +1393,9 @@ export async function runAgent(
             }
           }
         }
+        if (lineKey && !result.ok && !reused &&
+            ["INFORMATION_RESTRICTED","INVALID_PATH","INVALID_INPUT","EVIDENCE_MISMATCH","COMBO_BLOCKED","ZERO_REACH","OFFLINE_ARCHIVE_INVALID"].includes(result.code))
+          rejectedLines.set(lineKey, result);
         if(!result.ok&&memoKey&&lifecycle&&["COMBO_NOT_FOUND","INVALID_INPUT"].includes(result.code))knownInvalid.set(memoKey,result);
         if (result.ok && call.function.name==="capabilities_get") catalog.expand();
         if (result.ok && memoKey) successfulReadKeys.push(memoKey);
@@ -1356,6 +1419,8 @@ export async function runAgent(
           ? {complete:true,data:{ok:true,sameResultAs:previous}}
           : projectResult(result);
         if(memoKey && result.ok && projection.complete && !previous)sentResults.set(memoKey,call.id);
+        if (lineKey && !reused && result.ok && projection.complete)
+          sentLines.set(lineKey,call.id);
         let projected=projection.data;
         if(result.ok&&(primary==="view.show" || isLine && displayChanged)&&(numericMoved||responseMoved||lineMoved)){
           projected={...(projected as Record<string,unknown>),currentEvidenceScope:{priorNumericInvalidated:numericMoved,priorActionResponseInvalidated:responseMoved,priorLineageInvalidated:lineMoved,note:"The verified prior evidence refers to a different displayed physical target. It cannot establish the currently shown node/hand."}};
