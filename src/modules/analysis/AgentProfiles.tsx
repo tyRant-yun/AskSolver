@@ -1,3 +1,4 @@
+import { chooseModel, modelPresets } from "./model-presets";
 import { AgentServiceNotice } from "./AgentServiceNotice";
 import { uiReasoningLabel as reasoningLabel } from "./ui-reasoning-label";
 import { aiUi } from "../../i18n/ai-messages";
@@ -197,6 +198,10 @@ export function AgentProfiles({
   const { config, setConfig, selected, list } = p;
   const parsed = agentConfig.safeParse(config);
   const custom = config.provider === "compatible";
+  const presets = modelPresets[config.provider];
+  const [manualEntry, setManual] = useState(false);
+  useEffect(() => { setManual(false); }, [config.provider, selected]);
+  const manual = manualEntry || (!!config.model && !presets.some(([id]) => id === config.model));
   const t=(zh:string,en:string)=>locale==="en"?en:zh;
   const endpoint =
     reasoningTransport(config) === "responses"
@@ -265,32 +270,37 @@ export function AgentProfiles({
               </option>
             </select>
           </label>
-          <label>
-            {aiUi("模型名")}
-            <input
-              value={config.model}
-              maxLength={128}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={aiUi("输入模型 ID")}
-              onChange={(e) => {
-                const next = { ...config, model: e.target.value };
-                const choices = reasoningChoices(next);
-                if (next.reasoning && !choices.includes(next.reasoning))
-                  next.reasoning = undefined;
-                // Preserve existing saved profiles; only recommend high on a new supported DeepSeek setup.
-                if (
-                  !selected &&
-                  !next.reasoning &&
-                  config.provider === "deepseek" &&
-                  !reasoningChoices(config).length &&
-                  choices.includes("high")
-                )
-                  next.reasoning = "high";
-                setConfig(next);
-              }}
-            />
-          </label>
+          {!custom && (
+            <label>
+              {t("选择模型", "Select model")}
+              <select
+                aria-label={t("选择模型", "Select model")}
+                value={manual ? "custom" : config.model}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setManual(value === "custom");
+                  setConfig(chooseModel(config, value === "custom" ? "" : value, value !== "custom", !!selected));
+                }}
+              >
+                <option disabled value="">{t("请选择模型", "Choose a model")}</option>
+                {presets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                <option value="custom">{t("其他 · 手动输入", "Other · Enter ID")}</option>
+              </select>
+            </label>
+          )}
+          {(manual || custom) && (
+            <label>
+              {aiUi("模型名")}
+              <input
+                value={config.model}
+                maxLength={128}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={aiUi("输入模型 ID")}
+                onChange={(e) => setConfig(chooseModel(config, e.target.value, false, !!selected))}
+              />
+            </label>
+          )}
         </div>
         <div className="rl-profile-key">
           <label>

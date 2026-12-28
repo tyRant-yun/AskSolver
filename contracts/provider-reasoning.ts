@@ -33,6 +33,8 @@ const ordinary = ["none", "low", "medium", "high", "xhigh"] as const;
 const astra = ["low", "medium", "high", "xhigh"] as const;
 const broadOpenAI = ["low", "medium", "high"] as const;
 const openaiModels: Readonly<Record<string, readonly ReasoningEffort[]>> = {
+  "gpt-6.1-terra": [...ordinary, "max"],
+  "gpt-6-luna": [...ordinary, "max"],
   "gpt-6.3-astra": [...astra, "max"],
   "gpt-6.2-astra": astra,
   "gpt-6.2-sol": astra,
@@ -49,6 +51,8 @@ const openaiModels: Readonly<Record<string, readonly ReasoningEffort[]>> = {
 };
 // These models are documented as requiring Responses for tool calling.
 const responsesOnly = new Set([
+  "gpt-6.1-terra",
+  "gpt-6-luna",
   "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.2-sol",
