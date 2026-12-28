@@ -3,29 +3,144 @@ import type {
   ContributionSheet,
   EVReportRequest,
 } from "../../../contracts/research-contributions";
+import { closeReportEv } from "../../../contracts/research-contributions";
+import type { Visual } from "../../../contracts/research-agent";
 import { useProductLocale } from "../../i18n/product-locale";
 import type { Focus } from "./research-focus";
 import { readContribution } from "./agent-client";
 import { CardText } from "./AgentCards";
 import { agentActionLabel } from "./agent-action-label";
-import { resultFrequency } from "./coach-display";
+import { resultEv, resultFrequency } from "./coach-display";
 import "./coach-contributions.css";
 
 const signed = (n: number) =>
   (n > 0 ? "+" : "") + Number(n.toPrecision(7)) + " bb";
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+const displayBb = (n: number) => (n > 0 ? "+" : "") + resultEv(n, 3, " bb");
+function outcomeNames(en: boolean) {
+  return {
+    fold: en ? "Our fold" : "本方弃牌",
+    opponentFold: en ? "Opponent fold" : "对手弃牌",
+    showdown: en ? "Showdown" : "摊牌",
+  };
+}
 
-export function Contributions({ sheet: s }: { sheet: ContributionSheet }) {
+// Audit only a single bound physical hand. A reached-range subtotal divided
+// by the action frequency conditions on the hands that took that action,
+// and cannot be compared with a fixed action applied to the entire range.
+export function actionCheck(
+  s: ContributionSheet,
+  index: number,
+  actual?: number | null,
+) {
+  const p = s.weights[index];
+  const rows = s.parts.filter((row) => row.action === index);
+  if (
+    !s.combo ||
+    !(p > 0) ||
+    p > 1 ||
+    !rows.length ||
+    actual == null ||
+    !Number.isFinite(actual)
+  )
+    return;
+  const weighted = sum(rows.map((row) => row.ev));
+  if (!closeReportEv(weighted / p, actual)) return;
+  return { weighted, p, actual };
+}
+
+export function HandEvCheck({ visuals }: { visuals: Visual[] }) {
+  const { locale } = useProductLocale();
+  const hands = visuals.filter((v) => v.kind === "strategy" && v.contributions);
+  const v = hands[0];
+  if (hands.length !== 1 || v?.kind !== "strategy" || !v.contributions)
+    return null;
+  const s = v.contributions;
+  // Show the predominant branch without silently picking one side of a mix.
+  const i = s.weights.findIndex((p) => p > 0.5);
+  const rows = s.parts.filter((row) => row.action === i);
+  const actual = v.actionEv?.[i];
+  const audit = actionCheck(s, i, actual);
+  if (
+    !s.combo ||
+    !rows.length ||
+    s.weights[i] > 1 ||
+    v.ev == null ||
+    !closeReportEv(v.ev, s.nodeEv)
+  )
+    return null;
+  const t = (zh: string, en: string) => (locale === "en" ? en : zh);
+  const names = outcomeNames(locale === "en");
+  return (
+    <div className="rl-answer-support" data-ev-check data-copy-prose>
+      <b>
+        {s.seat ? "IP" : "OOP"} · <CardText text={s.combo} /> ·{" "}
+        <CardText text={s.board.join(" ")} /> ·{" "}
+        {t("整手策略 EV", "Hand strategy EV")} {displayBb(v.ev)}
+      </b>
+      <div>
+        {t("最常走的分支", "Most frequent line")} ·{" "}
+        {agentActionLabel(s.actions[i])} ·{" "}
+        {rows
+          .map((row) => names[row.outcome] + " " + signed(row.ev))
+          .join(" · ")}
+      </div>
+      <div>
+        {t("加权贡献", "Weighted contribution")}{" "}
+        {displayBb(sum(rows.map((r) => r.ev)))}
+        {audit ? (
+          <>
+            {" "}
+            ÷ {resultFrequency(audit.p)} ≈ {t("动作 EV", "Action EV")}{" "}
+            {displayBb(audit.actual)}
+          </>
+        ) : (
+          <>
+            {" "}
+            · {resultFrequency(s.weights[i])} ·{" "}
+            {actual == null
+              ? t(
+                  "没有动作 EV 读数，无法复核。",
+                  "No action EV reading to cross-check.",
+                )
+              : t(
+                  "贡献与动作 EV 读数不符，需复查。",
+                  "Contributions disagree with the action EV. Recheck the source.",
+                )}
+          </>
+        )}
+      </div>
+      {s.fixed &&
+        t(
+          "按原档固定策略评估，未重新求解。",
+          "Fixed-policy evaluation of the archive, without re-solving. ",
+        )}
+      {rows.some((row) => row.outcome === "showdown" && row.probability > 0) &&
+        t(
+          "这里统计该动作后的所有摊牌。「未新增投入摊牌」按后续投入分，口径不同。",
+          "This counts all showdowns after that action. The no-further-investment bucket groups by later investment instead.",
+        )}
+    </div>
+  );
+}
+
+export function Contributions({
+  sheet: s,
+  actionEv,
+}: {
+  sheet: ContributionSheet;
+  actionEv?: (number | null)[] | null;
+}) {
   const { locale } = useProductLocale(),
     t = (a: string, b: string) => (locale === "en" ? b : a);
   const [selected, choose] = useState<number>();
   const rows =
     selected == null ? s.parts : s.parts.filter((p) => p.action === selected);
-  const names = {
-    fold: t("本方弃牌", "Our fold"),
-    opponentFold: t("对手弃牌", "Opponent fold"),
-    showdown: t("摊牌", "Showdown"),
-  };
+  const names = outcomeNames(locale === "en");
+  const audit =
+    selected === undefined
+      ? undefined
+      : actionCheck(s, selected, actionEv?.[selected]);
   return (
     <section
       className="rl-contribution"
@@ -81,8 +196,8 @@ export function Contributions({ sheet: s }: { sheet: ContributionSheet }) {
           <tr>
             <th>{t("首个动作", "Action")}</th>
             <th>{t("终局", "Outcome")}</th>
-            <th>{t("概率", "Probability")}</th>
-            <th>{t("贡献 (bb)", "EV (bb)")}</th>
+            <th>{t("联合概率", "Joint probability")}</th>
+            <th>{t("贡献 (bb)", "Contribution (bb)")}</th>
           </tr>
         </thead>
         <tbody>
@@ -105,12 +220,19 @@ export function Contributions({ sheet: s }: { sheet: ContributionSheet }) {
           {resultFrequency(s.weights[selected])} ·{" "}
           {t("加权贡献 ", "Weighted contribution ")}
           {signed(sum(rows.map((p) => p.ev)))}
+          {audit && (
+            <>
+              {" "}
+              ÷ {resultFrequency(audit.p)} ≈ {t("动作 EV", "Action EV")}{" "}
+              {displayBb(audit.actual)}
+            </>
+          )}
         </div>
       )}
       <small>
         {t(
-          "筛选保持原分母。贡献已包含动作频率，不能当作动作 EV。摊牌概率包括输赢与平分。",
-          "Filtering keeps the original denominator. Contributions include action frequency and differ from action EV. Showdowns include wins, losses and ties.",
+          "筛选保留原分母。每行是同时走这个动作、到这个终局的概率。摊牌含输、赢和平分，不能当胜率。贡献已乘动作频率。",
+          "Filtering keeps the original denominator. Each row counts taking the action and reaching that outcome together. Showdowns include wins, losses and ties. Contributions already include action frequency.",
         )}
       </small>
       <details>

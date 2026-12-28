@@ -18,7 +18,9 @@ import type { Focus } from "./research-focus";
 import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import type { Display } from "./agent-client";
 import { CoachGroupEvidence } from "./CoachGroupEvidence";
-import type { CoachGroupReading } from "../../../contracts/research-coach";
+import type { CoachCoverage } from "./coach-coverage";
+import { CoachCoverageNotice } from "./CoachCoverageNotice";
+import { HandEvCheck } from "./CoachContributions";
 import { AgentEvidence } from "./AgentEvidence";
 import {
   Answer,
@@ -54,7 +56,7 @@ export function localTranscript(answer: string) {
 
 export function AgentResult({
   outcome,
-  coachEvidence=[],
+  coverage,
   question,
   error,
   waiting,
@@ -64,7 +66,7 @@ export function AgentResult({
   edit,
 }: {
   outcome?: Outcome;
-  coachEvidence?: CoachGroupReading[];
+  coverage?: CoachCoverage;
   question?: string;
   error?: string;
   waiting: boolean;
@@ -101,17 +103,24 @@ export function AgentResult({
         ))
       : undefined;
   const primary = rich ? primaryPresentationIndex(rich) : -1;
-  const groupCards=noChart(question??"")?[]:coachEvidence.map(e=><CoachGroupEvidence key={e.ref.receiptSha256} evidence={e} focus={focus} display={display} disabled={disabled}/>);
+  const notice = coverage?.visible && <CoachCoverageNotice coverage={coverage}/>;
+  const groupCards = noChart(question ?? "") || !coverage ? [] : coverage.readings.map(e => (
+    <CoachGroupEvidence key={e.ref.receiptSha256} evidence={e} readings={coverage.facts}
+      focus={focus} display={display} disabled={disabled}/>
+  ));
+  const hasSheet = visuals.some(v => "contributions" in v && v.contributions);
+  const proseFirst = rich || groupCards.length > 0 || hasSheet;
   const hasVisuals = visuals.length > 0 || groupCards.length>0;
   const { lead, rest } =
     (hasVisuals || rich) && !error
-      ? rich
+      ? proseFirst
         ? splitAnswerForPresentation(text)
         : splitAnswerLead(text)
       : { lead: "", rest: text };
   const short = !lead && text.trim().length <= 320;
-  const front = lead || (short || rich ? text : "");
-  const remaining = lead ? rest : short || rich ? "" : text;
+  const front = lead || (short || proseFirst ? text : "");
+  const afterLead = coverage?.observed && !!front && front.length <= 500;
+  const remaining = lead ? rest : front ? "" : text;
   const sections = answerSections(remaining);
   const outline = sections.length > 0 && (
     <details className="rl-answer-outline">
@@ -134,6 +143,7 @@ export function AgentResult({
     </details>
   );
   const controls = { focus, disabled, display, edit };
+  const evCheck = hasSheet && !noChart(question ?? "") && <HandEvCheck visuals={visuals}/>;
   const evidence = visuals.map((v, i) => (
     <AgentEvidence {...controls} key={i} v={v} />
   ));
@@ -154,6 +164,7 @@ export function AgentResult({
   if (error || !outcome)
     return (
       <div className="rl-tutor-answer" role="status">
+        {notice}
         {error ? (
           <AgentServiceNotice message={error} />
         ) : waiting ? (
@@ -173,7 +184,9 @@ export function AgentResult({
     return (
       <div ref={copyRoot} className="rl-agent-result">
         {copy}
+        {!afterLead && notice}
         {answerBlock(text, true)}
+        {afterLead && notice}
         {sources}
       </div>
     );
@@ -187,6 +200,7 @@ export function AgentResult({
     return (
       <div ref={copyRoot} className="rl-agent-result">
         {copy}
+        {!afterLead && notice}
         {!lead && !short && primary >= 0 && (
           <div className="rl-answer-jump">
             <span>{aiUi("完整回答")}</span>
@@ -196,6 +210,8 @@ export function AgentResult({
           </div>
         )}
         {front && answerBlock(front, true)}
+        {afterLead && notice}
+        {evCheck}
         {primary >= 0 && (
           <div
             ref={mainEvidence}
@@ -237,8 +253,11 @@ export function AgentResult({
   return (
     <div ref={copyRoot} className="rl-agent-result">
       {copy}
+      {!afterLead && notice}
       {front && answerBlock(front, true)}
-      {short && !noChart(question ?? "") && evidence.length === 1
+      {afterLead && notice}
+      {evCheck}
+      {short && !noChart(question ?? "") && evidence.length === 1 && !proseFirst
         ? evidence
         : visuals.length>0 && (
             <details className="rl-answer-support">

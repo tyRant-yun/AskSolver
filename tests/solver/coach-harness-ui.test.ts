@@ -8,8 +8,9 @@ import {harnessDenominatorValues,harnessNodeIdentity,turnAttempt} from "../../co
 import {coachEvidenceEvent,confirmedCoachEvidence} from "../../contracts/research-coach.ts";
 import {canRecover,acceptAttempt,recoverableTurn,isGroupSource} from "../../src/modules/analysis/agent-recovery.ts";
 import {coachInstructions,coachEvidenceGuidance} from "../../runtime/research/coach-instructions.ts";
+import {groupRequirements,needsGroupStrategy} from "../../runtime/research/coach-group-requirements.ts";
 import {knowledgeContext} from "../../runtime/research/knowledge-context.ts";
-import {requestedValueLine} from "../../runtime/research/coach-value-policy.ts";
+import {requestedValueLine,valuePolicy} from "../../runtime/research/coach-value-policy.ts";
 const sha=(s:string)=>s.repeat(64), turn=randomUUID(), conversation=randomUUID(), attemptId=randomUUID();
 const identity=harnessNodeIdentity.parse({
  version:"asksolver-harness/1",studyId:sha("a"),gameId:sha("b"),contextId:sha("c"),
@@ -92,6 +93,39 @@ test("missing local theory does not erase verified facts, but explicit knowledge
  const words=coachInstructions();for(const term of ["range.analyze","range.contrast","compatible joint mass","causal","global solver target","view acknowledgment","model cost"])assert(words.includes(term));
 });
 
+test("a filtered group needs its own values, including ready zero, and comparisons need both groups",()=>{
+  function gaps(question:string, groups:unknown[]){
+    const requirements=groupRequirements(question,valuePolicy(question));
+    requirements.observe(coachEvidenceEvent.parse({...raw,data:{...raw.data,groups}}));
+    return requirements.missing();
+  }
+  const first={...group,filter:{allOf:[{kind:"hand-class",hands:["99"]}]},evBb:{state:"ready",value:0}};
+  const second={...first,id:"other",filter:{allOf:[{kind:"hand-class",hands:["88"]}]}};
+  const ask="对比分组下注频率和各组EV";
+  assert.deepEqual(gaps(ask,[first,second]),[]);
+  assert.deepEqual(gaps(ask,[first,{...second,evBb:missing}]),["GROUP_VALUES_UNAVAILABLE"]);
+  const separate=groupRequirements(ask,valuePolicy(ask));
+  separate.observe(coachEvidenceEvent.parse({...raw,data:{...raw.data,groups:[first]}}));
+  separate.observe(coachEvidenceEvent.parse({...raw,data:{...raw.data,rootRelativeReach:.1,groups:[second]}}));
+  assert.deepEqual(separate.missing(),["GROUP_EVIDENCE_UNAVAILABLE","GROUP_VALUES_UNAVAILABLE"]);
+  separate.observe(coachEvidenceEvent.parse({...raw,data:{...raw.data,groups:[second]}}));
+  assert.deepEqual(separate.missing(),[]);
+  for(const groups of [[first],[first,{...first,id:"same"}],[first,{...second,filter:{allOf:[{kind:"combos",combos:["8c8s"]}]}}]]){
+    assert.deepEqual(gaps(ask,groups),["GROUP_EVIDENCE_UNAVAILABLE","GROUP_VALUES_UNAVAILABLE"]);
+  }
+});
+
+test("grouped play needs strategy evidence while navigation and theory alone do not",()=>{
+  for(const q of ["这里哪些牌适合诈唬？打开策略分组。","过牌后按分组查跟注频率","Which groups bet here?"])
+    assert.ok(needsGroupStrategy(q),q);
+  for(const q of ["打开策略分组","只讲理论，如何按分组选择诈唬？","为什么这里过牌？不要看分组。","Just open the betting groups"])
+    assert.ok(!needsGroupStrategy(q),q);
+  const words=coachInstructions();
+  for(const term of ["positive/legal","conditionalFrequency","weighted outcome contributions",
+    "showdown win rate","no-further-investment","earlier bets","Different hands","response node",
+    "never infer call frequencies","upstream play","without confirmation"])
+    assert.ok(words.includes(term),term);
+});
 test("coach contribution, conditional probability, EV and size keep different denominators and stale scope",()=>{
   const hint=(kind:Parameters<typeof coachEvidenceGuidance>[0]["kind"],source:Parameters<typeof coachEvidenceGuidance>[0]["source"]="current")=>coachEvidenceGuidance({kind,source});
   assert.match(hint("group-frequency-contribution"),/observedRangeContribution.*conditionalFrequency.*never bb/);

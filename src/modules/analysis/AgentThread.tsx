@@ -65,7 +65,7 @@ import { AgentNotebook, useAgentNotebook } from "./AgentNotebook";
 import { notebookScope } from "./notebook-client";
 import { canRecover, sameFocus, type RecoverableTurn } from "./agent-recovery";
 import { matchesProofFocus } from "./presentation";
-import { confirmedCoachEvidence } from "../../../contracts/research-coach";
+import { coachCoverage } from "./coach-coverage";
 import {archiveReadings} from "./coach-archive";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
 import type { Focus } from "./research-focus";
@@ -1021,8 +1021,8 @@ export function AgentThread({
             {starterInScreen && suggestionChips}
           </div>
         )}
-        {turns.map(
-          ({
+        {turns.map((turn) => {
+          const {
             id,
             question,
             selection,
@@ -1033,12 +1033,19 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
-            attempt,coachEvidence,presentationAcks,localSource,verifiedSteps,lineNote,archive,
+            attempt,
+            presentationAcks,
+            localSource,
+            verifiedSteps,
+            lineNote,
+            archive,
             decision,
             activity,
             startedAt, startedFocus, displayedFocus,
             draft: draftText,
-          }) => (
+          } = turn;
+          const coverage = coachCoverage(turn);
+          return (
             <article className="rl-tutor-turn" key={id} data-turn={id} tabIndex={-1}>
               <div className="rl-tutor-question">
                 {selection && (
@@ -1086,14 +1093,6 @@ export function AgentThread({
               {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(displayedFocus??startedFocus??null,focus)&&
                 <StepFacts steps={verifiedSteps}/>}
               {errorLatency && <AgentLatency latency={errorLatency} />}
-              {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
-                <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
-                  <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
-                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("分组数据只覆盖档内可查的组合。","Group figures cover only the available combos.")}</small>}
-                  {attempt.coverage.missing.includes("VALUE_ABSENT_IN_ARCHIVE")&&<small>{coachText("此档未提供所需价值数据。","The archive does not provide the requested values.")}</small>}
-                  {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
-                </div>
-              )}
               {!outcome && !error && startedAt !== undefined && activity ? (
                 <AgentActivity
                   activity={activity}
@@ -1103,7 +1102,7 @@ export function AgentThread({
               ) : (
                 <AgentResult
                   outcome={outcome}
-                  coachEvidence={attempt?confirmedCoachEvidence(coachEvidence??[],attempt):archive?.groups}
+                  coverage={coverage}
                   question={question}
                   error={error}
                   waiting={!steps.length && !outcome}
@@ -1127,7 +1126,7 @@ export function AgentThread({
                 <div className="rl-tutor-muted">{source}</div>
                 {attempt && <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>}
               </AgentTrace>}
-              {archive&&outcome&&<PastReadings archive={archive} locate={openReading} disabled={busy||openingSource}/>}
+              {archive&&outcome&&<PastReadings archive={archive} observed={coverage.observed} locate={openReading} disabled={busy||openingSource}/>}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (() => {
                   const transcript = localTranscript(outcome.answer);
@@ -1255,8 +1254,8 @@ export function AgentThread({
                 />
               )}
             </article>
-          ),
-        )}
+          );
+        })}
       </div>
       <div className="rl-tutor-compose" hidden={managing}>
       {!material && !managing && !!recoverable.length && (

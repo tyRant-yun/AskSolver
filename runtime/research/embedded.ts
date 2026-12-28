@@ -7,6 +7,7 @@ import {closeReportEv, EVReportRequest, verifyRequestedSheet} from "../../contra
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
 import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
+import {groupRequirements} from "./coach-group-requirements.ts";
 import {specifiedTarget} from "./action-coach-coverage.ts";
 import {comparisonIntent} from "./comparison-prefetch.ts";
 import {equityResult} from "../../contracts/research-numeric.ts";
@@ -806,6 +807,7 @@ export function embeddedAgent(
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
     const researchSubject=resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
+    const groupChecks=groupRequirements(q.question,rules);
     if(researchSubject.kind==="clarify"){
       lifecycle?.noteMissing(researchSubject.reason==="source-changed"?"REFERENCE_SCOPE_CHANGED":"REFERENCE_SUBJECT_UNRESOLVED");
       lifecycle?.markFailure(researchSubject.reason==="source-changed"?"stale-context":"tool-failure");
@@ -1391,6 +1393,7 @@ export function embeddedAgent(
             lifecycle.markFailure("stale-context");lifecycle.noteMissing("EVIDENCE_MISMATCH");lifecycle.markBlocked();
             return {ok:false,code:"EVIDENCE_MISMATCH",message:"Range presentation evidence could not be bound to its actual receipt."};
           }
+          groupChecks.observe(event.data);
           emit(event.data);
         }
         if(!result.ok&&["revoked","stale-context"].includes(failureForTool(result.code)))lifecycle.markBlocked();
@@ -1539,6 +1542,7 @@ export function embeddedAgent(
             if(!limitedOutput&&(name==="range.analyze"||name==="range.contrast")){
               const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref:rebound,data:result.data});
               if(!event.success){lifecycle.markBlocked();throw Object.assign(Error("Recovered range evidence mismatch."),{code:"STALE_CONTEXT"});}
+              groupChecks.observe(event.data);
               emit(event.data);
             }
             budget.reused();
@@ -1628,6 +1632,7 @@ export function embeddedAgent(
         const question=q.question;
         const groupComparison=/(?:前门.{0,36}后门|后门.{0,36}前门|front.?door.{0,50}back.?door|back.?door.{0,50}front.?door|两组|两类手牌|同类手牌|two (?:draw )?groups|range groups)/i.test(question)&&/(?:比|差异|区别|为什么|更|compare|why|differ)/i.test(question);
         if(researchSubject.kind==="none"&&groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+        for(const code of groupChecks.missing())lifecycle.noteMissing(code);
         if(requestedValue?.metric==="ev"&&/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
       }
       if(lifecycle?.missing.length){

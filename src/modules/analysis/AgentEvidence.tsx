@@ -223,7 +223,7 @@ function Strategy({
         </div>
       )}
       {v.combo && <StrategyAudit v={v}/>}
-      {showEv && v.contributions && <Contributions sheet={v.contributions}/>}
+      {showEv && v.contributions && <Contributions sheet={v.contributions} actionEv={v.actionEv}/>}
       {showEv && v.parts?.length ? (
         <details className="rl-evidence-decomposition">
           <summary>{reportText("按动作和终局拆分 EV")}</summary>

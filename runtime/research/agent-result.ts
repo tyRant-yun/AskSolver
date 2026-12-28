@@ -106,7 +106,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
       " · 底池 " +
       node.potBb +
       " bb" +
-      (handEv == null ? " · 本条组合回执未提供单手 EV" : " · 单手 EV " + value(handEv) + " bb"),
+      (handEv == null ? " · 本条组合回执未提供单手 EV" : " · 单手 EV " + value(handEv) + " bb（按原策略）"),
   ];
   for (const [i, name] of node.actions.entries())
     lines.push(
@@ -128,6 +128,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
   if (parts) {
     const { totalEv, parts: rows } = attribution.parse(parts);
     lines.push("按首个动作和终局拆分 · 加权合计 " + value(totalEv) + " bb");
+    lines.push("每行是动作与终局的联合概率，摊牌包含输赢和平分，不能当胜率。贡献已乘动作频率。");
     const categories = {
       fold: "本方弃牌",
       opponentFold: "对手弃牌",
