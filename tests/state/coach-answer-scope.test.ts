@@ -287,6 +287,16 @@ describe("Observed strategy has a narrower scope than full legal coverage", () =
     t.archive!.facts[0].ref.identity.path = [0, 1, "Kc"];
     expect(render(t)).not.toContain("37.5%");
   });
+  it("separates defense, action value and display gaps", () => {
+    const t = fixture();
+    t.attempt!.coverage.missing = ["VALUE_ACTION_UNAVAILABLE", "DISPLAY_UNCONFIRMED"];
+    const text = render(t);
+    expect(text).toContain("目标节点的行动 EV 未核实");
+    expect(text).toContain("未确认工作台已展示目标手牌");
+    expect(text).not.toContain("未核实面对该下注的全范围频率");
+    t.attempt!.coverage.missing = ["DEFENSE_RANGE_UNAVAILABLE"];
+    expect(render(t)).toContain("未核实面对该下注的全范围频率");
+  });
   it("changes reach and share units without rescaling action or example frequencies", () => {
     const before = getProbabilityUnit();
     try {
