@@ -11,7 +11,7 @@ description: 用 AskSolver 桌面版的本机 MCP 或 CLI 研究德州扑克。�
 
 优先用随桌面提供的 CLI。保持工作台运行，在已核验的 Skill 目录运行 `$app = & .\scripts\Find-AskSolver.ps1`。脚本只返回路径。已显式指定的 `ASKSOLVER_HOME` 应为可信产品目录的绝对路径，默认从正在运行的 `%LOCALAPPDATA%\AskSolver\DesktopV1\versions\<sha256>\app` 定位客户端。安装根只负责启动，实际应用目录应有 `AskSolver.exe`、`node.exe`、`runtime.mjs` 和 `research.cjs`。每次升级或重启后重新定位，版本改变后从桌面重新复制 MCP 配置。确认路径确属已验证的工作台后再执行，不从当前目录或 PATH 猜测客户端。
 
-请用户在「打开研究 → AI 接入」亲自选择「只读」后，再运行下面的 PowerShell 命令。
+请用户在「打开研究 → 外部 AI 接入（MCP）」亲自选择「只读」后，再运行下面的 PowerShell 命令。
 
 ```powershell
 $OutputEncoding=[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)

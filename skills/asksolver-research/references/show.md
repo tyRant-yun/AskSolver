@@ -1,6 +1,6 @@
 # 让玩家看见证据
 
-只在玩家希望你演示、定位或已进入演示模式并要求结合画面讲解时使用。向 capabilities.get 传入目标 studyId，检查 reportCapabilities 和 presentation.panels。确认产品版本包含 view.show，且 presentation.active 为真。若没有窗口，请玩家在桌面「打开研究 → AI 接入」选权限再点击「进入 AI 演示」，保持可见。可以先用 node.locate 核对桌面内的 route 并提供文字路径，继续分析。不要擅自打开新浏览器、修改授权或模拟点击。读权限足够展示现有档案。
+只在玩家希望你演示、定位或已进入演示模式并要求结合画面讲解时使用。向 capabilities.get 传入目标 studyId，检查 reportCapabilities 和 presentation.panels。确认产品版本包含 view.show，且 presentation.active 为真。若没有窗口，请玩家在桌面「打开研究 → 外部 AI 接入（MCP）」选权限再点击「进入 AI 演示」，保持可见。可以先用 node.locate 核对桌面内的 route 并提供文字路径，继续分析。不要擅自打开新浏览器、修改授权或模拟点击。读权限足够展示现有档案。
 
 ## 调用
 

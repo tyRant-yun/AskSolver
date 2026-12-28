@@ -1154,6 +1154,13 @@ export function AgentThread({
                   {aiUi("重新编辑")}
                 </button>
               )}
+              {latest?.id === id && outcome && !localSource && !chatOnly && !grant.plans &&
+                !accessOpen && /预检|求解|建模|锁定|锁牌|node[ -]?lock|\b(?:solve|preflight|simulation)\b/iu.test(question) && (
+                <button type="button" disabled={busy || accessPending} data-preview-access
+                  onClick={() => {manage(false);showAccess(true);openTools(false);}}>
+                  {coachText("查看计算方案权限（启动仍需确认）", "Review preview access (starting still requires confirmation)")}
+                </button>
+              )}
               {outcome?.unverified && (
                 <details>
                   <summary>{aiUi("查看含未核对数字的模型原文")}</summary>

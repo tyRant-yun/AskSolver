@@ -100,7 +100,8 @@ function instructions(allowed:ReadonlySet<string>,question:string){
     ranges&&rangeGuidance,
     solve&&solveGuidance,
     lock&&lockGuidance,
-    (solve||lock)?approval:"本轮无预检或计算权限。可以说明需要哪些输入，不能提交或宣称已执行。",
+    (solve||lock)?approval:"本轮不能预检求解与锁定任务，也不能启动计算。",
+    !solve&&ranges&&"只读仍可调用 range_preview。输入明确时先用它核对范围和手牌，再说明求解权限。不要用心算代替本机核对。",
     allowed.has("job_get")&&"查进度用 job_get，不循环等待，只有成功的可导航档可引用 result.studyId，读取回执和真实根节点再讲解。",
     allowed.has("job_cancel")&&"job_cancel 也必须经用户在桌面确认，仅可提出建议。",
   ].filter(Boolean).join("\n\n");
@@ -358,7 +359,9 @@ export async function runAgent(
     {
       role: "system",
       content:
-        "本轮研究权限 "+grant.read+"。"+(grant.plans?"仅可预检，不得提交。":"只读，不能预检或提交。")+"仅使用实际列出的工具。未授权时说明限制，不尝试其他接口。\n"+
+        "本轮研究权限 "+grant.read+"。"+(grant.plans?"仅可预检，不得提交。":!sourceReview&&!q.resultJobId&&guidanceTools.has("range_preview")
+          ? "只读允许范围预览。如需预检求解或锁定，提示用户在「"+(grant.read==="library"?"研究库":"当前研究")+"」勾选「允许提出计算方案」，启动仍需手动确认。"
+          : "不能预检求解或提交。")+"仅使用实际列出的工具。未授权时说明限制，不尝试其他接口。\n"+
         limitsText(valueRules) + domainModelInstructions +
         "\n\n" +
         (sourceReview
