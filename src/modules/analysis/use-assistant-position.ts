@@ -100,7 +100,7 @@ function defaultLauncher(width: number, height: number) {
   return { x: Math.max(8, innerWidth - 8 - width), y: Math.max(8, innerHeight - 8 - height), anchor:"viewport" };
 }
 
-export function useAssistantPosition(open: boolean, docked: boolean, narrow: boolean) {
+export function useAssistantPosition(open: boolean, docked: boolean) {
   const root = useRef<HTMLElement>(null);
   const point = useRef<typeof defaults | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -145,8 +145,12 @@ export function useAssistantPosition(open: boolean, docked: boolean, narrow: boo
     }
   }
   useLayoutEffect(() => {
-    // The resize event can precede React removing data-narrow. Measure again
-    // after the full-viewport panel switches back to its floating dimensions.
+    // CEF may finish resizing the panel after the window resize and media
+    // change events. Re-anchor to the final box without interrupting drags.
+    const panel = open && !pinned ? new ResizeObserver(() => {
+      if (!drag.current) flush();
+    }) : null;
+    if (root.current) panel?.observe(root.current);
     point.current ??= initial();
     setMoveTarget(point.current.x > 0.5 ? "left" : "right");
     flush();
@@ -197,6 +201,7 @@ export function useAssistantPosition(open: boolean, docked: boolean, narrow: boo
     return () => {
       document.removeEventListener("scroll",onScroll,true);
       mutations?.disconnect();
+      panel?.disconnect();
       observer?.disconnect();
       window.removeEventListener("resize", reflow);
       cancelAnimationFrame(frame.current);
@@ -204,7 +209,7 @@ export function useAssistantPosition(open: boolean, docked: boolean, narrow: boo
       drag.current = null;
       if (pinned) document.body.style.removeProperty("--rl-assistant-inset");
     };
-  }, [open, docked, narrow]);
+  }, [open, docked]);
   function flip() {
     const p = point.current;
     if (!p) return;

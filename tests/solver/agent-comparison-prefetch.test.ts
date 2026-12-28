@@ -155,6 +155,9 @@ test("related-study prefetch bundles only the unique exact root and target and k
 
 test("compound exclusions keep the other metric separate", () => {
   assert.equal(requestedNumeric("看频率，不要算 EV 和 EQ"), undefined);
+  assert.equal(requestedNumeric("拿到77都打6个6，最亏的是哪一手？跟原来比差多少钱？")?.metric, "ev");
+  assert.equal(requestedNumeric("打小注亏得多吗？")?.needsActions, true);
+  assert.equal(requestedNumeric("哪手最亏？不要算 EV，只看频率"), undefined);
   assert.equal(requestedNumeric("Don't need EQ or EV"), undefined);
   assert.equal(requestedNumeric("查权益，不算 EV")?.metric, "equity");
   assert.equal(requestedNumeric("Compare equities without computing EV. Give EQ.")?.metric, "equity");
