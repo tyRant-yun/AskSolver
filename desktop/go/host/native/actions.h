@@ -4,7 +4,7 @@
 
 namespace workbench {
 
-// Only literals from ProductShell, NoticeCenter and the pinned AskSolver
+// Only literals from ProductShell, Community, NoticeCenter and the pinned AskSolver
 // research cards. Never pass a URL obtained from the renderer to the shell.
 constexpr const wchar_t* PublicLink(std::wstring_view url, bool main_frame,
                                     bool local_source, bool gesture) {
@@ -12,6 +12,8 @@ constexpr const wchar_t* PublicLink(std::wstring_view url, bool main_frame,
   constexpr const wchar_t* destinations[] = {
       L"https://tyrant-yun.github.io/AskSolver/",
       L"https://tyrant-yun.github.io/AskSolver/en/",
+      L"https://discord.gg/zXvZ8qUN7u",
+      L"https://github.com/tyRant-yun/AskSolver",
       L"https://tyrant-yun.github.io/AskSolver/known-issues/",
       L"https://tyrant-yun.github.io/AskSolver/en/known-issues/",
       L"https://github.com/tyRant-yun/AskSolver/blob/bfc4ed9/runtime/research/theory.ts",
@@ -55,6 +57,12 @@ static_assert(PublicLink(L"https://tyrant-yun.github.io/AskSolver/en/", true, tr
 static_assert(!PublicLink(L"https://tyrant-yun.github.io/AskSolver/", true, true, false));
 static_assert(!PublicLink(L"https://tyrant-yun.github.io/AskSolver/?x", true, true, true));
 static_assert(!PublicLink(L"https://github.com/tyRant-yun/AskSolver/", true, true, true));
+static_assert(PublicLink(L"https://github.com/tyRant-yun/AskSolver", true, true, true));
+static_assert(PublicLink(L"https://discord.gg/zXvZ8qUN7u", true, true, true));
+static_assert(!PublicLink(L"https://discord.gg/other", true, true, true));
+static_assert(!PublicLink(L"https://discord.gg/zXvZ8qUN7u", true, true, false));
+static_assert(!PublicLink(L"https://discord.gg/zXvZ8qUN7u", false, true, true));
+static_assert(!PublicLink(L"https://github.com/tyRant-yun/AskSolver", true, false, true));
 static_assert(ExportType("asksolver-diagnostics.json", "application/json"));
 static_assert(!ExportType("../asksolver-diagnostics.json", "application/json"));
 static_assert(!ExportType("asksolver-diagnostics.json", "text/html"));

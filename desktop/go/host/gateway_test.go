@@ -13,6 +13,28 @@ import (
 	"time"
 )
 
+func TestWelcomeOnlyOnFreshClaim(t *testing.T) {
+	for _, fresh := range []bool{true, false} {
+		g := newGateway(t.Context(), "127.0.0.1:51111", "inside", http.DefaultTransport)
+		g.firstLaunch = fresh
+		claim := func(ticket string, status int, welcome bool) {
+			t.Helper()
+			r := httptest.NewRequest("POST", "/_host/claim", nil)
+			r.Host = g.host
+			r.Header.Set("Origin", "http://"+g.host)
+			r.Header.Set("X-Launch", ticket)
+			w := httptest.NewRecorder()
+			g.ServeHTTP(w, r)
+			if w.Code != status || (w.Header().Get("X-AskSolver-Welcome") == "1") != welcome {
+				t.Fatalf("fresh=%t status=%d expected welcome=%t", fresh, w.Code, welcome)
+			}
+		}
+		claim("wrong", 403, false)
+		claim(g.ticket, 200, fresh)
+		claim(g.ticket, 403, false)
+	}
+}
+
 // Use an HTTP receiver so the test observes the actual length, headers and bytes on the wire.
 func TestArchiveForwarding(t *testing.T) {
 	const size = 14 << 20

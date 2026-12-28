@@ -1,0 +1,76 @@
+.community-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.community-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--workspace-muted);
+  font: 600 13px/1 var(--workspace-font);
+  padding: 0 8px;
+  height: 32px;
+  border-radius: 8px;
+}
+.community-links svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.community-links a:hover, .welcome-top button:hover {
+  color: var(--workspace-accent);
+  background: var(--workspace-selected);
+}
+.product-header .community-links {
+  border-inline-end: 1px solid var(--workspace-line);
+  padding-inline-end: 8px;
+}
+@media (max-width: 1000px) {
+  .product-header .community-links span { display: none; }
+  .product-header .community-links { gap: 0; padding-inline-end: 3px; }
+  .product-header .community-links a { padding: 0 6px; }
+}
+.community-welcome {
+  width: min(448px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 26px;
+  color: var(--workspace-text);
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-line);
+  border-radius: 18px;
+  box-shadow: var(--elevation);
+  font: 14px/1.6 var(--workspace-font);
+}
+.community-welcome::backdrop { background: rgb(18 20 27 / 42%); }
+.welcome-top { display: flex; align-items: center; justify-content: space-between; }
+.welcome-top button {
+  border: 0;
+  padding: 5px 10px;
+  background: var(--workspace-wash);
+  color: var(--workspace-muted);
+  font-size: 13px;
+}
+.community-welcome h2 { margin: 18px 0 8px; font-size: 24px; line-height: 1.25; }
+.community-welcome p { margin: 8px 0 0; color: var(--workspace-muted); }
+.community-welcome .community-links { gap: 10px; margin: 18px 0 24px; }
+.community-welcome .community-links a {
+  flex: 1;
+  height: 38px;
+  border: 1px solid var(--edge-control);
+}
+.community-welcome form button {
+  border: 0;
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--workspace-accent-text);
+  background: var(--workspace-accent);
+  font-weight: 600;
+}
+.community-welcome form button:hover { background: var(--accent-hover); }

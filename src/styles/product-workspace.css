@@ -91,18 +91,18 @@
   .product-header-appearance { gap: 4px; }
   .product-header .product-language-select { max-width: 6rem; }
 }
-@media (max-width: 620px) {
+@media (max-width: 680px) {
   .product-brand { font-size: 0; gap: 0; }
   .product-header { gap: 4px; padding-inline: 5px; }
   .product-header nav { gap: 0; }
   .product-header nav a { min-width: 42px; font-size: 12px; padding-inline: 5px; }
   .product-header .product-language-select { max-width: 4.5rem; }
 }
-@media (max-width: 440px) {
+@media (max-width: 520px) {
   .product-shell { --product-header-height: 79px; }
   .product-header { grid-template-columns: auto 1fr; grid-template-rows: 38px 35px; justify-items: start; }
   .product-header-appearance { grid-column: 1 / -1; justify-self: stretch; }
-  .product-header .product-language-select { max-width: 8rem; margin-inline-end: auto; }
+  .product-header .product-language-select { max-width: min(8rem, calc(100vw - 284px)); margin-inline-end: auto; }
   .product-header nav a { min-width: 76px; }
 }
 @media (prefers-reduced-motion: no-preference) {

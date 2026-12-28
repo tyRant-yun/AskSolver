@@ -48,6 +48,7 @@ func containTree() (uintptr, error) {
 type paths struct {
 	data, profiles string
 	explicit       bool
+	firstLaunch    bool
 }
 
 // The top-level message is safe for display. Preserve the cause for errors.Is
@@ -136,6 +137,7 @@ func run() (result error) {
 	life, stop := context.WithCancel(ctx)
 	defer stop()
 	app := newGateway(life, host, backend.key, backend.transport)
+	app.firstLaunch = p.firstLaunch
 	if desktopService != nil {
 		app.desktop = desktopService
 	}

@@ -68,10 +68,16 @@ func lockData(base string) (paths, syscall.Handle, error) {
 		}
 	}
 	dir := base
+	firstLaunch := false
 	for _, part := range []string{"AskSolver", "DesktopV1", "data"} {
 		dir = filepath.Join(dir, part)
-		if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		err := os.Mkdir(dir, 0700)
+		if err != nil && !errors.Is(err, os.ErrExist) {
 			return paths{}, 0, err
+		}
+		if part == "data" {
+			// Updates and reinstalls preserve the workspace, unlike the CEF profile.
+			firstLaunch = err == nil
 		}
 		if err := localDir(dir); err != nil {
 			return paths{}, 0, err
@@ -85,7 +91,7 @@ func lockData(base string) (paths, syscall.Handle, error) {
 	if err != nil {
 		return paths{}, 0, err
 	}
-	return paths{data: dir, profiles: filepath.Dir(dir), explicit: true}, h, nil
+	return paths{data: dir, profiles: filepath.Dir(dir), explicit: true, firstLaunch: firstLaunch}, h, nil
 }
 
 func localDir(dir string) error {
