@@ -111,6 +111,7 @@ try{
  await page.locator(".product-language-select").selectOption("en");
  await card.getByText("Node contribution",{exact:true}).first().waitFor();
  await page.locator(".hu-probability-unit:visible").first().selectOption("‰");
+ assert.deepEqual(await large.locator("[data-group-frequency]").allTextContents(),["20.49%","37.45%"]);
  assert.deepEqual(await large.locator("[data-node-contribution]").allTextContents(),["89.31‰","178‰"]);
  assert.ok((await large.locator("[data-fixed-action-ev]").allTextContents()).every((x:string)=>x==="Not evaluated"));
  await card.scrollIntoViewIfNeeded();await page.screenshot({path:join(out,"contribution-en-per-mille.png")});
@@ -121,11 +122,11 @@ try{
  await rc.getByRole("button",{name:"Locate source and expand evidence"}).click();
  await rc.locator("[data-node-contribution]").first().waitFor();
  const rl=rc.locator('[data-action="bet-to:1500"]');
- assert.equal(await rl.locator("[data-group-frequency]").textContent(),"1000‰");
+ assert.equal(await rl.locator("[data-group-frequency]").textContent(),"100%");
  assert.equal(await rl.locator("[data-node-contribution]").textContent(),"0.0046‰");
  await rc.getByText(/Very low group share/).waitFor();
  await rc.scrollIntoViewIfNeeded();await page.screenshot({path:join(out,"rare-en.png")});
- report.stages.push({id:"rare",pass:true,attempt:rare.attempt,frequency:"1000‰",contribution:"0.0046‰"});
+ report.stages.push({id:"rare",pass:true,attempt:rare.attempt,frequency:"100%",contribution:"0.0046‰"});
  assert.equal(report.errors.length,0);report.pass=true;
 
 }catch(err){report.error=String(err);if(page)await page.screenshot({path:join(out,"failure.png")}).catch(()=>{});throw err;}

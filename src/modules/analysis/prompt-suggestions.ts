@@ -10,7 +10,13 @@ export type PromptSuggestion = { id: string; label: string; prompt: string };
 type Facts = Extract<z.infer<typeof tutorReply>, { ok: true }>["facts"];
 export type SuggestionFacts = Pick<
   Facts,
-  "board" | "actor" | "actions" | "frequencies" | "hand" | "combo"
+  | "board"
+  | "actor"
+  | "actions"
+  | "frequencies"
+  | "hand"
+  | "combo"
+  | "ledgerFacts"
 >;
 
 type Context = {
@@ -57,6 +63,36 @@ const finite = (x: unknown): x is number =>
 const positive = (x: unknown) => finite(x) && x > 1e-6;
 const moves = (values?: number[] | null) =>
   (values ?? []).filter(positive).length;
+// Rank follow-ups only. Keep every probability in the actual strategy.
+const meaningfulMix = (values?: number[] | null) =>
+  moves(values) >= 2 && Math.max(...(values ?? [])) < 0.99;
+function continuesFlopBet(facts: SuggestionFacts, focus: Focus) {
+  const ledger = facts.ledgerFacts;
+  if (
+    facts.board.length !== 4 ||
+    ledger?.status !== "verified" ||
+    ledger.actor !== focus.seat ||
+    ledger.history.length !== focus.path.length ||
+    !ledger.history.every(
+      (step, i) =>
+        (step.kind === "deal" ? step.card : step.index) === focus.path[i],
+    )
+  )
+    return false;
+  const deal = ledger.history.findIndex((step) => step.kind === "deal");
+  const bet = ledger.history[deal - 2],
+    call = ledger.history[deal - 1];
+  return (
+    deal >= 2 &&
+    focus.path[deal] === facts.board[3] &&
+    bet?.kind === "action" &&
+    bet.actor === focus.seat &&
+    bet.action.startsWith("bet-to:") &&
+    call?.kind === "action" &&
+    call.actor !== focus.seat &&
+    call.action === "call"
+  );
+}
 const questionText = (s: string) =>
   s
     .trim()
@@ -120,7 +156,7 @@ export function suggestedPrompts({
         board: (facts?.board ?? []).map(cardName).join(" "),
         combo: focus?.combo?.match(/../g)?.map(cardName).join(""),
         hand: focus?.hand,
-        mixed: moves(facts?.combo?.strategy) >= 2,
+        mixed: meaningfulMix(facts?.combo?.strategy),
         pair:
           id === "chance-pair" && focus && facts
             ? chancePair(focus, facts.board, previous?.outcome)
@@ -233,7 +269,30 @@ export function suggestedPrompts({
     );
   }
   if (combo) {
-    const mixed = moves(facts.combo?.strategy) >= 2;
+    const strategy = facts.combo?.strategy;
+    const mixed = meaningfulMix(strategy);
+    if (
+      strategy?.length === facts.actions.length &&
+      strategy.every((p) => finite(p) && p >= 0 && p <= 1) &&
+      Math.abs(strategy.reduce((sum, p) => sum + p, 0) - 1) < 1e-6 &&
+      facts.actions.some(
+        (a, i) => a.toLowerCase() === "check" && strategy[i] >= 0.99,
+      ) &&
+      facts.actions.some(
+        (a, i) =>
+          /^(?:bet-to:|Bet\()/i.test(a) && positive(facts.frequencies?.[i]),
+      )
+    ) {
+      const barrel = continuesFlopBet(facts, focus);
+      add(
+        barrel ? "second-barrel" : "bet-candidates",
+        barrel ? "那谁来打第二枪？" : "那哪些牌来下注？",
+        current +
+          "，看整个范围。哪些牌适合" +
+          (barrel ? "打第二枪" : "下注") +
+          "？按策略分组对比组内下注频率，举一手牌讲讲原因。",
+      );
+    }
     if (!(mixed && /mixed?|mix these|混合|混频/i.test(prev)))
       add(
         "combo-motive",

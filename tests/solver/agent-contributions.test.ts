@@ -139,6 +139,8 @@ test("hand and whole-range projections bind scope, board and declared action wei
   assert.equal(one.eq, null);
   assert.deepEqual(many.contributions?.weights, [0.5, 0.5]);
   const proof = comboMetrics(hand, hand.result)!;
+  assert.match(proof,/按原策略/);
+  assert.match(proof,/联合概率.*不能当胜率.*已乘动作频率/);
   assert.doesNotMatch(proof, /单手 EV 未知/);
   assert.match(proof, /-0\.0002 bb/);
 });

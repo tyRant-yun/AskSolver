@@ -74,7 +74,7 @@ describe("Agent research evidence", () => {
     }));
     expect(html).toContain("牌类 · 77");
     expect(html).toContain("81.2%");
-    expect(html).toContain("未计算 · EQ 0%");
+    expect(html).toContain("本次未读取 · EQ 0%");
     expect(html).toContain("尚未做全局精度评估");
     expect(html).toContain('data-source-rendered="false"');
     expect(html).not.toContain('role="table"');

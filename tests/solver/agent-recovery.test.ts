@@ -13,6 +13,8 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
+import { coachCoverage } from "../../src/modules/analysis/coach-coverage.ts";
+import { restore, savedTurns, type Turn } from "../../src/modules/analysis/agent-history.ts";
 import {
   turnAttempt,
   harnessVersion,
@@ -1164,7 +1166,8 @@ test("non-actor range reuse needs both the original seat and a fresh, unchanged 
 });
 test("completed explanation with solely structural sparse archive gaps cannot sell a pointless Continue; provider failure remains recoverable", async () => {
   const { researchService } = await import("../../runtime/research/service.ts");
-  for (const transient of [false, true]) {
+  for (const scenario of ["plain", "interrupted", "filtered", "unfiltered", "empty", "missing-value"]) {
+    const transient = scenario === "interrupted";
     const dir = mkdtempSync(join(tmpdir(), "ask-recovery-structural-"));
     const actualNode = {
       gameId,
@@ -1231,7 +1234,8 @@ test("completed explanation with solely structural sparse archive gaps cannot se
       studyId,
       path: [],
       seat: 0,
-      groups: [{ id: "whole", filter: { allOf: [] } }],
+      groups: [{ id: "test", filter: { allOf: scenario === "unfiltered" || scenario === "plain" ? [] :
+        [{kind:"hand-class",hands:[scenario==="empty"?"88":"77"]}] } }],
     };
     const p = await testProvider((_, i, res) => {
       if (i === 0)
@@ -1274,7 +1278,9 @@ test("completed explanation with solely structural sparse archive gaps cannot se
       const conversation = randomUUID(),
         q = {
           ...request(p.endpoint),
-          question: "Explain this node; don't look up local theory.",
+          question: scenario==="plain" ? "Explain this node; don't look up local theory." :
+            scenario==="missing-value" ? "Compare group betting frequencies and group EV. Don't look up local theory." :
+            "Which hand groups should bet here? Don't look up local theory.",
         };
       const events = parsedLines(
         await (
@@ -1288,7 +1294,20 @@ test("completed explanation with solely structural sparse archive gaps cannot se
         a.failure,
         transient ? "provider-rate-limit" : "tool-failure",
       );
-      assert.equal(a.recovery, transient ? "explicit-continue" : "none");
+      const noRates = scenario==="unfiltered" || scenario==="empty";
+      const insufficient = noRates || scenario==="missing-value";
+      assert.equal(a.coverage.missing.includes("GROUP_EVIDENCE_UNAVAILABLE"), noRates, scenario);
+      assert.equal(a.coverage.missing.includes("GROUP_VALUES_UNAVAILABLE"), scenario==="missing-value", scenario);
+      const record: Turn = {
+        id: 1, question: q.question, source: "fixture", snapshot: "", location: "", steps: [],
+        attempt:a, coachEvidence:events.filter(e=>e.type==="coach-evidence"),
+        outcome:events.at(-1).result,
+      };
+      const expected = !transient && !insufficient;
+      assert.equal(coachCoverage(record).observed,expected,scenario);
+      assert.equal(coachCoverage(restore(savedTurns([record])[0],2)).observed,expected,scenario);
+      assert.equal(coachCoverage({...record,coachEvidence:[]}).observed,false);
+      assert.equal(a.recovery, transient || insufficient ? "explicit-continue" : "none");
       const list = await (
         await h.post({
           action: "recoverable-turns",
@@ -1296,7 +1315,7 @@ test("completed explanation with solely structural sparse archive gaps cannot se
           config: q.config,
         })
       ).json();
-      assert.equal(list.data.length, transient ? 1 : 0);
+      assert.equal(list.data.length, transient || insufficient ? 1 : 0);
       assert.equal(p.bodies.length, 2);
       if (!transient)
         assert(events.at(-1).result.answer.includes("observed subset"));
