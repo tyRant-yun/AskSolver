@@ -14,7 +14,7 @@ import {
 import { numericReaderCode, numericReaderMessage } from "./reader-issues.ts";
 import { equityResult, equityQuery } from "../../contracts/research-numeric.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import { specifiedTarget } from "./action-coach-coverage.ts";
+import { namedSubjects, specifiedTarget } from "./action-coach-coverage.ts";
 import { lineAttributionIntent } from "./line-attribution.ts";
 import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
 import { matrixQuerySha } from "./range-matrix.ts";
@@ -110,14 +110,14 @@ export function dealtDefense(q: Question, origin: HarnessNodeIdentity | undefine
 
 function defenseTerms(q: Question, origin: HarnessNodeIdentity, pot?: number) {
   const text = q.question.normalize("NFKC");
-  const continuation = /(?:过牌|\bcheck(?:ed)?\b)(.*)/isu.exec(text)?.[1];
+  const continuation = /(?:过牌|我(?:一过|过了|过)(?=[，。！？,\s他对])|\bcheck(?:ed)?\b)(.*)/isu.exec(text)?.[1];
   if (!continuation || !/(?:下注|打(?!开)|下了|满池|\bbets?\b)/iu.test(continuation) ||
       !/(?:跟|接|防|弃牌|对手|他|面对|\b(?:IP|BTN|call|defend|facing|villain|opponent)\b)/iu.test(continuation)) return;
   const target = specifiedTarget(q);
   if (target?.kind !== "combo") return;
   const rules = valuePolicy(text);
   const metric = requestedNumeric(text);
-  const need = metric?.metric === "ev" ||
+  const need = !!metric ||
     /(?:能|该|可以|值得|要不要|应该|还能|还要|舍得|忍心).{0,4}(?:接|跟|防|扔|弃)|怎么防|如何防|\b(?:can|should|could|do)\s+(?:I|we)\s+(?:still\s+)?(?:call|defend|continue|fold)\b/iu.test(text);
   const bets = [...continuation.matchAll(
     /满池|(?:100\s*%|一倍)\s*底池|\b(?:bets?\s+(?:the\s+)?pot|pot[- ]sized? bet)\b|(?:打|下注|下了|bets?)\s*(?:了|到|至|to)?\s*(\d+(?:\.\d+)?)\s*(cbb|bb|%|成|倍)?(?![\dA-Za-z%成倍]|\.\d)/giu,
@@ -135,7 +135,7 @@ function defenseTerms(q: Question, origin: HarnessNodeIdentity, pot?: number) {
   return {
     bet, combo: target.combo, potBb: fullPot ? pot : undefined,
     range: /范围|\brange\b/iu.test(text),
-    requireEv: metric?.metric === "ev",
+    requireEv: !!metric,
     allowValues: !!bet && need && !unsafe.test(text) &&
       !/(?:我(?:是|在|坐)\s*|\bI(?:'m| am)\s+)(?:IP|BTN)\b/iu.test(text) &&
       (!q.selection || q.selection.seat === origin.seat) &&
@@ -240,6 +240,18 @@ export function storedValueCheck(q: Question, raw: unknown) {
   return { identity: i, target: target ?? { kind: "range" as const }, accepts };
 }
 
+type Compared = {kind:"classes"; hands:string[]} | {kind:"combos"; combos:string[]};
+// Multiple named subjects require a single signed parent, not a fallback
+// to the selected hand. Never treat opponent examples as hero's comparison.
+export function comparedSubjects(question:string): Compared | undefined {
+  if (!/(?:对比|比较|相比|比.{0,18}(?:高|低|更|差|多|少)|差在哪|分别|\b(?:vs|versus|compare)\b)/iu.test(question) ||
+      /(?:挡|阻断|对方拿|对手拿|opponent holds|blocker)/iu.test(question)) return;
+  const {hands,combos}=namedSubjects(question);
+  if (!combos.length && hands.length===2) return {kind:"classes",hands};
+  if (combos.length>=2 && combos.length<=4 && hands.every(h=>combos.every(c=>comboHand(c)===h)))
+    return {kind:"combos",combos};
+}
+
 export function currentNumericPlan(q: Question, raw: unknown) {
   const want = requestedNumeric(q.question),
     i = evidenceIdentity(raw);
@@ -288,7 +300,7 @@ export function currentNumericPlan(q: Question, raw: unknown) {
     (/\bOOP\b/i.test(q.question) && /\bIP\b/i.test(q.question))
   )
     return;
-  let target = specifiedTarget(q);
+  let target = specifiedTarget(q) ?? (!q.selection && want.metric==="ev" ? comparedSubjects(q.question) : undefined);
   if (
     !target &&
     q.focus.combo &&
@@ -317,7 +329,23 @@ export function currentNumericPlan(q: Question, raw: unknown) {
       i.actions.length < 2 ||
       requiredActions.some((a) => !actionFamilies.includes(a)));
   const request: { name: ResearchOperation; input: unknown } =
-    want.metric === "equity"
+    t.kind==="classes" || t.kind==="combos"
+      ? {name:"range.analyze",input:rangeAnalyzeQuery.parse({
+          ...base,includeValues:true,sampleLimit:0,
+          groups: t.kind==="combos"
+            ? t.combos.map(c=>({id:c,filter:{allOf:[{kind:"combos",combos:[c]}]}}))
+            : [
+              ...t.hands.map(h=>({id:h,filter:{allOf:[{kind:"hand-class",hands:[h]}]}})),
+              ...(/花色|同花|分花|suits?/iu.test(q.question) && t.hands.filter(h=>h.endsWith("s")).length===1
+                ? [..."cdhs"].flatMap(s=>{
+                    const h=t.hands.find(h=>h.endsWith("s"))!;
+                    const a=h[0]+s,b=h[1]+s;
+                    return i.board.includes(a)||i.board.includes(b) ? [] :
+                      [{id:a+b,filter:{allOf:[{kind:"combos",combos:[a+b]}]}}];
+                  }) : [])
+            ],
+        })}
+      : want.metric === "equity"
       ? {
           name: "range.equity",
           input: equityQuery.parse({ ...base, target: t }),
@@ -347,8 +375,8 @@ export function currentNumericPlan(q: Question, raw: unknown) {
             }),
           };
   const boardBlocked =
-    t.kind === "combo" &&
-    t.combo.match(/../g)!.some((card) => i.board.includes(card));
+    (t.kind==="combos" ? t.combos : t.kind==="combo" ? [t.combo] : [])
+      .some(c=>c.match(/../g)!.some(card=>i.board.includes(card)));
   return {
     ...want,
     identity: i,
@@ -372,7 +400,8 @@ export function sameDisplayedNumericScope(
   target:
     | { kind: "combo"; combo: string }
     | { kind: "hand"; hand: string }
-    | { kind: "range" },
+    | { kind: "range" }
+    | Compared,
   displayed: unknown,
 ) {
   const actual = z
@@ -394,6 +423,8 @@ export function sameDisplayedNumericScope(
   )
     return false;
   if (!actual.data.combo || target.kind === "range") return true;
+  if (target.kind==="classes") return target.hands.includes(comboHand(actual.data.combo));
+  if (target.kind==="combos") return target.combos.includes(pair(actual.data.combo)!);
   return target.kind === "combo"
     ? pair(actual.data.combo) === pair(target.combo)
     : comboHand(actual.data.combo) === target.hand;
@@ -510,35 +541,34 @@ export function numericProof(
     };
   }
   const r = rangeAnalyzeResult.safeParse(result.data);
+  const query = rangeAnalyzeQuery.parse(plan.request.input);
   if (
     !r.success ||
-    r.data.groups.length !== 1 ||
-    r.data.proof.querySha256 !==
-      matrixQuerySha(rangeAnalyzeQuery.parse(plan.request.input))
+    r.data.groups.length !== query.groups.length ||
+    r.data.groups.some((g,k)=>g.id!==query.groups[k].id || !same(g.filter,query.groups[k].filter)) ||
+    r.data.proof.querySha256 !== matrixQuerySha(query)
   )
     return { code: "NUMERIC_IDENTITY_UNVERIFIED" };
-  const g = r.data.groups[0],
-    c = g.coverage;
-  const complete =
+  const complete = r.data.groups.every(({coverage:c})=>
     plan.target.kind === "range"
       ? Math.abs(c.jointMass - c.observedRangeJointMass) <=
         Math.max(1e-15, c.jointMass * 1e-7)
-      : c.completeness === "exact";
-  const valid =
-    c.jointMass > 0 &&
+      : c.completeness === "exact");
+  const valid = r.data.groups.every(g=>
+    g.coverage.jointMass > 0 &&
     g.evBb.state === "ready" &&
     (!plan.needsEq || g.equity.state === "ready") &&
     (!plan.needsActions ||
       (identity.actor === identity.seat &&
         g.actions.length === identity.actions.length &&
-        g.actions.every((a) => a.fixedActionEvBb.state === "ready")));
+        g.actions.every((a) => a.fixedActionEvBb.state === "ready"))));
   return {
     data: {
       kind: "fixed-policy-values",
       identity,
       target: plan.target,
       proof: r.data.proof,
-      group: g,
+      ...(r.data.groups.length===1 ? {group:r.data.groups[0]} : {groups:r.data.groups}),
       note: "Compatible joint-reach weighted observed source, same parent as action-response. FixedActionEvBb uses the requested hand/group denominator, not actual selected-action weights.",
     },
     ...(valid && complete

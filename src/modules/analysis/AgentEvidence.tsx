@@ -98,6 +98,8 @@ function Strategy({
     action.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"),
   );
   const indices = actionDisplayOrder(menu);
+  const [filter,setFilter] = useState<"full"|"frequency"|"ev">(view);
+  useEffect(()=>setFilter(view),[view]);
   const most =
     (v.combo ? v.strategy : v.frequencies)?.reduce<number>(
       (best, value, i, all) =>
@@ -109,8 +111,10 @@ function Strategy({
   const evs = v.actions.map((_, i) => v.actionEv?.[i]);
   const complete = !!v.combo && v.actionEv?.length === v.actions.length && evs.every(measured);
   const bestEv = complete ? Math.max(...evs.filter(measured)) : undefined;
-  const showFreq = view !== "ev",
-    showEv = view !== "frequency" && !!v.combo;
+  const interactive = complete && !!v.strategy && !!v.frequencies;
+  const activeView = interactive ? filter : view;
+  const showFreq = activeView !== "ev",
+    showEv = activeView !== "frequency" && !!v.combo;
   return (
     <>
       <div className="rl-evidence-metrics">
@@ -124,7 +128,7 @@ function Strategy({
             <b title={String(v.seatEv)}>{formatNumber(v.seatEv)}</b>
           </div>
         )}
-        {v.combo && (
+        {v.combo && (measured(v.eq) || measured(v.ev) || complete) && (
           <>
             <div data-copy-evidence>
               <span>{reportText("手牌权益")}</span>
@@ -137,6 +141,14 @@ function Strategy({
           </>
         )}
       </div>
+      {interactive && (
+        <div className="rl-policy-switch" role="group" aria-label={reportText("策略行动对照")}>
+          {(["full","frequency","ev"] as const).map(key=>
+            <button type="button" key={key} aria-pressed={key===activeView} onClick={()=>setFilter(key)}>
+              {key==="ev"?"EV":key==="frequency"?reportText("频率"):getProductLocale()==="en"?"Compare":"对照"}
+            </button>)}
+        </div>
+      )}
       <div
         className="rl-evidence-strategy"
         role="table"
@@ -147,7 +159,7 @@ function Strategy({
           className="rl-evidence-action-grid rl-evidence-table-head"
           role="row"
           data-combo={!!v.combo}
-          data-view={view}
+          data-view={activeView}
         >
           <span role="columnheader">{reportText("行动")}</span>
           {showFreq && <span role="columnheader">{reportText("全范围")}</span>}
@@ -170,12 +182,14 @@ function Strategy({
               key={i}
               role="row"
               data-combo={!!v.combo}
-              data-view={view}
-              data-major={view === "ev" ? delta === 0 : i === most}
+              data-view={activeView}
+              data-major={activeView === "ev" ? delta === 0 : i === most}
             >
               <span role="cell" className="rl-evidence-action-name">
                 <i style={{ background: paint }} />
-                {lockAction(a)}
+                {a.startsWith("bet-to:") && v.potBb>0 && /^bet-to:\d+$/.test(a)
+                  ? <span title={lockAction(a)}>{getProductLocale()==="en"?"Bet ":"下注 "}{Number((Number(a.slice(7))/v.potBb).toFixed(2))}%</span>
+                  : lockAction(a)}
               </span>
               {showFreq && (
                 <span role="cell">

@@ -269,8 +269,8 @@ export function presentationRegistry() {
 // Kept separate from provider configuration and research budget. It can be
 // included in the final synthesis prompt after the transport is ready.
 export const presentationInstructions = [
-  "可选智能排版：先用一句扑克判断和简短原理直接回答，不在正文罗列内部字段或整张数据表；普通 Markdown 完整可独立阅读。若图表真能帮用户理解，第一块选最能支持关键判断的证据，其余查证数据和理论引用按需排列。简单问题可以不用图。",
-  "只有当前成功回执给出 presentationEvidence.ref 才可用该证据。不要引用前轮或未取得的编号。",
+  "用生成式界面帮助玩家读懂这手牌。解释具体行动、范围分工、混合或盈亏时，有匹配回执就主动在文末编排 asksolver-ui。第一块放本轮目标手牌 full（对比范围频率和动作 EV）或明确对照，原理用相关知识块。正文完整推导，指出图里要对照哪两项，不照抄表格。纯查数、只要文字或无匹配证据可省略。",
+  "从当前成功回执的 presentationEvidence 数组取 ref（包括 line_read 的 hand.presentationEvidence），证据必须对应本次讨论的手牌和节点。不要引用前轮或未取得的编号。",
   "讲解时选择实际工作台：决策/频率/权益看策略与手牌，转牌河牌EV构成看ev面板，发牌报告看report；先查证身份，说明该画面中哪项证据与扑克概念有关。若用户未要求切换且当前画面已经正确，留在原处，讲清看哪一列即可；未知目标或不支持的视图不要伪称已展示。明确要求调出仍须取得工作台实际展示回执。",
   "如可帮助理解，可在回答末尾附一个 asksolver-ui 围栏 JSON（无解释代码、URL、数据、任意文本或计算），例如：",
   '{"version":1,"blocks":[{"kind":"evidence","ref":"e2","view":"frequency"},{"kind":"evidence","ref":"e2","view":"ev"},{"kind":"knowledge","ids":["mixing"]}]}',

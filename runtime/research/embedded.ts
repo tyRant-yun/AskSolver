@@ -1803,7 +1803,10 @@ export function embeddedAgent(
             trace.snapshot(),
             charts.items,
             q.question,
-            q.focus,
+            // Keep the transcript at the question, but present a verified
+            // navigation at its destination, where the decision is visible.
+            local.revision !== initialRevision && local.focus && !card && !review
+              ? local.focus : q.focus,
           )
         : undefined;
       layoutDecision = {

@@ -145,7 +145,12 @@ describe("evidence-bound teaching composition", () => {
     expect(fallbackView("这手大注频率多少", f, v)).toBe("frequency");
     expect(fallbackView("77的大注是否会比小注亏很多", f, v)).toBe("ev");
     expect(fallbackView("EV和频率各多少", f, v)).toBe("full");
+    expect(fallbackView("为什么这里我还不能接？", f, v)).toBe("full");
+    expect(fallbackView("我舍得扔吗？", f, {...v,actionEv:null})).toBe("frequency");
+    expect(fallbackView("怎么打？", {...f,path:[1]}, v)).toBeUndefined();
     for (const question of [
+      "只要文字，为什么不能跟注",
+      "text only, should I call?",
       "说说理论",
       "只给数字，EV是多少",
       "比较控制档和派生档EV",

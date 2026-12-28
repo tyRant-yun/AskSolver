@@ -203,7 +203,7 @@ export function splitAnswerForPresentation(text: string): {
         size += tokens[i].raw.length;
         if (size > 500) break;
         if (tokens[i].type === "space") continue;
-        if (tokens[i].type !== "paragraph") break;
+        if (!["paragraph", "list", "blockquote", "table"].includes(tokens[i].type)) break;
         end = i + 1;
       }
     } else return whole;
@@ -211,6 +211,8 @@ export function splitAnswerForPresentation(text: string): {
       .slice(0, end)
       .map((t) => t.raw)
       .join("");
+    // A lead-in and the formula or example it introduces belong together.
+    if (/[:：]\s*(?:\*\*)?\s*$/.test(raw)) return whole;
     let i = 0,
       prefix = "";
     while (i < text.length && prefix.length < raw.length) {

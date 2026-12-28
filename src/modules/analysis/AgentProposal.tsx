@@ -8,6 +8,39 @@ import { PairedCard } from "./CoachReadouts";
 import type { CoachTask as TaskState } from "./coach-paired";
 import type { Proposal } from "../../../contracts/research-agent";
 import { jobState } from "./agent-client";
+import { lockPlan } from "../../../contracts/research";
+import { agentActionLabel } from "./agent-action-label";
+import { actionPaint } from "./action-colors";
+import { resultFrequency } from "./coach-display";
+
+// Only summarize a single, fully specified distribution. A partial row,
+// a paired plan or several different policies needs the full preview.
+export function ManualLockChart({plan}:{plan:unknown}) {
+  const parsed = lockPlan.safeParse(plan);
+  if (!parsed.success || parsed.data.paired || parsed.data.rule.kind !== "manual") return null;
+  const rows = Object.entries(parsed.data.rule.rows);
+  if (!rows.length || rows.length > 32) return null;
+  const actions = Object.keys(rows[0][1]);
+  if (!actions.length || !actions.every(a=>/^(check|fold|call|(?:bet|raise)-to:\d+)$/.test(a)) ||
+      rows.some(([,row]) => Object.keys(row).length !== actions.length ||
+        actions.some(a=>row[a]!==rows[0][1][a])) ||
+      Math.abs(Object.values(rows[0][1]).reduce((x,y)=>x+y,0)-1) > 1e-7) return null;
+  const en = getProductLocale()==="en";
+  const menu = actions.map(a=>a.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"));
+  return <div className="rl-lock-policy">
+    <strong>{en ? "Target for each combo" : "每个组合的目标频率"}</strong>
+    <div className="rl-lock-combos">
+      {rows.map(([combo])=><span key={combo}><CardText text={combo}/></span>)}
+    </div>
+    <div className="rl-policy-stack" aria-hidden="true">
+      {menu.map((a,i)=><i key={a} style={{width:rows[0][1][actions[i]]*100+"%",background:actionPaint(a,menu)}}/>)}
+    </div>
+    {actions.map((a,i)=><div key={a} className="rl-lock-policy-row">
+      <i style={{background:actionPaint(menu[i],menu)}}/>
+      <span>{agentActionLabel(a)}</span><b>{resultFrequency(rows[0][1][a],2)}</b>
+    </div>)}
+  </div>;
+}
 
 const actionNames = () => ({
   solve: reportText("求解"),
@@ -202,6 +235,7 @@ export function AgentProposal({
       <div>
         <CardText text={description} />
       </div>
+      {kind==="lock" && !decision && <ManualLockChart plan={plan}/>}
       {kind === "solve" && !decision && (
         <AgentTree
           scenario={proposal.scenario}

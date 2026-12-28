@@ -39,7 +39,7 @@ export function alignedComparison(
   );
 }
 export const noChart = (q: string) =>
-  /不要.*(?:图|表)|只(?:要|读|给).*数字|no chart|just (?:the )?number/i.test(q);
+  /(?:不要|不用|别|无需|禁止)[^。！？\n]*(?:图|表)|(?:只|仅)(?:要|读|给|看|用|报|显示)[^。！？\n]{0,12}(?:数字|文字|文本|数值)|no charts?|(?:text|numbers?) only|just (?:the )?number/i.test(q);
 export const crossResearchIntent = (q: string) =>
   /两(?:份|个)?(?:档|研究)|不同(?:档|研究)|控制档|派生档|对照档|原档|two (?:studies|archives)|different (?:studies|archives)/i.test(
     q,
@@ -206,6 +206,9 @@ export function fallbackView(
       q,
     ) && !/不是频率|非频率|not frequency/i.test(q);
   if (chanceIntent(q)) return;
+  if (!ev && !frequency && v.combo && v.strategy?.length === v.actions.length &&
+      /为什么|为何|为啥|怎么|舍得|点开|调出|换成|赔率|权益|胜率|亏|赚钱|跟注|满池|过牌|弃牌|下注|[能该要]接|\b(?:why|should|equity|odds|bluff|call|fold|check|bet)\b/i.test(q))
+    return v.actionEv?.some(x=>x!=null) ? "full" as const : "frequency" as const;
   if (ev && frequency && v.combo && v.actionEv?.some((x) => x != null))
     return "full" as const;
   if (ev && v.combo && v.actionEv?.some((x) => x != null)) return "ev" as const;

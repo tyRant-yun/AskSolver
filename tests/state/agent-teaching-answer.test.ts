@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { ManualLockChart } from "../../src/modules/analysis/AgentProposal";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { outcome, type Outcome } from "../../contracts/research-agent";
@@ -85,6 +86,24 @@ const headed =
 const fence = String.fromCharCode(96).repeat(3);
 
 describe("Teaching answer first", () => {
+  it("keeps a calculation and its explanation before the strategy panel", () => {
+    const prose="跟完还得打河牌。\n\n如果双方过牌，收益为：\n\n- 0.4 × 90 − 30 = 6 bb\n\n河牌仍有下注风险。";
+    const html=render(prose);
+    expect(html.indexOf("河牌仍有下注风险")).toBeGreaterThan(0);
+    expect(html.indexOf("河牌仍有下注风险")).toBeLessThan(html.indexOf('data-presentation-version="1"'));
+  });
+  it("only offers interactive views with complete strategy evidence", () => {
+    expect(render("看过牌和小注。")).toContain("rl-policy-switch");
+    expect(render("看过牌。",{visuals:[{...visual,actionEv:null} as NonNullable<Outcome["visuals"]>[number]]})).not.toContain("rl-policy-switch");
+  });
+  it("summarizes only a single complete lock distribution over physical combos", () => {
+    const row={check:0.5,"bet-to:400":0.5};
+    const preview=(rows:unknown)=>renderToStaticMarkup(createElement(ManualLockChart,
+      {plan:{studyId,root:[],path:[],mode:"response",rounds:1,rule:{kind:"manual",rows}}}));
+    expect(preview({JcKc:row,JdKh:row})).toContain("50%");
+    expect(preview({JcKc:row,JdKh:{check:1}})).toBe("");
+    expect(preview({JcKc:{check:0.5}})).toBe("");
+  });
   it("keeps the poker explanation and takeaway ahead of a figure", () => {
     const story = "这手先弃。\n\n这个价格假设能直接摊牌。\n\n他河牌还能推，你未必能看到底牌。\n\n下一次先看跟完还剩多少后手。";
     const html = render(story);

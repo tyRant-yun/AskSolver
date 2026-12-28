@@ -303,7 +303,7 @@ test(
           if (e.type !== "display") continue;
           // Construct the witness from fixture facts, independently of the command.
           const grouped = focus === target;
-          const defending = focus === composition;
+          const defending = focus.panel === composition.panel;
           const shown = defending
             ? { ...root, path: facingPath, combo }
             : grouped
@@ -537,6 +537,9 @@ test(
     await t.test("an omitted show flag needs explicit user intent and matching ACK; a batched duplicate is only a pointer", async () => {
       lazy = true;
       const input = { ...defense, show: undefined };
+      const spoken = await ask(input,"可我一过，他就打满池。帮我调出来，我这对八还有多少权益？",{...composition,combo});
+      assert.equal(spoken.receipt.data.hand.eq,0.6);
+      assert.equal(spoken.receipt.data.display.status,"shown");
       const d = await ask(input, defend, composition);
       assert.equal(d.receipt.data.display.status, "shown");
       assert.deepEqual(d.acks, ["rendered"]);
