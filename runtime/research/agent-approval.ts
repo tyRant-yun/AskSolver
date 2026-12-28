@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { solvedHero } from "./solve-hero.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
   approvalScope,
@@ -59,6 +60,7 @@ function state(reply: ResearchReply, expectedJobId?: string): CoachTask {
     status: j.status,
     detail: j.message ?? j.progress?.stage ?? "",
     studyId: j.result?.studyId,
+    hero: solvedHero(reply.data),
   };
 }
 function bytes(n: number | undefined, en=false, archive=false) {

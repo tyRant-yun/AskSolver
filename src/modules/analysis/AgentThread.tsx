@@ -807,7 +807,7 @@ export function AgentThread({
         throw Error(coachText("作业与结果档案不符，已阻止打开。","This study does not match the completed job."));
       if(!sameFocus(before,display.current()))
         throw Error(aiUi("画面已切换，请重新定位。"));
-      return locate({studyId,path:[],panel:"strategy"},display,signal);
+      return locate({studyId,path:[],panel:"strategy",...checked.hero},display,signal);
     });
   }
   async function visitSource(show:(signal:AbortSignal)=>Promise<unknown>){
@@ -1097,7 +1097,7 @@ export function AgentThread({
                 <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
                   <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
                   <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
-                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("此档缺少部分合法组合，重试不会自动补齐。","The archive lacks some legal rows; retrying will not fill them.")}</small>}
+                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("本次证据未覆盖全部合法组合。请先核对起始范围和当前行动线的到达权重。","Evidence does not cover all legal combos. Check the starting range and reach weights on this line.")}</small>}
                   {attempt.coverage.missing.includes("VALUE_ABSENT_IN_ARCHIVE")&&<small>{coachText("此档未提供所需价值数据。","The archive does not provide the requested values.")}</small>}
                   {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
                 </div>

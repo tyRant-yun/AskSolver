@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { solvedHero } from "./solve-hero.ts";
 import type { Spot } from "../../contracts/research-solve.ts";
 import type { ResearchGrant } from "../../contracts/research-grant.ts";
 import {sensitivityEvidence} from "../../contracts/research-sensitivity.ts";
@@ -418,6 +419,7 @@ export async function resultReview(
   ];
   const { referenceStudyId, referenceRoot } = source;
   const derived = !!(referenceStudyId && referenceRoot);
+  const hero = derived ? undefined : solvedHero(receipt, node.board);
   if (derived) {
     const diff = await query("node.compare", {
       studyId: referenceStudyId,
@@ -432,6 +434,7 @@ export async function resultReview(
       ...compareMetrics(diff, en),
     );
   } else {
+    if (hero) lines.push(en ? "Acting range" : "行动方范围");
     const frequencies = node.frequencies;
     if (frequencies)
       lines.push(
@@ -451,6 +454,17 @@ export async function resultReview(
     if (evs.length)
       lines.push((en ? "Range EV · " : "范围 EV · ") + evs.join(" · "));
     if (evs.length < 2) lines.push(missingEv(node, en));
+  }
+  if (hero) {
+    const position = hero.seat === 0 ? "OOP" : "IP";
+    lines.push((en ? "Planned hand · " : "求解计划指定手牌 · ") + position + " " + hero.combo);
+    if (node.actor === hero.seat) {
+      const hand = decision.parse(await query("combo.inspect", { ...at, ...hero, includeValues: false }));
+      if (hand.jointMass > 0 && hand.strategy && hand.strategy.length === node.actions.length) {
+        const strategy = hand.strategy;
+        lines.push(node.actions.map((n, i) => actionLabel(n, en) + " " + pct(strategy[i])).join(" · "));
+      } else lines.push(en ? "Hand strategy unavailable." : "单手策略不可用。");
+    } else lines.push(en ? "This seat is not acting at the root." : "该席位在根节点不行动。");
   }
   if (quality) lines.push(...lockMetrics(quality, en));
   if (assessment) {
@@ -495,7 +509,7 @@ export async function resultReview(
   }
   const shown = z
     .object({ referenceComparison: z.boolean(), status: z.literal("shown") })
-    .parse(await query("view.show", { ...at, panel: "strategy" }));
+    .parse(await query("view.show", { ...at, panel: "strategy", ...hero }));
   if (derived && !shown.referenceComparison)
     lines.push(
       en
