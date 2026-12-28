@@ -4,7 +4,7 @@
 
 ## Use AskSolver
 
-- [v0.5.1 Windows setup and optional research skill](https://github.com/tyRant-yun/AskSolver/blob/v0.5.1/INSTALL-AGENT.md). Standalone EXE with CEF. No external WebView2. Verify both downloads against SHA256.txt for this tag. Wait for the user to grant read-only access.
+- [v0.5.2 Windows setup and optional research skill](https://github.com/tyRant-yun/AskSolver/blob/v0.5.2/INSTALL-AGENT.md). Standalone EXE with CEF. No external WebView2. Verify both downloads against SHA256.txt for this tag. Wait for the user to grant read-only access.
 - DesktopV1 is separate. Keep older workspaces in place. No automatic upgrade or migration from PolicyV1. v0.3.9 remains withdrawn. Do not install it or overwrite studies with an older version.
 - [Research skill](https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
