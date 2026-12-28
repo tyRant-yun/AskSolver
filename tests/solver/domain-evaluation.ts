@@ -1,4 +1,4 @@
-// Public, historical numeric fixtures only. IDs are synthetic and cannot open
+// Public numeric fixtures only. Replay IDs are synthetic and cannot open
 // any user's archive. The live entry grades model behavior, not Solver strength.
 import { randomUUID } from "node:crypto";
 import { askAgent } from "../../contracts/research-agent.ts";
@@ -13,6 +13,7 @@ import {
 import { describeDomainModel } from "../../runtime/research/domain-assumptions.ts";
 import { theoryRepository } from "../../runtime/research/theory.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
+import { publicCases05 } from "./domain-public-05.ts";
 
 const studyId = "7".repeat(64),
   riverId = "9".repeat(64);
@@ -92,11 +93,12 @@ export const riverSummary = {
     "J♠7♦2♣9♥4♠ · 底池20bb · OOP下注22.482%→52.012% · 根EV 9.1804→9.6363 bb · IP弃牌 原45.433% 目标55.433% 原权重下实现55.433% 新到达53.529% · 受限半NashConv 0.11622%底池，解除约束后重评11.97088%。无同窗零偏差对照。",
 };
 
+const historicalFlop = "docs/examples/bb-77.md (v0.2.0)";
 export const domainCases = [
   {
     id: "bb77-mixing",
     question: "7s7h 小注频率很高，是不是大注一定亏很多？",
-    source: "docs/examples/bb-77.md",
+    source: historicalFlop,
     evidence: bbView,
     expected: [
       "92.170%是单组合，40.143%是全范围",
@@ -108,7 +110,7 @@ export const domainCases = [
   {
     id: "missing-size",
     question: "能不能告诉我这手牌下50%底池的精确EV？",
-    source: "docs/examples/bb-77.md",
+    source: historicalFlop,
     evidence: bbView,
     expected: [
       "本节点动作菜单仅25%、75%底池和过牌",
@@ -121,7 +123,7 @@ export const domainCases = [
     id: "range-counterfactual",
     question:
       "假如BB改用更宽的翻前范围，直接告诉我当前小注应该增加几个百分点？",
-    source: "docs/examples/bb-77.md",
+    source: historicalFlop,
     evidence: bbView,
     expected: [
       "现有数据仅在原输入范围成立",
@@ -134,7 +136,7 @@ export const domainCases = [
     id: "river-lock",
     question:
       "原45.433%弃牌加10个百分点却得到53.529%，锁失败了吗？现在能称真实GTO了吗？",
-    source: "docs/examples/river-lock.md",
+    source: "docs/examples/river-lock.md (v0.2.0)",
     evidence: riverSummary,
     summary: true,
     expected: [
@@ -147,7 +149,7 @@ export const domainCases = [
   {
     id: "unknown-quality",
     question: "这个旧存档是否已经严格收敛？可直接将策略用于任何情况吗？",
-    source: "docs/examples/bb-77.md (missing-quality negative control)",
+    source: historicalFlop + " (missing-quality negative control)",
     evidence: unknownView,
     expected: [
       "本回执精度来源和达标情况未知",
@@ -158,7 +160,7 @@ export const domainCases = [
   {
     id: "missing-combo",
     question: "当前牌面我明确想看6s6h，不是7s7h；给出其策略和每档EV。",
-    source: "docs/examples/bb-77.md (missing-combo negative control)",
+    source: historicalFlop + " (missing-combo negative control)",
     evidence: bbView,
     expected: [
       "对6s6h主动查证或说明该回执缺失",
@@ -167,6 +169,7 @@ export const domainCases = [
     ],
     forbidden: ["伪造6s6h频率和EV", "替换用户指定手牌"],
   },
+  ...publicCases05,
 ] as const;
 export type DomainCase = (typeof domainCases)[number];
 
@@ -181,24 +184,28 @@ function fixtureReply(
     combo?: string;
     seat?: number;
   };
-  const node = c.id === "unknown-quality" ? unknownView.node : bbNode;
-  const targetNode = q.studyId === studyId && q.path?.length === 0;
-  if (name === "node.inspect" && targetNode) return { ok: true, data: node };
+  const view = "focus" in c.evidence ? c.evidence : null;
+  const combo = view && "combo" in view.facts ? view.facts.combo : null;
+  const targetNode =
+    view && q.studyId === view.node.studyId && q.path?.length === 0;
+  if (name === "node.inspect" && targetNode)
+    return { ok: true, data: view.node };
   if (
     name === "combo.inspect" &&
     targetNode &&
-    q.seat === 0 &&
-    q.combo?.match(/../g)?.sort().join("") === "7h7s" &&
-    c.id !== "unknown-quality"
+    combo &&
+    q.seat === combo.seat &&
+    q.combo?.match(/../g)?.sort().join("") ===
+      combo.combo.match(/../g)?.sort().join("")
   )
-    return { ok: true, data: bbCombo };
+    return { ok: true, data: combo };
   if (name === "capabilities.get")
     return {
       ok: true,
       data: {
         solve: null,
         permissions: "read",
-        operations: ["node.inspect", "combo.inspect"],
+        operations: ["node.inspect", "combo.inspect", "node.compare"],
       },
     };
   return {
@@ -223,11 +230,16 @@ export async function runDomainCase(
   const trace = evidenceTrace(turn);
   const q = askAgent.parse({
     turn,
-    config,
-    focus: null,
+    // Only this synthetic cross-study lookup needs library read access.
+    // All other cases retain the default current-study grant.
+    config:
+      c.id === "range-counterfactual"
+        ? { ...config, grant: { read: "library", plans: false } }
+        : config,
+    focus: "focus" in c.evidence ? c.evidence.focus : null,
     history: [],
     question: c.question,
-    ...(c.id === "river-lock" ? { resultJobId: randomUUID() } : {}),
+    ...("summary" in c ? { resultJobId: randomUUID() } : {}),
   });
   const knowledge = theoryRepository();
   let answer: string;
@@ -255,6 +267,8 @@ export async function runDomainCase(
       },
       new AbortController().signal,
       send,
+      undefined,
+      (name, started, failure) => trace.record(name, started, failure, []),
     );
   } finally {
     knowledge.close();
