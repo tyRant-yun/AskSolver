@@ -5,12 +5,32 @@ import { CardText } from "./AgentCards";
 import type { ResearchTrace } from "../../../contracts/research-agent";
 import "./agent-answer.css";
 
+// Keep simple pot-odds arithmetic readable without interpreting arbitrary
+// TeX, HTML or links. Markdown owns code spans and fences.
+function potFormula(src: string) {
+  const match = /^(?:\\\[([\s\S]{1,600}?)\\\]|\\\((.{1,600}?)\\\)|\$\$([\s\S]{1,600}?)\$\$)/.exec(src);
+  if (!match) return;
+  const body = match[1] ?? match[2] ?? match[3];
+  if (!/\d/.test(body)) return;
+  const operators: Record<string,string> = {
+    times:"×", cdot:"×", div:"÷", approx:"≈", geq:"≥", leq:"≤", pm:"±",
+  };
+  const text = body
+    .replace(/\\(?:text|mathrm|operatorname)\{([^{}]+)\}/g,"$1")
+    .replace(/\\(?:d?frac)\{([^{}]+)\}\{([^{}]+)\}/g,"($1) ÷ ($2)")
+    .replace(/\\(times|cdot|div|approx|geq|leq|pm)(?![a-z])/gi,(_,op:string)=>" "+operators[op.toLowerCase()]+" ")
+    .replace(/\\%/g,"%").replace(/\\[,; ]/g," ").replace(/\s+/g," ").trim();
+  if (/[\\{}\x00-\x1f]/.test(text)) return;
+  return { type:"escape", raw:match[0], text };
+}
+
 // CommonMark requires a boundary after closing punctuation. Chinese prose
 // frequently has none, as in "**范围：**先看价值牌".
 const markdown = new Marked({
   gfm: true,
   breaks: true,
   extensions: [
+    { name:"potFormula", level:"inline", tokenizer:potFormula },
     {
       name: "cjkStrong",
       level: "inline",

@@ -5,11 +5,22 @@ import { describe, expect, it } from "vitest";
 import { outcome, type Outcome } from "../../contracts/research-agent";
 import { AgentResult, localTranscript } from "../../src/modules/analysis/AgentResult";
 import {
+  Answer,
   answerSections,
   splitAnswerLead,
   splitAnswerForPresentation,
   splitTeachingFooter,
 } from "../../src/modules/analysis/AgentAnswer";
+
+it("renders pot arithmetic as plain text without evaluating markup or rewriting code", () => {
+  const show = (text:string) => renderToStaticMarkup(createElement(Answer,{text}));
+  const formula = "\\[\n40.84\\%\\times99.6-33.2\n=+7.48\\text{ bb}\n\\]";
+  expect(show(formula)).toContain("40.84% × 99.6-33.2 =+7.48 bb");
+  expect(show("门槛 \\(\\frac{50.2}{200}=25.1\\%\\)")).toContain("(50.2) ÷ (200)=25.1%");
+  expect(show("$$1+2\\text{<img src=x>}$$")).not.toContain("<img");
+  expect(show("~~~\n"+formula+"\n~~~")).toContain("\\times");
+  expect(show("\\[2\\unknown{3}\\]")).toContain("\\unknown");
+});
 
 const studyId = "a".repeat(64),
   turn = "11111111-1111-4111-8111-111111111111",
