@@ -8,7 +8,8 @@ param(
  [Parameter(Mandatory)][string]$CefRoot,
  [Parameter(Mandatory)][string]$Build,
  [Parameter(Mandatory)][string]$Output,
- [string]$Cmake='cmake'
+ [string]$Cmake='cmake',
+ [ValidateSet('Visual Studio 17 2022','Visual Studio 18 2026')][string]$CmakeGenerator='Visual Studio 17 2022'
 )
 $ErrorActionPreference='Stop'
 $extra=@()
@@ -21,12 +22,12 @@ if(!$WindowOnly){$Modules=(Resolve-Path -LiteralPath $Modules).Path}
 if(Test-Path -LiteralPath $Output){throw 'Use a fresh output directory'}
 if(!(Select-String -LiteralPath "$CefRoot/include/cef_version.h" -Pattern 'CEF_VERSION "150\.0\.26\+g3457369\+chromium-150\.0\.7871\.323"')){throw 'Unexpected CEF version'}
 $env:_CL_='/MP4'
-& $Cmake -S $CefRoot -B "$Build/sdk-build" -G 'Visual Studio 17 2022' -A x64 -DUSE_ATL=OFF -DUSE_SANDBOX=ON -DCEF_DEBUG_INFO_FLAG=/Z7
+& $Cmake -S $CefRoot -B "$Build/sdk-build" -G $CmakeGenerator -A x64 -DUSE_ATL=OFF -DUSE_SANDBOX=ON -DCEF_DEBUG_INFO_FLAG=/Z7
 if($LASTEXITCODE){throw 'Could not configure CEF wrapper'}
 & $Cmake --build "$Build/sdk-build" --config Release --target libcef_dll_wrapper --parallel 3
 if($LASTEXITCODE){throw 'Could not build CEF wrapper'}
 $wrapper="$Build/sdk-build/libcef_dll_wrapper/Release/libcef_dll_wrapper.lib"
-& $Cmake -S $PSScriptRoot -B "$Build/window-build" -G 'Visual Studio 17 2022' -A x64 "-DCEF_ROOT=$CefRoot" "-DCEF_WRAPPER=$wrapper"
+& $Cmake -S $PSScriptRoot -B "$Build/window-build" -G $CmakeGenerator -A x64 "-DCEF_ROOT=$CefRoot" "-DCEF_WRAPPER=$wrapper"
 if($LASTEXITCODE){throw 'Could not configure Win32 client'}
 & $Cmake --build "$Build/window-build" --config Release --target AskSolverWindow
 if($LASTEXITCODE){throw 'Could not build Win32 client'}

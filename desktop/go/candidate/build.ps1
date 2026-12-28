@@ -12,7 +12,8 @@ param(
   [Parameter(Mandatory)][string]$CoreSource,
   [Parameter(Mandatory,ParameterSetName='Test')][switch]$TemporarySigning,
   [Parameter(Mandatory,ParameterSetName='Release')][ValidateRange(1,999999999)][int]$Sequence,
-  [Parameter(Mandatory,ParameterSetName='Release')][string]$UpdatePublicKey
+  [Parameter(Mandatory,ParameterSetName='Release')][string]$UpdatePublicKey,
+  [ValidateSet('Visual Studio 17 2022','Visual Studio 18 2026')][string]$CmakeGenerator='Visual Studio 17 2022'
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -81,7 +82,7 @@ if (!$TemporarySigning) {
   $UpdatePublicKey=(Resolve-Path -LiteralPath $UpdatePublicKey).Path
   & $Node --import tsx scripts/verify-notice-pins.ts $UpdatePublicKey
 }
-& "$PSScriptRoot/../host/native/build.ps1" -WindowOnly -CefRoot $CefRoot -Cmake $Cmake -Build $Cache -Output "$Output/native" *> "$Output/native.log"
+& "$PSScriptRoot/../host/native/build.ps1" -WindowOnly -CefRoot $CefRoot -Cmake $Cmake -CmakeGenerator $CmakeGenerator -Build $Cache -Output "$Output/native" *> "$Output/native.log"
 & $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product $CoreSource > "$Output/build.log"
 Move-Item -LiteralPath "$Output/native/window" -Destination $payload
 $goRoot=& $Go env GOROOT

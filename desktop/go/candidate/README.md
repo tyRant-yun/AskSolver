@@ -2,6 +2,8 @@
 
 Windows x64，版本 v0.4.0，序号 1。单个自解压 EXE 包含 Win32 窗口、CEF、Go 监管进程、React、Node 服务和 CLI、研究技能、CPU 与 CUDA 组件。启动器留在 %LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe，程序目录为 `versions\<ZIP SHA-256>\app`，工作区为 data。不自动迁移旧目录。用户安装步骤见 [INSTALL-AGENT.md](../../../INSTALL-AGENT.md)。
 
+默认使用 Visual Studio 2022。仅安装 Visual Studio 2026 的构建机可指定 `-CmakeGenerator 'Visual Studio 18 2026'`，使用支持该生成器的 CMake 和独立的空缓存目录。CEF 包装库与窗口必须使用同一生成器。
+
 ## 图标与开屏
 
 构建机需要与锁文件匹配的 Playwright Chromium 无头程序。使用 `desktop/build-brand-icon.mjs` 将 `public/asksolver.svg` 渲染为 16 到 256 像素的九档图标。生成物仅放在构建目录。写入 Go 宿主和自有窗口 DLL 后才生成载荷清单，启动器在生成签名输入前完成资源写入。CEF 引导文件保持原样。运行时窗口直接使用资源 101，无需额外浏览器。
