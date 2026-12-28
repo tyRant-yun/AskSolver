@@ -17,6 +17,8 @@ it("renders pot arithmetic as plain text without evaluating markup or rewriting 
   const formula = "\\[\n40.84\\%\\times99.6-33.2\n=+7.48\\text{ bb}\n\\]";
   expect(show(formula)).toContain("40.84% × 99.6-33.2 =+7.48 bb");
   expect(show("门槛 \\(\\frac{50.2}{200}=25.1\\%\\)")).toContain("(50.2) ÷ (200)=25.1%");
+  expect(show("\\[\\frac{50.2}{149.8+50.2}=\\boxed{25.10\\%}\\]")).toContain("(50.2) ÷ (149.8+50.2)=25.10%");
+  expect(show("\\[\\begin{aligned}\nEV(\\text{跟注})&=权益\\times底池-成本\\\\\n&=\\mathbf{-2.286\\ bb}\n\\end{aligned}\\]")).toContain("EV(跟注)=权益 × 底池-成本 =-2.286 bb");
   expect(show("$$1+2\\text{<img src=x>}$$")).not.toContain("<img");
   expect(show("~~~\n"+formula+"\n~~~")).toContain("\\times");
   expect(show("\\[2\\unknown{3}\\]")).toContain("\\unknown");

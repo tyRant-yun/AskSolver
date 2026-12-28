@@ -16,7 +16,9 @@ function potFormula(src: string) {
     times:"×", cdot:"×", div:"÷", approx:"≈", geq:"≥", leq:"≤", pm:"±",
   };
   const text = body
-    .replace(/\\(?:text|mathrm|operatorname)\{([^{}]+)\}/g,"$1")
+    .replace(/^\s*\\begin\{aligned\}([\s\S]*?)\\end\{aligned\}\s*$/,(_,rows:string)=>
+      rows.replace(/\\\\/g," ").replace(/&(?==)/g,""))
+    .replace(/\\(?:text|mathrm|mathbf|operatorname|boxed)\{([^{}]+)\}/g,"$1")
     .replace(/\\(?:d?frac)\{([^{}]+)\}\{([^{}]+)\}/g,"($1) ÷ ($2)")
     .replace(/\\(times|cdot|div|approx|geq|leq|pm)(?![a-z])/gi,(_,op:string)=>" "+operators[op.toLowerCase()]+" ")
     .replace(/\\%/g,"%").replace(/\\[,; ]/g," ").replace(/\s+/g," ").trim();
