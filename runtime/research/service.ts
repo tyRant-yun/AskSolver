@@ -408,7 +408,14 @@ export function researchService(
       }
       case "range.equity": {
         const q=parse(tool),focus=local?.focus,revision=local?.revision;
-        const guard=()=>{if(!allowed())throw problem("INFORMATION_RESTRICTED","Equity access revoked.");local?.guardRead?.();if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||focus.seat!==q.seat||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node and seat.");};
+        const guard=()=>{
+          if(!allowed()) throw problem("INFORMATION_RESTRICTED","Equity access revoked.");
+          local?.guardRead?.();
+          const compare = local?.compareSeatRanges && q.target.kind==="range" && attemptScope(local);
+          if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||
+            (focus.seat!==q.seat&&!compare)||JSON.stringify(focus.path)!==JSON.stringify(q.path)))
+            throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node and seat.");
+        };
         guard();return equityEvidence(q,studies,read.inspect,guard,local?.signal);
       }
       case "range.lineage": {

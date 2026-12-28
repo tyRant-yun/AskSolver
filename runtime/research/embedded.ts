@@ -86,6 +86,8 @@ import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} fro
 export type LocalView = {
   /** Only the server's post-render verification can request this re-read. */
   verifyEvDisplay?: boolean;
+  /** Scoped to a single range.equity read. Never supplied by a provider. */
+  compareSeatRanges?: boolean;
   focus: ResearchFocus | null;
   revision?: string;
   guardRead?: () => void;
@@ -901,6 +903,9 @@ export function embeddedAgent(
       const lane = valueLane(name,valid.data,currentPolicy);
       const partsRead=lane==="report";
       const numericRead=currentPolicy&&!!lane;
+      const bothRanges = name === "range.equity" && !q.selection &&
+        !!requestedValue?.needsEq && /双方|两边|两家|两方|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
+        operations["range.equity"].parse(valid.data).target.kind === "range";
       const crossComparison = name==="node.compare" && grant.read==="library" && comparisonIntent(q);
       const selected=specifiedTarget(q);
       const selectedCombo=selected?.kind==="combo"?selected.combo:q.focus?.combo;
@@ -917,9 +922,6 @@ export function embeddedAgent(
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
         if(name!=="range.lineage"&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
-          const bothRanges = name === "range.equity" && !q.selection &&
-            requestedValue?.needsEq && /双方|两边|两家|两方|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
-            operations["range.equity"].parse(valid.data).target.kind === "range";
           if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
             hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat&&!bothRanges)||
             (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
@@ -1061,7 +1063,7 @@ export function embeddedAgent(
       const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:partsRead?"contributions":name==="range.equity"?"equity":"ev"});
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
       const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
-      const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline])}:local;
+      const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline]),compareSeatRanges:bothRanges}:local;
       let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,boundedView);
       check();
       if(useSaved){
