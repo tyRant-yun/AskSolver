@@ -96,13 +96,26 @@ function hostQuality(value:string,locale:string){
     .replace("已达目标","target met").replace("未达目标","target not met")
     .replace("受限误差","restricted error").replace("底池","of pot");
 }
-function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
-  const { actor, combo, hand } = facts;
+function previewValueNote(status: Facts["valueStatus"]) {
+  switch (status) {
+    case "deferred":
+      return aiUi("本次预览未读取 EV 和 EQ。");
+    case "stored-deferred":
+      return aiUi("EV 和 EQ 已存档，本次预览未读取。");
+    case "equity-ready":
+      return aiUi("本次预览未读取 EV。");
+  }
+}
+
+export function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
+  const { actor, combo, hand, valueStatus } = facts;
   const {locale}=useProductLocale();
   const available =
     !combo?.blocked && (combo?.jointMass ?? hand?.jointMass ?? 0) > 0;
   const selected = available && actor === focus.seat;
   const frequencies = combo ? combo.strategy : hand?.frequencies;
+  const previewNote = available && combo && previewValueNote(valueStatus);
+  const showActionEv = selected && combo && !previewNote;
   return (
     <div className="rl-tutor-facts">
       <div className="rl-tutor-row">
@@ -128,6 +141,11 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
           {focus.hand} <CardText text={focus.combo ?? ""} />
         </b>
       </div>
+      {previewNote && (
+        <div className="rl-tutor-muted">
+          {previewNote} {aiUi("可在牌桌查看，或请助手核对当前组合。")}
+        </div>
+      )}
       {facts.actions.length > 0 && actor !== null && (
         <table aria-label={aiUi("当前节点策略")}>
           <thead>
@@ -141,7 +159,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
                   <CardText text={focus.combo ?? focus.hand ?? ""} />
                 </th>
               )}
-              {selected && combo && <th>EV (bb)</th>}
+              {showActionEv && <th>EV (bb)</th>}
             </tr>
           </thead>
           <tbody>
@@ -150,25 +168,25 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
                 <td>{lockAction(action)}</td>
                 <td>{frequency(facts.frequencies?.[i])}</td>
                 {selected && <td>{frequency(frequencies?.[i])}</td>}
-                {selected && combo && <td>{resultEv(combo.actionEv?.[i])}</td>}
+                {showActionEv && <td>{resultEv(combo.actionEv?.[i])}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {combo &&
-        (available ? (
-          <div>
-            {aiUi("组合权益")} {frequency(combo.eq)} · EV{" "}
-            {resultEv(combo.ev, undefined, " bb")}
-          </div>
-        ) : (
-          <div>
-            {combo.blocked
-              ? aiUi("该组合被公共牌阻断")
-              : aiUi("该组合未到达当前节点")}
-          </div>
-        ))}
+      {combo && available && (!previewNote || valueStatus === "equity-ready") && (
+        <div>
+          {aiUi("组合权益")} {frequency(combo.eq)}
+          {!previewNote && <> · EV {resultEv(combo.ev, undefined, " bb")}</>}
+        </div>
+      )}
+      {combo && !available && (
+        <div>
+          {combo.blocked
+            ? aiUi("该组合被公共牌阻断")
+            : aiUi("该组合未到达当前节点")}
+        </div>
+      )}
       {!combo && focus.hand && !available && (
         <div>
           {hand ? aiUi("该牌类未到达当前节点") : aiUi("当前范围没有该牌类数据")}
@@ -180,7 +198,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
       {facts.contributionsAvailable&&<LocalContributions key={JSON.stringify([focus,facts.board])}
         focus={focus} board={facts.board} validCombo={selected&&!!combo&&!!focus.combo}/>}
       <div className="rl-tutor-muted">
-        {aiUi("本机档案 ·")} {hostQuality(facts.quality,locale)} {aiUi("· — 表示无可用数据")}
+        {aiUi("本机档案 ·")} {hostQuality(facts.quality,locale)} {!previewNote && aiUi("· — 表示无可用数据")}
       </div>
     </div>
   );

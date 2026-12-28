@@ -389,6 +389,11 @@ const english = {
     "The selected seat is not acting. Only the acting player's overall strategy is shown.",
   "本机档案 ·": "Local archive ·",
   "· — 表示无可用数据": "· — means unavailable",
+  "本次预览未读取 EV 和 EQ。": "EV and EQ were not requested for this preview.",
+  "EV 和 EQ 已存档，本次预览未读取。": "Archived EV and EQ were not loaded for this preview.",
+  "本次预览未读取 EV。": "EV was not requested for this preview.",
+  "可在牌桌查看，或请助手核对当前组合。":
+    "Check the table or ask the assistant to look up this combo.",
   将浮动窗口移到左侧: "Move floating window left",
   将浮动窗口移到右侧: "Move floating window right",
   共享中: "Sharing",
