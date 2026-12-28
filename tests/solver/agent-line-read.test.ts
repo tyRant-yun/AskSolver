@@ -61,6 +61,7 @@ test(
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "line-read-"));
     const conversation = randomUUID();
+    let lazy = false;
     let badSheet = false,
       changeSource = false,
       duplicateShow = false,
@@ -157,7 +158,8 @@ test(
             provenance: {},
           },
           rootPotBb: 20,
-          valueStatus: values ? undefined : "stored-deferred",
+          valueStatus: lazy ? (values ? "ready" : "deferred") : (values ? undefined : "stored-deferred"),
+          evaluation: lazy && values ? { method: "fixed-subtree-native/1", archiveSha256: studyId, evaluatorSha256: "e".repeat(64), cacheHit: false } : undefined,
           report: seat === undefined ? undefined : { node, seat, rows, jointMass: 2, classes: {} },
         };
       },
@@ -276,7 +278,7 @@ test(
               contextId,
               path,
               seat: 0,
-              archiveKind: "legacy-valued",
+              archiveKind: lazy ? "policy-lossless-1" : "legacy-valued",
               rootBoard,
               board,
               kind: "decision",
@@ -284,8 +286,8 @@ test(
               actions,
               scope: "complete-tree",
               encoding: "raw-average-fp32",
-              valueAvailability: grouped ? "stored-deferred" : "archived-ready",
-              evaluatorSha256: null,
+              valueAvailability: lazy ? "fixed-policy-ready" : grouped ? "stored-deferred" : "archived-ready",
+              evaluatorSha256: lazy ? "e".repeat(64) : null,
             },
           });
           assert.deepEqual(e.command.proofTarget, actual);
@@ -330,6 +332,19 @@ test(
         bytes: requests.map((r) => Buffer.byteLength(JSON.stringify(r))),
       };
     }
+    await t.test("a deferred contribution sheet keeps verified action EV and EQ from the same hand", async () => {
+      lazy = true;
+      try {
+        const a = await ask(first);
+        assert.equal(a.receipt.ok, true, JSON.stringify(a.receipt).slice(0,200));
+        const chart = a.done.visuals.find((v: { contributions?: unknown }) => v.contributions);
+        assert.deepEqual(chart.actionEv, [3, 3]);
+        assert.equal(chart.eq, 0.6);
+      } finally {
+        lazy = false;
+      }
+    });
+
     await t.test("one tool round per question, verified receipts and observed coverage", async (t) => {
       const a = await ask(first);
       assert.equal(a.receipt.ok, true, JSON.stringify(a.receipt));
@@ -342,6 +357,9 @@ test(
       assert.deepEqual(a.receipt.data.node.path, path);
       assert.equal(a.receipt.data.node.potBb, 29);
       assert.deepEqual(a.receipt.data.hand.actionEv, [3, 3]);
+      const chart = a.done.visuals.find((v: { contributions?: unknown }) => v.contributions);
+      assert.deepEqual(chart.actionEv, [3, 3]);
+      assert.equal(chart.eq, a.receipt.data.hand.eq);
       assert.equal(a.receipt.data.contributions.result.parts[0].ev, 2.25);
       assert.equal(a.receipt.data.display.status, "shown");
       assert.equal(a.ops.filter((x: string) => x === "node.inspect").length, 3);

@@ -1120,11 +1120,12 @@ export function embeddedAgent(
         if(!id||!currentIdentity||!sameImmutable(currentIdentity,id)||id.valueAvailability!=="fixed-policy-ready")
           result={ok:false,code:"EVIDENCE_MISMATCH",message:"Supplementary value does not match the current strategy."};
       }
+      let sheetChart: unknown;
       if (result.ok && name==="combo.contributions" && latestHand) {
         // A policy sheet can be read from a deferred node. Check it against
         // the separately materialized hand before publishing any chart.
         const prior = evidenceIdentity(latestHand);
-        const row = latestHand as {combo?:string;strategy?:unknown;ev?:number|null};
+        const row = latestHand as {combo?:string;strategy?:unknown;ev?:number|null;eq?:number|null;actionEv?:(number|null)[]|null};
         if (prior && prior.studyId===valueInput.studyId && prior.seat===valueInput.seat &&
             hash(prior.path)===hash(valueInput.path) && keyOf(row.combo)===keyOf(valueInput.combo)) {
           const actual = evidenceIdentity(result.data);
@@ -1132,6 +1133,14 @@ export function embeddedAgent(
           if (!actual || !sameImmutable(prior,actual) || !isDeepStrictEqual(row.strategy,sheet.weights) ||
               row.ev!=null && !closeReportEv(row.ev,sheet.nodeEv))
             result={ok:false,code:"EVIDENCE_MISMATCH",message:"The contribution sheet disagrees with the verified hand."};
+          else if (row.ev != null && prior.valueAvailability === "fixed-policy-ready" &&
+                   actual.valueAvailability === "deferred") {
+            // A strategy-only report omits values. Reuse the separately verified
+            // same-turn row for display only, leaving both source receipts intact.
+            const read = result.data as {combo?:string; eq?:number|null; actionEv?:unknown};
+            if (keyOf(read.combo) === keyOf(row.combo))
+              sheetChart = { ...read, actionEv: read.actionEv ?? row.actionEv, eq: read.eq ?? row.eq };
+          }
         }
       }
       if(deadline?.aborted&&!result.ok){expiredValueWaits.add(waitKey);result={ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"This answer stopped waiting for the shared fixed-policy evaluator; another UI subscriber may continue. No value was returned."};}
@@ -1177,7 +1186,7 @@ export function embeddedAgent(
             .object({ result: z.unknown() })
             .parse(result.data);
           contributions = comboMetrics(result.data, parts);
-          project("combo.inspect", result.data, parts);
+          project("combo.inspect", sheetChart ?? result.data, parts);
           refs.push(name + " " + text(valid.data));
           return {
             ok: true,
