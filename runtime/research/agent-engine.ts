@@ -340,9 +340,11 @@ export async function runAgent(
   const defense = lineOrigin ? defenseRequest(q, evidence) : undefined;
   const allowGroupValues = valueRules.ev.access==="on-demand" && valueRules.eq.access==="on-demand" &&
     ((!q.focus?.combo && lineSubject?.kind!=="combo") || !!requestedNumeric(q.question));
-  const noDisplay = /(?:别|不要|无需|不用|不必|禁止|不想|不许|不需|不能|don't|do not|never|without).{0,12}(?:调出|展示|打开|切换|切屏|跳转|open|show|display|switch)|只读|read.only/i.test(q.question);
+  const noDisplay = /(?:别|不要|无需|不用|不必|禁止|不想|不许|不需|不能|don't|do not|never|without).{0,12}(?:调出|调到|展示|打开|点开|切换|切到|切屏|跳转|跳到|放(?:在)?一起|并排|open|show|display|switch)|只读|read.only/i.test(q.question);
+  const handNavigation = /(?:调到|切到|跳到)(?:这里|这儿|这个节点|这条线)|点开(?:这手|看看)/u.test(q.question);
+  const groupNavigation = /策略分组|分组策略|分组面板|放(?:在)?一起看|并排(?:展示|看)|side.by.side|strategy groups?/iu.test(q.question);
   const wantsDisplay = !noDisplay && valueRules.ev.show && valueRules.eq.show &&
-    /(?:调出|展示|打开|切换到|带我看|\b(?:open|show me|display|bring up)\b)/i.test(q.question);
+    (handNavigation || /(?:调出|展示|打开|切换到|带我看|放(?:在)?一起看|并排(?:展示|看)|\b(?:open|show me|display|bring up)\b)/i.test(q.question));
   // A provider may still emit a separate view_show for the same line in
   // the batch. Never render twice or replay an earlier ACK as a live one.
   const lineDisplays = new Set<string>();
@@ -446,6 +448,7 @@ export async function runAgent(
   let explored = false;
   const cached = new Map<string, ResearchReply>();
   let displayChanged = false;
+  let groupShown = false;
   const publicFacts=new Map<string,{operation:string,data:unknown}>();
   let publicFactBytes=0,recoverySynthesis=false;
   function retain(name:string,input:unknown,result:ResearchReply,projected?:unknown){
@@ -1123,7 +1126,11 @@ export async function runAgent(
         }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
-        const displayed = readParts
+        // A combo can be an example within a request for the whole group.
+        // A confirmed composition view must not be replaced by that example.
+        const displayed = groupShown && groupNavigation && !readParts && !defenseLine
+          ? true
+          : readParts
           ? shownPanel === "ev" && parts.has(shownKey)
           : reads.has(shownKey);
         if (
@@ -1322,6 +1329,8 @@ export async function runAgent(
               }, {
                 allowShow: wantsDisplay && !lineDisplayFailed,
                 showDefense: defenseLine?.show && /调出|打开|切换到|带我看|\b(?:open|bring up)\b/iu.test(q.question),
+                showHand: handNavigation && !groupNavigation,
+                showGroups: groupNavigation,
                 allowGroupValues, defense,
                 requestedCombo: lineSubject?.kind==="combo" ? lineSubject.combo : undefined,
               },
@@ -1336,6 +1345,7 @@ export async function runAgent(
               }
               const { display } = receipt.data;
               if (display.status === "shown") {
+                groupShown = display.panel === "composition";
                 observeRead("view.show", undefined, {ok:true,data:display});
                 displayChanged=true;
               } else if (display.status !== "not-requested") {

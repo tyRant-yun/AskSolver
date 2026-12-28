@@ -392,6 +392,25 @@ test(
       }
     });
 
+    await t.test("a confirmed group comparison keeps the requested panel even after reading an example", async () => {
+      const comparison = { ...groups, show: undefined, includeValues: false, groups: [
+        { ...groups.groups[0], id: "88" }, { ...groups.groups[1], id: "JTs" },
+      ] };
+      const single = { studyId, start: "current", path: [], seat: 0, read: "combo", combo, show: false };
+      const b = await ask([single, comparison], "把这两类牌的策略放一起看看，88 和 JTs 有什么区别？", target);
+      assert.deepEqual(b.acks, ["rendered"]);
+      assert.equal(b.receipt.data.display.panel, "composition");
+      assert.equal(b.done.trace.budget.providerRequests, 3);
+      assert.equal(b.ops.filter((x: string) => x === "view.show").length, 1);
+      const denied = await ask(comparison, "不要切屏，只读。把这两类牌的策略放一起看看。", target);
+      assert.deepEqual(denied.acks, []);
+    });
+    await t.test("natural hand navigation only fills an omitted show flag when the target matches", async () => {
+      const a = await ask({ ...first, show: undefined }, question.replace("调出这手的", "调到这里，看看这手的"));
+      assert.deepEqual(a.acks, ["rendered"]);
+      const b = await ask({ ...first, show: undefined }, question.replace("帮我调出", "不要调到这里，只解释"));
+      assert.deepEqual(b.acks, []);
+    });
     await t.test("one tool round per question, verified receipts and observed coverage", async (t) => {
       const a = await ask(first);
       assert.equal(a.receipt.ok, true, JSON.stringify(a.receipt));

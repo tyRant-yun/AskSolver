@@ -270,13 +270,15 @@ export async function readDecisionLine(
   execute: Read,
   {
     allowShow,
-    showDefense,
+    showDefense, showHand, showGroups,
     allowGroupValues,
     requestedCombo,
     defense,
   }: {
     allowShow: boolean;
     showDefense?: boolean;
+    showHand?: boolean;
+    showGroups?: boolean;
     allowGroupValues: boolean;
     requestedCombo?: string;
     defense?: ReturnType<typeof defenseRequest>;
@@ -294,7 +296,7 @@ export async function readDecisionLine(
       ok: false,
       code: "INVALID_INPUT",
       message:
-        "检查 start、具名 path、行动 seat。node 不传手牌，combo/contributions 只传实体 combo，groups 只传分组。",
+        "请检查 " + (parsed.error.issues[0]?.path.join(".") || "start、具名 path、行动 seat") + "。node 不传手牌，combo/contributions 只传实体 combo，groups 只传分组。",
     };
   const q = parsed.data;
   if (q.studyId !== origin.studyId)
@@ -414,7 +416,9 @@ export async function readDecisionLine(
   }
   // Only an explicit user display request for this verified target can fill
   // an omitted show flag. A model-provided false stays read-only.
-  const show = q.show ?? (defending && showDefense);
+  const show = q.show ?? ((defending && showDefense) ||
+    (q.read === "groups" && showGroups) ||
+    (q.combo && requestedCombo && showHand && key(q.combo) === key(requestedCombo)));
   if (!show || !allowShow)
     return {
       ok: true,
