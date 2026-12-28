@@ -90,10 +90,11 @@ const normalized=(s:State):RootState=>({status:s.status==="ready"?"complete":s.s
  * never cancels another subscriber or the independent root job. */
 export class HybridReader {
   private rootToken?:string;
+  private rootPeer?:string;
   private root:RootState;
   private rootTail:Promise<unknown>=Promise.resolve();
   private fingerprints=new Map<Lane,string>();
-  constructor(private readonly reader:Pick<StudyReader,"request"|"available">,private readonly digest:string,private readonly deadline:number) {
+  constructor(private readonly reader:Pick<StudyReader,"request"|"available">,private readonly digest:string,private readonly deadline:number,private readonly retainPair=false) {
     this.root=idleRoot(digest);
   }
   protectsRoot() {
@@ -119,9 +120,40 @@ export class HybridReader {
   private async state(subscription:string,path:Path,seat:0|1,lane:Lane) {
     return this.validate(await this.reader.request(stateSchema,{op:"state",subscription}),path,seat,lane);
   }
-  async read<T>(schema:z.ZodType<T>,path:Path,seat:0|1,lane:Lane,signal?:AbortSignal):Promise<T> {
+  async read<T>(
+    schema: z.ZodType<T>,
+    path: Path,
+    seat: 0 | 1,
+    lane: Lane,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    return (await this.projection(schema, path, seat, lane, signal)).value;
+  }
+
+  async readPair<T>(
+    schema: z.ZodType<T>,
+    path: Path,
+    lane: "values" | "equity",
+    signal: AbortSignal,
+    background: boolean,
+  ) {
+    // A background observation must never subscribe again. Even between
+    // state and result Core can evict the job, in which case skip the save.
+    const tokens = background ? [this.rootToken, this.rootPeer] : undefined;
+    if (tokens && (!tokens[0] || !tokens[1])) throw fault("POLICY_VALUE_EVICTED");
+    const [first, second] = await Promise.all([
+      this.projection(schema, path, 0, lane, signal, tokens?.[0]),
+      this.projection(schema, path, 1, lane, signal, tokens?.[1]),
+    ]);
+    if (first.state.jobId !== second.state.jobId) throw fault("POLICY_VALUE_IDENTITY");
+    return {
+      ranges: [first.value, second.value] as [T, T],
+      root: !path.length && lane === "values" ? normalized(first.state) : undefined,
+    };
+  }
+  private async projection<T>(schema:z.ZodType<T>,path:Path,seat:0|1,lane:Lane,signal?:AbortSignal,existing?:string) {
     signal?.throwIfAborted();
-    const sub=await this.subscribe(path,seat,lane,"foreground");
+    const sub=existing??await this.subscribe(path,seat,lane,"foreground");
     const start=performance.now();
     // Most cached projections and small river replays finish within a few ms.
     // Keep long bank runs at the original bounded polling cadence.
@@ -148,7 +180,7 @@ export class HybridReader {
           if(!evidence||evidence.archiveSha256!==this.digest||evidence.evaluatorSha256!==s.evaluatorSha256)
             throw fault("POLICY_VALUE_IDENTITY");
           signal?.throwIfAborted();
-          return value;
+          return {value,state:s};
         }
         const reason = cause(s);
         if (reason) throw new EvaluationError(
@@ -160,7 +192,7 @@ export class HybridReader {
         interval=Math.min(35,interval*3);
       }
     }finally {
-      if(this.reader.available()) await this.reader.request(ok,{op:"release",subscription:sub}).catch(()=>undefined);
+      if(!existing&&this.reader.available()) await this.reader.request(ok,{op:"release",subscription:sub}).catch(()=>undefined);
     }
   }
   rootCommand(action:RootAction):Promise<RootState>{
@@ -175,14 +207,29 @@ export class HybridReader {
         if (this.rootToken) {
           await this.reader.request(ok,{op:"release",subscription:this.rootToken});
           this.rootToken = undefined;
+          if(this.rootPeer)await this.reader.request(ok,{op:"release",subscription:this.rootPeer});
+          this.rootPeer=undefined;
           // Pause is scheduler-wide and survives cancellation. Only a new
           // explicit start may clear it, never a status poll or a duplicate.
           await this.reader.request(ok,{op:"resume-background"});
         }
         this.rootToken=await this.subscribe([],0,"values","background");
         this.root=normalized(await this.state(this.rootToken,[],0,"values"));
+        // Bind both seats to the same job without promoting paused work
+        // to foreground or retrying a rejected background request.
+        if(this.retainPair&&(this.protectsRoot()||this.root.status==="complete")){
+          const peer=await this.subscribe([],1,"values","background").catch(()=>undefined);
+          if(peer){
+            const state=await this.state(peer,[],1,"values");
+            if(state.jobId===this.root.jobId)this.rootPeer=peer;
+            else await this.reader.request(ok,{op:"release",subscription:peer});
+          }
+        }
       } else if(this.rootToken&&["queued","running","paused"].includes(this.root.status)) {
-        if(action==="cancel")await this.reader.request(ok,{op:"cancel",subscription:this.rootToken});
+        if(action==="cancel"){
+          if(this.rootPeer)await this.reader.request(ok,{op:"cancel",subscription:this.rootPeer});
+          await this.reader.request(ok,{op:"cancel",subscription:this.rootToken});
+        }
         else await this.reader.request(ok,{op:action==="pause"?"pause-background":"resume-background"});
         this.root=normalized(await this.state(this.rootToken,[],0,"values"));
       }
