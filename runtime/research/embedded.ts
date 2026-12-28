@@ -484,6 +484,7 @@ export function embeddedAgent(
     let contributions: string | undefined;
     const verifiedDecisions = new Map<string,ReturnType<typeof evidenceIdentity>>();
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
+    let latestHand:unknown;
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
@@ -494,6 +495,23 @@ export function embeddedAgent(
       show: async (target, path) => {
         check();
         const id = randomUUID();
+        // A strategy-only ACK intentionally suppresses automatic values. When
+        // this turn already verified the exact hand and evaluator, ask the UI
+        // to render that proof and revalidate it after the ACK, just as for EV.
+        const expected = target.proofTarget;
+        if (expected?.panel === "strategy" && expected.combo && latestHand &&
+          !lifecycle?.recovery && rules.ev.show && rules.eq.show &&
+          rules.ev.access === "on-demand" && rules.eq.access === "on-demand" &&
+          expected.identity.valueAvailability === "deferred") {
+          const hand = latestHand as {combo?:string; actionEv?:unknown; eq?:number; ev?:number};
+          const ready = evidenceIdentity(latestHand, expected.identity.seat);
+          if (ready?.valueAvailability === "fixed-policy-ready" &&
+            sameImmutable(ready, expected.identity) && keyOf(hand.combo) === keyOf(expected.combo) &&
+            Number.isFinite(hand.ev) && Number.isFinite(hand.eq) && Array.isArray(hand.actionEv) &&
+            hand.actionEv.length === ready.actions.length && hand.actionEv.every(Number.isFinite)) {
+            target = { ...target, proofTarget: { ...expected, identity: ready } };
+          }
+        }
         const parsed=target.proofTarget?presentationTarget.safeParse(target.proofTarget):undefined;
         if(parsed&&!parsed.success)throw problem("EVIDENCE_MISMATCH","Invalid authenticated display target.");
         const proof=parsed?.data;
@@ -583,7 +601,7 @@ export function embeddedAgent(
               // This is the real post-display view.current read, including any
               // selected combo. Reuse that exact receipt in executeTool below.
               checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard,
-                verifyEvDisplay:proof.panel==="ev" || proof.panel==="ranges" && proof.identity.valueAvailability==="archived-ready"}),
+                verifyEvDisplay:proof.panel==="ev" || proof.panel==="strategy" && proof.identity.valueAvailability==="fixed-policy-ready" || proof.panel==="ranges" && proof.identity.valueAvailability==="archived-ready"}),
               cancelled,
             ]);
             verifyGuard();
@@ -875,7 +893,6 @@ export function embeddedAgent(
       ? hash([lifecycle.scope,q.focus,q.selection??null,currentIdentity,origin?.assessment??null,origin?.harnessSourceQuality??null,origin?.lockReference?.sourcePolicySha256??null]) : undefined;
     // Never inspect the saved receipt on a no-read turn, even to count a hit.
     if(!sessionKey||sessionKey!==receiptCache?.session)receiptCache=undefined;
-    let latestHand:unknown;
     let verifiedEquity:number|undefined;
     const failedSupplements = new Set<string>();
     const defense = defenseRequest(q,current);

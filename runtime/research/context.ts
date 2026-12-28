@@ -125,7 +125,7 @@ export function viewEvidence(reader: Reader) {
       studyId,
       path,
       combo || hand ? seat : undefined,
-      true, (f.panel === "ev" || f.panel === "ranges") && !!verifyEv, verifyEv?.signal, seat,
+      true, (f.panel === "ev" || f.panel === "ranges" || f.panel === "strategy" && !!combo) && !!verifyEv, verifyEv?.signal, seat,
     );
     const rootPotBb = node.metricFacts.quality.rootPotBb;
     const line: string[] = node.ledgerFacts?.history.map(step=>

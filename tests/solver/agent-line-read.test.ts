@@ -75,7 +75,7 @@ test(
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "line-read-"));
     const conversation = randomUUID();
-    let lazy = false;
+    let lazy = false, validDefenseRead = false;
     let badSheet = false,
       changeSource = false,
       duplicateShow = false,
@@ -160,6 +160,7 @@ test(
           failOnce = false;
           throw Object.assign(Error("temporarily unavailable"), { code: "RESEARCH_FAILED" });
         }
+        if (index === 5 && seat === 0 && values && !missingAction) validDefenseRead = true;
         const rows = [combo, "JdTd"].map((c, i) => ({
           combo: c,
           handClass: i ? "JTs" : "88",
@@ -280,6 +281,7 @@ test(
       calls = Array.isArray(input) ? input : [input];
       requests.length = 0;
       queries.length = 0;
+      validDefenseRead = false;
       afterReport = false;
       const turn = randomUUID();
       const response = await post({
@@ -306,6 +308,7 @@ test(
             : grouped
             ? { ...root, path, panel: "composition", ...(staleFilter ? { combo } : {}) }
             : target;
+          const verifiedHand = defending && lazy && validDefenseRead;
           const actual = presentationTarget.parse({
             panel: shown.panel,
             ...(grouped ? {} : { combo }),
@@ -324,9 +327,9 @@ test(
               actions: defending ? facingMenu : actions,
               scope: "complete-tree",
               encoding: "raw-average-fp32",
-              valueAvailability: defending || grouped ? (lazy ? "deferred" : "stored-deferred")
+              valueAvailability: (defending && !verifiedHand) || grouped ? (lazy ? "deferred" : "stored-deferred")
                 : lazy ? "fixed-policy-ready" : "archived-ready",
-              evaluatorSha256: lazy && !defending && !grouped ? "e".repeat(64) : null,
+              evaluatorSha256: lazy && (!defending || verifiedHand) && !grouped ? "e".repeat(64) : null,
             },
           });
           assert.deepEqual(e.command.proofTarget, actual);
@@ -481,7 +484,8 @@ test(
         assert.deepEqual(d.acks, ["rendered"]);
         assert.equal(d.receipt.data.display.status, "shown");
         assert.equal(d.done.trace.budget.status, "complete");
-        assert.equal(d.queries.filter(x => JSON.parse(x)[2]).length, 1);
+        // One value read plus the authenticated post-render read, never an extra model call.
+        assert.equal(d.queries.filter(x => JSON.parse(x)[2]).length, 2);
       } finally { lazy = false; }
     });
     await t.test("an omitted show flag needs explicit user intent and matching ACK; a batched duplicate is only a pointer", async () => {
@@ -504,7 +508,7 @@ test(
       assert.equal(twice.receipts[1].data.sameResultAs, "read1");
       assert.equal(twice.receipts[1].data.display, undefined);
       assert.equal(twice.attempt.coverage.state, "complete");
-      assert.equal(twice.queries.filter(x => JSON.parse(x)[2]).length, 1);
+      assert.equal(twice.queries.filter(x => JSON.parse(x)[2]).length, 2);
     });
     await t.test("only the verified named bet can request the defender's action values", async () => {
       const exact = "我拿8♦8♥过牌，他下注至29bb，帮我调出来看看跟注的 EV。";
@@ -512,7 +516,7 @@ test(
         lazy = policy;
         const d = await ask(defense, exact, composition);
         assert.deepEqual(d.receipt.data.hand.actionEv, [0, -1.25, -4]);
-        assert.deepEqual(d.queries.filter(x => JSON.parse(x)[2]), [JSON.stringify([facingPath, 0, true])]);
+        assert.deepEqual(d.queries.filter(x => JSON.parse(x)[2]), Array(policy ? 2 : 1).fill(JSON.stringify([facingPath, 0, true])));
         assert.equal(d.attempt.coverage.state, "complete");
         assert.deepEqual(d.acks, ["rendered"]);
       }
