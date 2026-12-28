@@ -419,7 +419,7 @@ test("historical river-lock receipt distinguishes original and actual reach, not
 test("completed solves reopen and review only their own physical hand", async () => {
   const jobId = randomUUID();
   const hero = { seat: 0, combo: "7s7h" };
-  const plan = { kind: "solve", hero, board: node.board };
+  const plan = { kind: "solve", hero, board: node.board, name: "BB vs BTN", rounds: 100, potBb: 22.5 };
   const receipt = { manifestSha256: studyId, board: node.board };
   const job = { jobId, status: "succeeded", plan, result: { studyId, receipt } };
   const status = (data: unknown) => approvals(async () => ({ ok: true, data })).status(jobId);

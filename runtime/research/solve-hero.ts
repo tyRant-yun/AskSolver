@@ -3,7 +3,13 @@ import { solvePlan } from "../../contracts/research-solve.ts";
 
 const completed = z.object({
   status: z.literal("succeeded"),
-  plan: solvePlan.pick({ kind: true, hero: true, board: true }),
+  // solvePlan is strict. A picked strict schema would reject the other
+  // approved fields (ranges, action tree, budget) on every real job.
+  plan: z.object({
+    kind: solvePlan.shape.kind,
+    hero: solvePlan.shape.hero,
+    board: solvePlan.shape.board,
+  }),
   result: z.object({
     studyId: z.string().regex(/^[a-f0-9]{64}$/),
     receipt: z.object({ manifestSha256: z.string(), board: solvePlan.shape.board }),
