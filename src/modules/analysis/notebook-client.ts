@@ -100,27 +100,27 @@ export function historyContext(
 type OlderExchange = Exchange & {
   recheck?: import("../../../contracts/research-recall").RecheckHint;
 };
+// Notebook v1 already records the focus in application-owned context lines.
+// Keep initial and final locations separate: a tool may have moved the
+// workbench. A missing focus is not the root of a previously visited study.
+export function historyFocus(t: Exchange, prefix: string) {
+  const line = t.context.split("\n").find((s) => s.startsWith(prefix + " "));
+  if (!line) return;
+  try {
+    const raw = JSON.parse(line.slice(prefix.length + 1));
+    if (raw === null) return null;
+    const parsed = researchFocus.safeParse(raw);
+    if (parsed.success) return parsed.data;
+  } catch {
+    /* Legacy or truncated pointer: never infer a replacement. */
+  }
+}
 export function summarize(older: OlderExchange[]): string {
   if (!older.length) return "";
-  // Notebook v1 already records the focus in application-owned context lines.
-  // Keep initial and final locations separate: a tool may have moved the
-  // workbench. A missing focus is not the root of a previously visited study.
-  function pointer(t: Exchange, prefix: string) {
-    const line = t.context.split("\n").find((s) => s.startsWith(prefix + " "));
-    if (!line) return;
-    try {
-      const raw = JSON.parse(line.slice(prefix.length + 1));
-      if (raw === null) return null;
-      const parsed = researchFocus.safeParse(raw);
-      if (parsed.success) return parsed.data;
-    } catch {
-      /* Legacy or truncated pointer: never infer a replacement. */
-    }
-  }
   function entry(t: OlderExchange, i: number, compact = false) {
-    const asked = pointer(t, "提问时");
-    const last = pointer(t, "最后定位");
-    const ended = last === undefined ? pointer(t, "结束位置") : last;
+    const asked = historyFocus(t, "提问时");
+    const last = historyFocus(t, "最后定位");
+    const ended = last === undefined ? historyFocus(t, "结束位置") : last;
     const ids = [
       ...new Set(t.context.match(/[a-f0-9]{64}|[a-f0-9-]{36}/gi) ?? []),
     ]
@@ -144,9 +144,9 @@ export function summarize(older: OlderExchange[]): string {
     "早期研究目标 " + older[0].question.slice(0, 320).replace(/[\r\n]/g, " ");
   const firstSpot = older.findIndex(
     (t) =>
-      !!pointer(t, "提问时") ||
-      !!pointer(t, "最后定位") ||
-      !!pointer(t, "结束位置"),
+      !!historyFocus(t, "提问时") ||
+      !!historyFocus(t, "最后定位") ||
+      !!historyFocus(t, "结束位置"),
   );
   const firstSelection = older.findIndex((t) => !!legacySelection(t.context));
   const anchored = new Set(

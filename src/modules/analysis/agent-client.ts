@@ -42,11 +42,14 @@ import { matchesLocatedFocus } from "./evidence-target";
 
 export type Display = {
   current: () => Focus | null;
+  detached?: () => boolean;
+  manualRevision?: () => number;
   /** Returned only by mounted real workbench after actual rendered-source check. */
   renderedProof?: (requestId:string)=>ActualPresentation|null;
   show: (
     command: PresentationCommand,
     signal: AbortSignal,
+    expectedPath?: Focus["path"],
   ) => Promise<Focus | null>;
 };
 const event = z.discriminatedUnion("type", [
@@ -181,6 +184,7 @@ export async function locate(
     command.panel !== request.panel ||
     (request.seat !== undefined && command.seat !== request.seat) ||
     command.hand !== request.hand ||
+    (!!command.combo !== !!request.combo) ||
     (request.combo &&
       command.combo?.match(/../g)?.sort().join("") !==
         request.combo.match(/../g)?.sort().join(""))
@@ -188,7 +192,7 @@ export async function locate(
     throw Error(aiUi("返回的研究画面与请求不符。"));
   if (JSON.stringify(before) !== JSON.stringify(display.current()))
     throw Error(aiUi("画面已切换，请重新定位。"));
-  const shown = await display.show(command, signal);
+  const shown = await display.show(command, signal, request.path);
   if (!matchesLocatedFocus(shown, command, request.path))
     throw Error(aiUi("未确认目标画面，请重试。"));
   return shown;
@@ -280,6 +284,16 @@ export async function askAgent(
     input.memory || input.digest || input.history.length)) throw Error("AGENT_SOURCE_MISMATCH");
   const chatOnly = input.config.grant?.read === "dialogue";
   let expected = attached || chatOnly ? display.current() : input.focus;
+  // The turn keeps its original evidence scope. Losing foreground ownership
+  // once also covers A → B → A, even if no stream event arrived in B.
+  let detached = false;
+  const foreground = () => {
+    detached ||= !!display.detached?.() || !sameFocus(expected, display.current());
+    return !detached;
+  };
+  // A visible candidate only becomes an evidence source after its typed ACK.
+  let evidenceFocus = expected;
+  const seenCommands = new Map<string,string>();
   let lastActivity = 0;
   let currentAttempt: z.infer<typeof turnAttempt>|undefined;
   const presentations=new Map<string,PendingPresentation>();
@@ -302,6 +316,7 @@ export async function askAgent(
       buffer += next.value;
       let end;
       while ((end = buffer.indexOf("\n")) >= 0) {
+        signal.throwIfAborted();
         const record = event.safeParse(JSON.parse(buffer.slice(0, end)));
         buffer = buffer.slice(end + 1);
         if (!record.success) throw Error(aiUi("桌面返回未知消息。"));
@@ -317,8 +332,7 @@ export async function askAgent(
         }
         if(e.type==="coach-step"){
           if(!recovery || e.turn!==turn || currentAttempt?.state!=="running" ||
-             currentAttempt.attempt!==e.attempt || !stepAtFocus(e,expected) ||
-             !sameFocus(expected,display.current())) throw Error("AGENT_EVIDENCE_MISMATCH");
+             currentAttempt.attempt!==e.attempt || !stepAtFocus(e,evidenceFocus)) throw Error("AGENT_EVIDENCE_MISMATCH");
           signal.throwIfAborted();
           recovery.step?.(e);
           continue;
@@ -331,7 +345,10 @@ export async function askAgent(
           if(!recovery||currentAttempt?.state!=="running")throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
           const checked=acceptPresentationAck(e.ack,turn,presentations.get(e.ack.requestId),renderedRevisions);
           presentations.delete(e.ack.requestId);
-          if(checked.status==="rendered")renderedRevisions.add(checked.viewRevision);
+          if(checked.status==="rendered") {
+            renderedRevisions.add(checked.viewRevision);
+            evidenceFocus = expected;
+          }
           recovery.presentationAck?.(checked);continue;
         }
         if (e.type === "error")
@@ -344,15 +361,11 @@ export async function askAgent(
           if(presentations.size)throw Error("AGENT_PRESENTATION_ACK_MISSING");
           if (e.result.trace && e.result.trace.turn !== turn)
             throw Error(aiUi("研究回执与本轮请求不符。"));
-          // The user can switch studies or physical targets while the last
-          // provider request is in flight. A successful display ACK alone
-          // does not authorize the eventual answer in a later workspace.
-          if (!sameFocus(expected, display.current()) || (e.result.proposal && currentAttempt && currentAttempt.state!=="complete")) {
-            if (e.result.proposal)
-              void rejectAgent(e.result.proposal.id).catch(() => console.warn("Stale preview will expire."));
-            throw Error(getProductLocale() === "en"
-              ? "The research view changed. The old reply was discarded. Ask again in the current view."
-              : "研究位置已切换，已丢弃旧位置的回答。请在当前位置重新提问。");
+          // Keep the verified answer as history, never an actionable stale plan.
+          if (e.result.proposal && (!foreground() || currentAttempt && currentAttempt.state!=="complete")) {
+            void rejectAgent(e.result.proposal.id).catch(() => console.warn("Stale preview will expire."));
+            if (currentAttempt && currentAttempt.state!=="complete") throw Error("AGENT_ATTEMPT_MISMATCH");
+            delete e.result.proposal;
           }
           if (attached) verifySourceReply(attached, e.result);
           if (e.result.trace?.latency) {
@@ -371,7 +384,7 @@ export async function askAgent(
           return e.result;
         }
         if (e.type === "draft") {
-          if (!sameFocus(expected, display.current())) continue;
+          if (!foreground()) continue;
           if (e.turn !== turn || e.seq <= lastActivity) continue;
           lastActivity = e.seq;
           if (!signal.aborted) {
@@ -387,27 +400,37 @@ export async function askAgent(
           continue;
         }
         if (e.type === "progress") {
-          if (!signal.aborted && (!expected || sameFocus(expected, display.current())))
+          if (!signal.aborted && foreground())
             progress(operationLabels()[e.text] ?? e.text);
           continue;
         }
         if(chatOnly)throw Error("AGENT_EVIDENCE_MISMATCH");
         // A late model command must not take over a different user-selected node.
         const receivedMs = elapsed();
+        const signature = JSON.stringify(e.command);
+        if (seenCommands.has(e.command.id)) {
+          if (seenCommands.get(e.command.id)!==signature) throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
+          continue;
+        }
+        if (e.command.proofTarget && (!recovery || currentAttempt?.state!=="running" || presentations.size>=24))
+          throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
+        seenCommands.set(e.command.id,signature);
         let focus =
-          JSON.stringify(display.current()) === JSON.stringify(expected)
+          foreground()
             ? await display.show(e.command, signal)
             : null;
         signal.throwIfAborted();
         let actual:ActualPresentation|null=null;
         if(e.command.proofTarget){
-          if(!recovery||currentAttempt?.state!=="running"||presentations.has(e.command.id)||presentations.size>=24)throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
           const rendered=display.renderedProof?.(e.command.id);
           if(rendered&&matchesProofFocus(focus,rendered)&&JSON.stringify(rendered)===JSON.stringify(e.command.proofTarget))actual=rendered;
           else focus=null;
           presentations.set(e.command.id,{target:e.command.proofTarget,actual});
         }
-        if (focus) expected = focus;
+        if (focus) {
+          expected = focus;
+          if (!e.command.proofTarget) evidenceFocus = focus;
+        }
         const confirmedMs = elapsed();
         await control({ action: "ack", turn, id: e.command.id, focus,...(e.command.proofTarget?{actual}:{} ) });
         if (displays.length < 24)

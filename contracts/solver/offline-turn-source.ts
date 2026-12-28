@@ -140,6 +140,8 @@ export type ArchivedStudyView = OfflinePosition & {
     | "provenance"
     | "nodeLock"
   > & {
+    /** Ephemeral reader generation for local reuse, never proof of authorization. */
+    readerRevision?: string;
     rootPotBb?: number;
     reports?: boolean;
     reportCapabilities?: { chance: boolean; contributions: boolean; evBreakdown: boolean };

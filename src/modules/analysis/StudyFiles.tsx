@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { setupDiagnostic } from "../../i18n/study-setup";
 import { studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
@@ -561,7 +562,7 @@ export function TrialLibrary({
                   </button>
                 ) : (
                   <>
-                    {tree && <a href={externalUrl(tree)}>{t("fullStudy")}</a>}
+                    {tree && <Link to={externalUrl(tree)}>{t("fullStudy")}</Link>}
                     {!a.compatible && (
                       <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
                         {studyText("legacyReuseInputs")}
@@ -675,9 +676,9 @@ export function TrialLibrary({
                 ) : (
                   <>
                     {r.available && r.path && (
-                      <a href={url(k) + "&offlinePath=" + r.path}>
+                      <Link to={url(k) + "&offlinePath=" + r.path}>
                         {t("resume")}
-                      </a>
+                      </Link>
                     )}
                     <StudyFileMenu
                       name={r.title}
