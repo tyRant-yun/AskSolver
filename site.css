@@ -1968,3 +1968,8 @@ body:has(dialog[open]) {
 .feature-cards p { margin:0; }
 .extras .pair h3 { margin-top: 0; }
 @media (max-width:600px) { .case-row {grid-template-columns:1fr; gap:5px;} .case-row small {display:inline;} .feature-cards article,.extras article{padding:18px;} }
+
+.study-ranges { margin-top: 1rem; }
+.study-ranges summary { cursor: pointer; font-weight: 650; }
+.study-ranges label { display: block; margin-top: .8rem; }
+.study-ranges textarea { display: block; box-sizing: border-box; width: 100%; margin-top: .3rem; padding: .5rem; font-size: 14px; resize: vertical; }
