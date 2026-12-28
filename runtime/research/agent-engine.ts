@@ -34,7 +34,7 @@ import {lineAttributionIntent,lineAttributionPlan,lineAttributionReceipt,lineAtt
 import {actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./action-coach-coverage.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
-import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
+import {createCoachWireCatalog,compactCoachView,requestsPreview,wireBreakdown} from "./coach-wire-catalog.ts";
 import {currentNumericPlan,storedValueCheck,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
@@ -336,11 +336,12 @@ export async function runAgent(
   const effectiveConfig = budget.config;
   const projectionBudget=contextProjectionBudget({maxProviderInputBytes:320000,maxTurnProviderInputBytes:2*1024*1024});
 
-  // Native deferred schemas differ by provider. Only DeepSeek Chat is
-  // enabled here, via its documented replacement tool array on each request.
-  // Recovery and job review preserve their existing authorization scopes.
-  const catalog=createCoachWireCatalog(q,evidence,authorizedTools,
-    forceFullCoachWire||effectiveConfig.provider!=="deepseek"||!!q.resultJobId||!!lifecycle?.recovery);
+  // Chat requests carry a full replacement array on every turn. Keep the
+  // existing OpenAI, recovery and job review paths unchanged.
+  const allowCoachWire = !forceFullCoachWire && !sourceReview && !q.resultJobId && !lifecycle?.recovery &&
+    (effectiveConfig.provider==="deepseek" || effectiveConfig.provider==="compatible");
+  const compatibleWire = allowCoachWire && effectiveConfig.provider==="compatible";
+  const catalog=createCoachWireCatalog(q,evidence,authorizedTools,!allowCoachWire);
   const compactResponse=catalog.mode==="verified-decision-coach"||catalog.mode==="verified-line-coach";
   const projectResult=(data:unknown)=>projectionBudget.project(data,{compactActionResponse:compactResponse});
   const project=(data:unknown)=>projectResult(data).data;
@@ -717,12 +718,32 @@ export async function runAgent(
       budget.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
       budget.markIncomplete();
     }
+    // The ordinary model-facing dispatcher filters out submit operations and
+    // records the read. The desktop still checks live capabilities independently
+    // before preview and confirmation. Never memoize this mutable receipt.
+    let prefetchedCapabilities: unknown;
+    if (compatibleWire && catalog.mode==="full" && guidanceTools.has("capabilities_get") &&
+        guidanceTools.has("solve_preview") && requestsPreview(q.question) &&
+        !budget.reason() && budget.countSemantic()) {
+      authorize?.();
+      signal.throwIfAborted();
+      const caps = await execute("capabilities.get", {});
+      authorize?.();
+      signal.throwIfAborted();
+      if (caps.ok) {
+        budget.verified("capabilities.get");
+        const receipt = projectResult(caps);
+        if (receipt.complete) prefetchedCapabilities = receipt.data;
+      }
+    }
     const intentPayload=researchSubject.kind==="resolved"?publicSubject(researchSubject):undefined;
     messages.push({
       role: "user",
       content: JSON.stringify({
         ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
         ...(verifiedRanges.length?{verifiedRanges}:{}),
+        ...(prefetchedCapabilities ? {prefetchedCapabilities,
+          capabilityNote:"本轮已调用 capabilities_get({})，无需重复查询同一位置。仍须核对范围或锁定节点，预检不能代替用户确认。"} : {}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
         ...(lineRequired?{lineAttribution:linePayload()}:{}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
@@ -733,7 +754,7 @@ export async function runAgent(
         ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
         ...(catalog.notice?{toolCatalog:catalog.notice}:{}),
         ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-        evidence: catalog.mode!=="full"||linePlan?compactCoachView(project(evidence)):project(evidence),
+        evidence: catalog.mode!=="full"||linePlan||compatibleWire?compactCoachView(project(evidence)):project(evidence),
         ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
         ...(knowledge.optedOut

@@ -512,7 +512,7 @@ test("real embedded model-tool route returns typed compact receipt and no arbitr
   assert(toolReply);
   const payload = JSON.parse(toolReply.content);
   assert.equal(payload.ok, true);
-  const r = actionResponseResult.parse(payload.data);
+  const r = expandColumns(payload.data);
   near(
     action(r.parentConditional, "call").shareOfExpectedCompatibleMass,
     0.625,
@@ -692,7 +692,7 @@ function dry(body: any, stage: "alias" | "catalog" | "columns") {
     if (
       stage === "columns" &&
       m.role === "tool" &&
-      m.tool_call_id === "response"
+      m.tool_call_id === "value"
     ) {
       const v = JSON.parse(m.content);
       if (v.ok) {
@@ -706,8 +706,8 @@ function dry(body: any, stage: "alias" | "catalog" | "columns") {
     copy.tools = copy.tools.filter((t: any) => narrow.has(t.function.name));
   return wireBreakdown(copy);
 }
-test("unsent reversible semantic wire projections measure actual captured bytes without changing default model behavior", async () => {
-  const r = await agentRun("typed");
+test("unsent reversible semantic projections measured against the full compatible wire control", async () => {
+  const r = await runCoachWire(true, "value", true);
   const alias = r.sent.map((x) => dry(x, "alias")),
     catalog = r.sent.map((x) => dry(x, "catalog")),
     columns = r.sent.map((x) => dry(x, "columns"));
@@ -754,6 +754,7 @@ async function runCoachWire(
     | "wrong-target"
     | "unrelated"
     | "multi-size",
+  compatible = false,
 ) {
   const { embeddedAgent } = await import("../../runtime/research/embedded.ts");
   const { runAgent } = await import("../../runtime/research/agent-engine.ts");
@@ -828,7 +829,8 @@ async function runCoachWire(
   const endpoint = (await listen(provider)) + "/chat/completions";
   const engine: typeof runAgent = (...args) => {
     args[4] = async (url, init) => {
-      assert.match(String(url), /^https:\/\/api\.deepseek\.com\//);
+      if (compatible) assert.equal(String(url), endpoint);
+      else assert.match(String(url), /^https:\/\/api\.deepseek\.com\//);
       return fetch(endpoint, init);
     };
     args[17] = forceFull;
@@ -860,11 +862,12 @@ async function runCoachWire(
         question,
         history: [],
         config: {
-          provider: "deepseek",
+          provider: compatible ? "compatible" : "deepseek",
+          ...(compatible ? {endpoint} : {}),
           key: "public-test-only",
-          model: "deepseek-v4-flash",
+          model: compatible ? "local" : "deepseek-v4-flash",
           grant: { read: "library", plans: true }, // exercise expansion from a full eligible catalog
-          reasoning: "none",
+          reasoning: compatible ? undefined : "none",
           researchBudget: "standard",
         },
       }),
@@ -988,6 +991,23 @@ test("same complete user value-target task: actual optimized DeepSeek wire vs fu
       coverage: opt.result.trace.budget.status,
     }),
   );
+});
+test("compatible chat reduces verified coaching traffic while retaining disclosure, scope and complete receipts", async () => {
+  const full = await runCoachWire(true, "value", true);
+  const opt = await runCoachWire(false, "value", true);
+  assert.equal(opt.sent.length, 2);
+  assert.equal(full.sent.length, opt.sent.length);
+  assert.equal(opt.result.trace.budget.status, "complete");
+  assert.equal(full.reads.length, opt.reads.length);
+  assert.deepEqual(actionResponseResult.parse(toolData(full, "value").data),
+    expandColumns(toolData(opt, "value").data));
+  assert(opt.sent.every(b => !b.stream && !b.thinking));
+  assert(sumBytes(opt) < sumBytes(full));
+  const cross = await runCoachWire(false, "expanded-cross", true);
+  assert.equal(toolData(cross, "not-offered").code, "TOOL_CATALOG_EXPANDED");
+  assert.equal(toolData(cross, "expanded-outside").code, "INFORMATION_RESTRICTED");
+  assert.equal(cross.reads.length, 1);
+  console.log("compatible coach bytes", sumBytes(full), sumBytes(opt));
 });
 test("ordinary why-check task selects semantic range evidence, not an unnecessary response or lineage read", async () => {
   const full = await runCoachWire(true, "decision"),

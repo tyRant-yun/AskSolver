@@ -7,6 +7,7 @@ import { z } from "zod";
 import { approvals } from "../../runtime/research/agent-approval.ts";
 import { cpuResourceMessage } from "../../runtime/research/cpu-resources.ts";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
+import { runAgent } from "../../runtime/research/agent-engine.ts";
 import { operations } from "../../contracts/research.ts";
 import {
   outcome,
@@ -99,7 +100,7 @@ function pairedReceipt() {
   };
 }
 
-async function fixture(retry?: { first: unknown; next?: unknown; code?: string; paired?: boolean; blocked?: boolean }) {
+async function fixture(retry?: { first: unknown; next?: unknown; code?: string; paired?: boolean; blocked?: boolean }, engine?: typeof runAgent) {
   const hits: string[] = [];
   let solveLimit: string | undefined;
   const jobId = randomUUID();
@@ -159,7 +160,7 @@ async function fixture(retry?: { first: unknown; next?: unknown; code?: string; 
       return { ok: false, code: "STUDY_NOT_FOUND", message: "不存在" };
     },
     () => allowed,
-    async (q, _, execute) => {
+    engine ?? (async (q, _, execute) => {
       if (retry) {
         await execute("constraint.preview", retry.first);
         await execute("constraint.preview", retry.next ?? (retry.paired ? pairedLock : lock));
@@ -179,7 +180,7 @@ async function fixture(retry?: { first: unknown; next?: unknown; code?: string; 
       if (q.question.includes("异常"))
         await execute("node.inspect", { studyId, path: [] });
       return "请核对预检。";
-    },
+    }),
   );
   const server = createServer(async (req, res) => {
     let body = "";
@@ -221,7 +222,8 @@ async function fixture(retry?: { first: unknown; next?: unknown; code?: string; 
         focus: null,
         history: [],
         config: {
-          provider: "openai",
+          provider: engine ? "compatible" : "openai",
+          ...(engine ? {endpoint:"http://127.0.0.1:11434/v1/chat/completions"} : {}),
           model: "offline",
           key: "synthetic-intent",
           grant: {read:"library",plans:true},
@@ -269,6 +271,54 @@ async function fixture(retry?: { first: unknown; next?: unknown; code?: string; 
     },
   };
 }
+
+test("compatible preflight supplies scoped capabilities up front and still checks live desktop support", async t => {
+  // Identical scripted client in both arms: request each missing prerequisite once.
+  async function run(full: boolean, loseSupport = false) {
+    const bytes: number[] = [];
+    const f = await fixture(undefined, (...args) => {
+      args[17] = full;
+      args[4] = async (_, init) => {
+        const raw = String(init?.body);
+        bytes.push(Buffer.byteLength(raw));
+        assert.doesNotMatch(raw, /solve\.submit|experiment\.submit|intentId|previewId/);
+        const {messages} = JSON.parse(raw);
+        const user = JSON.parse(messages.find((m: any) => m.role === "user").content);
+        const reply = (id: string) => messages.find((m: any) => m.tool_call_id === id)?.content;
+        const cap = user.prefetchedCapabilities ?? JSON.parse(reply("caps") ?? "null");
+        if (cap) {
+          assert(cap.data.operations.includes("solve.preview"));
+          assert(cap.data.requiresDesktopConfirmation);
+          if (loseSupport) f.enable(false);
+        }
+        const tool = (id: string, name: string, input: unknown) =>
+          ({ id, type:"function", function:{ name, arguments: JSON.stringify(input) } });
+        const call = !cap ? tool("caps","capabilities_get",{})
+          : !reply("plan") ? tool("plan","solve_preview",solve) : undefined;
+        return Response.json({choices:[{finish_reason:call ? "tool_calls":"stop",
+          message:call ? {content:null,tool_calls:[call]} : {content:"请核对预检。"}}]});
+      };
+      return runAgent(...args);
+    });
+    t.after(f.close);
+    const {done} = await f.ask("建树预检，不要查知识库");
+    assert.equal(f.hits.filter(op => op === "capabilities.get").length, 2);
+    assert(!f.hits.includes("solve.submit"));
+    return {plan:done.proposal?.plan, bytes, hits:f.hits};
+  }
+  const before = await run(true), after = await run(false);
+  assert.deepEqual(before.hits, after.hits);
+  assert.deepEqual(before.plan, solve);
+  assert.deepEqual(after.plan, solve);
+  assert.equal(before.bytes.length, 3);
+  assert.equal(after.bytes.length, 2);
+  const sum = (sizes:number[]) => sizes.reduce((a,b) => a+b,0);
+  assert(sum(after.bytes) < sum(before.bytes));
+  console.log("compatible preflight request bytes", before.bytes, after.bytes);
+  const revoked = await run(false,true);
+  assert.equal(revoked.plan, undefined);
+  assert(!revoked.hits.includes("solve.preview"));
+});
 
 test("a corrected physical hand order in a river paired preview leaves a scoped card and both receipts", async t => {
   const f = await fixture({ paired: true, first: {
