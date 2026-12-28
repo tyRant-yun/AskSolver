@@ -481,7 +481,7 @@ export class OfflineStudies {
   }
   async trial(
     entry: { archive: string; digest: string; label: string; analysisProfile?: "fixed-policy-lazy/1" },
-    host: StudyHost & { compact: true; policyHost?:PolicyHost;legacyLock?:boolean; readers?:PolicyHost["readers"] },
+    host: StudyHost & { compact: true; policyHost?:PolicyHost;legacyLock?:boolean; readers?:PolicyHost["readers"]; valueCache?:PolicyHost["valueCache"] },
   ) {
     const key = "study-" + entry.digest;
     const old = this.books.get(key);
@@ -494,7 +494,7 @@ export class OfflineStudies {
       const existing=this.policyAttaches.get(key);if(existing)return existing;
       // Only the managed navigation path may consume a prepared reader.
       // Publication verification and Node Lock share the unmodified policyHost.
-      const policyHost={...host.policyHost, readers:host.readers};
+      const policyHost={...host.policyHost, readers:host.readers, valueCache:host.valueCache};
       const opening=(async()=>{
         const reader=await PolicyArchiveReader.open(policyHost,{archive:entry.archive,manifestSha256:entry.digest,label:entry.label});
         try{
