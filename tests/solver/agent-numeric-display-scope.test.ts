@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { askAgent } from "../../contracts/research-agent.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 import { turnBudget } from "../../runtime/research/turn-budget.ts";
+import { suitNavigation } from "../../runtime/research/action-coach-coverage.ts";
 import {
   currentNumericPlan,
   comparedSubjects,
@@ -48,6 +49,14 @@ test("class evidence allows a concrete member, but not another class or seat", (
   assert(!sameDisplayedNumericScope(i, { kind: "range" }, { ...i, seat: 0 }));
 });
 
+test("an explicitly opened suit is distinct from a second named suit and from the previous focus", () => {
+  const question = "帮我点开 9♣8♣。我拿 8 是能挡住暗三，可 9♦8♦ 不也一样吗？";
+  assert.deepEqual(suitNavigation({question}), {primary:"8c9c", combos:["8c9c","8d9d"]});
+  assert.equal(suitNavigation({question:"不要"+question}),undefined);
+  assert.equal(suitNavigation({question:"打开 9c8c 和 9d8s"}),undefined);
+  assert.equal(suitNavigation({question:"打开 9c8c，打开 9d8d"}),undefined);
+  assert.equal(suitNavigation({question,selection:{seat:0,combo:"9s9d"}}),undefined);
+});
 test("two named hands use one parent and only the legal suited variants", () => {
   const q = askAgent.parse({
     turn:randomUUID(),config:{provider:"compatible",model:"local",key:"",

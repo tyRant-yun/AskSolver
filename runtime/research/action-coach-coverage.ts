@@ -66,6 +66,20 @@ export function namedSubjects(question: string) {
   ];
   return {combos, hands};
 }
+// An explicit navigation can name a primary hand and secondary suit
+// variants. Keep the display target separate from the read-only comparison.
+export function suitNavigation(q: Pick<z.infer<typeof askAgent>,"question"|"selection">) {
+  if (q.selection || /别|不要|不用|无需|不想|不许|禁止|只读|do not|don't|never/iu.test(q.question)) return;
+  const text = namedCards(q.question);
+  const open = [...text.matchAll(/(?:点开|打开|调出|展示|切换到|\bopen\b|\bshow me\b)\s*((?:[2-9TJQKA][cdhs]){2})(?![A-Za-z0-9])/giu)];
+  if (open.length !== 1) return;
+  const primary = namedSubjects(open[0][1]).combos[0];
+  const {combos} = namedSubjects(text);
+  if (!primary || !combos.includes(primary) || combos.length<2 || combos.length>4) return;
+  const family = (c:string) => c[0]+c[2]+(c[1]===c[3]?"s":"o");
+  if (!combos.every(c=>family(c)===family(primary))) return;
+  return {primary,combos};
+}
 export function specifiedTarget(
   q: z.infer<typeof askAgent>,
 ): ActionResponseQuery["target"] | undefined {

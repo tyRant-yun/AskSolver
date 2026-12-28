@@ -8,7 +8,7 @@ import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
 import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine,verifiedDefense} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
 import {groupRequirements} from "./coach-group-requirements.ts";
-import {specifiedTarget} from "./action-coach-coverage.ts";
+import {specifiedTarget, suitNavigation} from "./action-coach-coverage.ts";
 import {comparisonIntent} from "./comparison-prefetch.ts";
 import {equityResult} from "../../contracts/research-numeric.ts";
 import {sensitivityJob} from "./agent-sensitivity.ts";
@@ -900,6 +900,7 @@ export function embeddedAgent(
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
+    const suitTargets=suitNavigation(q);
     const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
@@ -991,7 +992,12 @@ export function embeddedAgent(
           if(currentValuePlan?.boardBlocked||currentValuePlan?.menuMissing)
             return failure("The specified physical target or action comparison is impossible in this node.");
           const hand=valueInput.combo;
-          if(hand && ((selectedCombo&&keyOf(hand)!==keyOf(selectedCombo))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
+          const permitted = suitTargets && (name==="combo.inspect" || name==="view.show")
+            ? name==="view.show" ? [suitTargets.primary] : suitTargets.combos
+            : currentValuePlan?.target.kind==="combos" && name==="combo.inspect"
+              ? currentValuePlan.target.combos
+              : selectedCombo ? [keyOf(selectedCombo)!] : undefined;
+          if(hand && ((permitted&&!permitted.includes(keyOf(hand)!))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
             return failure("Use the selected compatible physical hand.");
           if(!requestedValue && selectedCombo && !hand && name!=="range.equity" && name!=="view.show")
             return failure("Read the selected physical combo before substituting a wider range.");

@@ -1,3 +1,4 @@
+import { distributionSegments, segmentAtQuantile } from "../../src/modules/analysis/range-distribution.ts";
 import type { OfflineStudies } from "../analysis/offline-study.ts";
 import type {
   StudyNode,
@@ -197,11 +198,17 @@ export function equityDistribution(
   const live = rows.filter(row => !row.blocked && row.jointMass > 0);
   const mass = live.reduce((sum,row)=>sum+row.jointMass,0);
   if (!mass || live.some(row => row.eq === null)) return;
+  const curve = distributionSegments(live.map(row=>({
+    combo:row.combo, equity:row.eq, evBb:null, conditionalProbability:row.jointMass / mass,
+  })),"equity");
+  if (!curve) return;
+  const at = (q:number) => segmentAtQuantile(curve,q)!.value;
   const bins = Array<number>(10).fill(0);
   for (const row of live) bins[Math.min(9, Math.floor(row.eq! * 10))] += row.jointMass;
   const share = (n:number) => Math.min(1, n / mass);
   return {
     decileShares: bins.map(share),
+    equityAtRangePercentile: {p10:at(.1), p25:at(.25), p50:at(.5), p75:at(.75), p90:at(.9)},
     hands: live.filter(row => include(row.combo)).map(row => {
       let higher=0, tied=0;
       for (const other of live) {
@@ -277,7 +284,7 @@ export async function equityEvidence(
       distribution: equityDistribution(r.rows, combo => q.target.kind !== "range" && matches(combo)),
     } : {}),
     note: q.includeDistribution
-      ? "Same seat's full observed range weighted by compatible joint reach. EQ bins [0,.1), ... [.9,1]. Per-target higher and tied shares are relative to that full range. No distribution if any positive mass lacks EQ. Not EV."
+      ? "Same seat's full observed range weighted by compatible joint reach. EQ bins [0,.1), ... [.9,1]. equityAtRangePercentile.p50 is the EQ at the center of this ascending weighted range curve, not the share with 50% EQ. Per-target higher and tied shares are relative to that full range. No distribution if any positive mass lacks EQ. Not EV."
       : "Compatible joint-reach weighted observed archive equity; this is not EV, action EV, convergence, or a new solve. Missing and zero support are not the same.",
   });
 }
