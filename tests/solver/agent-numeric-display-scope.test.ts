@@ -7,6 +7,7 @@ import { turnBudget } from "../../runtime/research/turn-budget.ts";
 import { suitNavigation } from "../../runtime/research/action-coach-coverage.ts";
 import {
   currentNumericPlan,
+  explicitCurrentNumeric,
   comparedSubjects,
   sameDisplayedNumericScope,
   storedValueCheck,
@@ -79,6 +80,25 @@ test("two named hands use one parent and only the legal suited variants", () => 
   assert.equal(comparedSubjects("99 挡住了哪些比 89s 更差的牌？"),undefined);
   assert.equal(comparedSubjects("跟 33 % 底池的下注，99 更好吗？"),undefined);
   assert.deepEqual(comparedSubjects("比较 9♣8♣ 和 9♦8♦ 的 EV"),{kind:"combos",combos:["8c9c","8d9d"]});
+});
+
+test("a call after a named deal does not prefetch the report parent as a decision", () => {
+  const q=askAgent.parse({
+    turn:randomUUID(), config:{provider:"compatible",model:"local",key:"",
+      endpoint:"http://127.0.0.1:3100/chat/completions",grant:{read:"current",plans:false}},
+    question:"就拿这张 2♠ 吧。假设我拿 9♦9♠ 跟完转牌，河牌我过牌他全下，帮我打开这里。现在总能直接算赔率了吧？跟注 EV 多少？",
+    focus:{studyId,path:[1,1,"Ac",0,2,1],seat:0,panel:"report"},history:[],
+  });
+  const raw={version:"asksolver-harness/1",studyId,path:q.focus!.path,seat:0,actor:null,actions:[],
+    kind:"chance",gameId:"b".repeat(64),contextId:"c".repeat(64),rootBoard:["Qs","8h","4d"],
+    board:["Qs","8h","4d","Ac"],scope:"complete-tree",encoding:"raw-average-fp32",
+    evaluatorSha256:null,archiveKind:"policy-lossless-1",valueAvailability:"deferred"};
+  const evidence={focus:q.focus,node:{...raw,harnessIdentity:raw}};
+  assert.equal(explicitCurrentNumeric({...q,question:"这里 9♦9♠ 的当前权益是多少？"},evidence),true);
+  assert.equal(explicitCurrentNumeric(q,evidence),false);
+  assert.equal(currentNumericPlan(q,evidence),undefined);
+  const decision={...raw,kind:"decision",actor:0,actions:["fold","call"]};
+  assert.equal(explicitCurrentNumeric(q,{...evidence,node:{...decision,harnessIdentity:decision}}),true);
 });
 
 test("failed EQ never replays history or a provider draft as evidence", async () => {
