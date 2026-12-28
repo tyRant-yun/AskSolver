@@ -129,8 +129,10 @@ const passiveAction = new RegExp(
   "i",
 );
 const lockInstruction = /node.?lock|锁定|锁频/i;
+// The denominator may come before the percentage ("窗口起始底池的1%").
+const potFirst = new RegExp(String.raw`底池\s*的\s*` + percent.source, "i");
 const labelledAmounts = new RegExp(
-  [passiveAction, potAmount, frequencyAmount].map((p) => p.source).join("|"),
+  [passiveAction, potAmount, potFirst, frequencyAmount].map((p) => p.source).join("|"),
   "gi",
 );
 function unresolvedActionPercent(q: string) {

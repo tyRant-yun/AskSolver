@@ -79,6 +79,9 @@ test("passive action percentages are explicit, and a lock target is not a bet si
     assert.deepEqual(subjects(q, sizing), ["node-lock", "ev"], q);
     assert.equal(knowledgeContext(q).clarification, undefined);
   }
+  const request = lock + "，30轮、目标误差为河牌窗口起始底池的1%。沿当前行动线翻牌下注跟注，2c双过，3d河牌OOP下注12.33bb后只锁此处IP。配对实验从河牌OOP先动时开始，两组均重新求解，观察河牌起点和当前IP节点，请做预检并生成待确认卡。";
+  assert.equal(knowledgeContext(request).clarification, undefined);
+  assert.match(knowledgeContext(request + "另外改成35%").clarification ?? "", /35%/);
   assert.deepEqual(subjects("如果这个组合 60％ 弃牌、40% 跟注呢？"), ["mixing", "ev"]);
   assert.equal(subjects("如果这个组合100%下注呢？"), "ambiguous-unit");
   assert.equal(subjects("如果这个组合100%加注呢？"), "ambiguous-unit");
