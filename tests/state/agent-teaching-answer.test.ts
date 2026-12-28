@@ -199,6 +199,10 @@ it("a figure follows an intact opening section and only genuine current teaching
     prose: text,
     footer: source,
   });
+  const english = "\n\nLocal teaching references (separate from this study’s solver results) · [Theory](https://example.org) (mixing@asksolver-theory/3)";
+  expect(splitTeachingFooter(text + english, t)).toEqual({ prose: text, footer: english });
+  expect(splitTeachingFooter(text + source.trimStart(), t).footer).toBe("");
+  expect(splitTeachingFooter(text + english + "\nmore prose", t).footer).toBe("");
   expect(splitTeachingFooter(text + source)).toEqual({
     prose: text + source,
     footer: "",

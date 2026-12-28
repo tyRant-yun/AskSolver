@@ -250,7 +250,10 @@ export function answerSections(text: string): string[] {
 // Arbitrary model prose, unknown/source-mismatch text, and old untraced
 // notebooks stay where they were.
 export function splitTeachingFooter(text: string, trace?: ResearchTrace) {
-  const marker = "本机教学参考（非本档求解实测）："; // Serialized server marker, not UI copy.
+  // The paragraph delimiter is part of the runtime suffix in both locales.
+  const zh = "\n\n本机教学参考（非本档求解实测）：";
+  const en = "\n\nLocal teaching references (separate from this study’s solver results) · ";
+  const marker = text.lastIndexOf(en) > text.lastIndexOf(zh) ? en : zh;
   const index = text.lastIndexOf(marker);
   const whole = { prose: text, footer: "" };
   if (!trace || index < 0) return whole;
