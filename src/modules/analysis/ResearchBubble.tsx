@@ -69,6 +69,7 @@ const panelNames = (): Record<string, string> => ({
   strategy: aiUi("策略"),
   ranges: aiUi("详情"),
   composition: aiUi("策略分组"),
+  lineage: aiUi("行动线到达率"),
   report: aiUi("公共牌报告"),
   ev: aiUi("EV 构成"),
 });

@@ -16,6 +16,7 @@ import {
   type HarnessNodeIdentity,
 } from "../../contracts/research-harness.ts";
 import { problem } from "./observe.ts";
+import { postflopActionLineReachDetail } from "../../src/modules/analysis/postflop-line-reach.ts";
 import type {EquityRangeWire} from "../../contracts/research-numeric.ts";
 
 type Seat = LineageQuery["seat"];
@@ -75,6 +76,7 @@ export async function rangeLineage(
         : allCombos;
   const steps: LineageResult["steps"] = [];
   let equityPin:string|undefined;
+  let rootRows: StudyRow[] = [];
   let root: Node | undefined,
     prev: Node | undefined,
     previousRows = new Map<string, StudyRow>(),
@@ -195,6 +197,7 @@ export async function rangeLineage(
       }
     }
     const rows = new Map((equity?.rows??r.rows).map((row) => [pair(row.combo), row]));
+    if (i === 0 && q.includeActionReach) rootRows = r.rows;
     if (rows.size !== r.rows.length) throw identityFailure();
     let own = 0,
       opp = 0,
@@ -446,8 +449,54 @@ export async function rangeLineage(
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 12)
     .map(([label, jointMass]) => ({ label, jointMass }));
+  // The matrix conditions on the observed board. A later public card can
+  // remove opponent combos, so the archived flop denominator is not enough.
+  const actionReach = async (origin: Node): Promise<NonNullable<LineageResult["actionLine"]>> => {
+    if (stop || !prev) return {state:"unavailable",reason:"partial"};
+    if (origin.scope !== "complete-tree" || prev.kind !== "decision")
+      return {state:"unavailable",reason:"unsupported"};
+    if (now() >= deadline || !admit()) return {state:"unavailable",reason:"budget"};
+    guard();
+    signal?.throwIfAborted();
+    const other = q.seat === 0 ? 1 : 0;
+    reads++;
+    const {observation:n,report:r} = await read(q.studyId,[],other,false,false,signal);
+    guard();
+    signal?.throwIfAborted();
+    if (!r || r.seat !== other || n.studyId !== origin.studyId || n.gameId !== origin.gameId ||
+        r.node.gameId !== origin.gameId || n.path.length || r.node.path.length ||
+        !same(n.board,origin.board) || !same(r.node.board,origin.board) ||
+        n.harnessIdentity?.contextId !== origin.harnessIdentity?.contextId ||
+        new Set(r.rows.map(x=>pair(x.combo))).size !== r.rows.length) throw identityFailure();
+    const massRows = (rows:StudyRow[]) => rows.filter(x=>!x.blocked).map(x=>({
+      combo:x.combo, ownReachWeight:x.reach, compatibleMass:x.jointMass,
+    }));
+    const own = massRows(rootRows), opp = massRows(r.rows);
+    const current = massRows([...previousRows.values()]);
+    let detail;
+    try {
+      detail = postflopActionLineReachDetail(q.seat === 0 ? [own,opp] : [opp,own],
+        origin.board, current, prev.board, q.seat);
+    } catch {
+      return {state:"unavailable",reason:"missing"};
+    }
+    let numerator=0, denominator=0;
+    for (const key of keys) {
+      const v = detail.combos[key];
+      if (!v || v.status === "no-denominator") continue;
+      if (v.status !== "available" || v.numerator == null || v.denominator == null)
+        return {state:"unavailable",reason:"missing"};
+      numerator += v.numerator;
+      denominator += v.denominator;
+    }
+    return denominator > 0
+      ? {state:"ready",numerator,denominator,probability:Math.min(1,numerator/denominator)}
+      : {state:"unavailable",reason:"no-support"};
+  };
+  const actionLine = q.includeActionReach ? await actionReach(root) : undefined;
   const t: LineageResult = {
     version: 1,
+    ...(actionLine ? {actionLine} : {}),
     ...q,
     gameId: root.gameId,
     status: stop ? "partial" : "complete",
@@ -522,6 +571,7 @@ export function lineagePrefetch(
   const broad = /(?:什么牌|哪些牌|哪些手牌|全范围|which hands)/i.test(user);
   return lineageQuery.safeParse({
     studyId: a.studyId,
+    ...(/行动线到达率|到达概率|到达率|action.line reach/iu.test(user) ? {includeActionReach:true} : {}),
     path: a.path,
     seat: a.seat,
     target: broad

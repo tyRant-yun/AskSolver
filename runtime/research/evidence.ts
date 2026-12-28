@@ -127,6 +127,8 @@ export function bindEvidence(
       if (
         JSON.stringify(t.target) !== JSON.stringify(request.target) ||
         !!t.includeValues !== !!request.includeValues ||
+        !!t.includeActionReach !== !!request.includeActionReach ||
+        !!t.actionLine !== !!request.includeActionReach ||
         (request.includeValues===true && t.status==="complete" &&
           t.harnessIdentity?.archiveKind==="legacy-valued" &&
           t.harnessIdentity.valueAvailability!=="archived-ready") ||

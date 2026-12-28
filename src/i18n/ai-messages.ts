@@ -374,6 +374,7 @@ const english = {
   策略: "Strategy",
   详情: "Details",
   策略分组: "Strategy groups",
+  行动线到达率: "Action-line reach",
   底池: "Pot",
   行动: "to act",
   查看: "Viewing",

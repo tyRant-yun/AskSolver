@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { operations } from "../../contracts/research.ts";
+import { actualPresentation } from "../../src/modules/analysis/presentation.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { ArchivedStudyView } from "../../contracts/solver/offline-turn-source.ts";
@@ -112,6 +114,19 @@ test("require a fresh matching read and preserve exact EV/EQ without upgrading d
     { ...base, rows: base.rows!.map((row) => ({ ...row, allocation: [0] })) },
   ])
     assert.equal(verifiedPreviousValues(next, ready), undefined);
+});
+
+test("each supported decision panel binds the actual rendered panel and selected hand", () => {
+  const identity = loadedHarnessIdentity(base)!;
+  for (const panel of ["ranges","composition","lineage","strategy"] as const) {
+    const input = {panel, studyId:base.identity,path:[],seat:0,combo};
+    assert.ok(operations["view.show"].safeParse(input).success);
+    const proofTarget = {panel,identity,combo};
+    assert.ok(target.safeParse({...command,panel,proofTarget}).success);
+    assert.deepEqual(actualPresentation(proofTarget,identity,{panel,combo}),proofTarget);
+    assert.equal(actualPresentation(proofTarget,identity,{panel:"ev",combo}),undefined);
+    assert.equal(actualPresentation(proofTarget,identity,{panel}),undefined);
+  }
 });
 
 test("stored metrics also require the same physical source and strategy", () => {

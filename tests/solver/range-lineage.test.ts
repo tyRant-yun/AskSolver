@@ -19,6 +19,23 @@ const req = {
   target: { kind: "combo" as const, combo: "AhJd" },
 };
 const combo = "AhJd";
+test("action-line reach reconditions the opponent root on the actual turn",async()=>{
+  const f = fixture({});
+  const query = {...f.request,includeActionReach:true};
+  const result = await rangeLineage(query, async (...args)=>{
+    const data=await f.read(...args);
+    if (args[2]===1) data.report.rows = [
+      {...row(4,1,null),combo:"Tc9d"},
+      {...row(6,1,null),combo:"KcKd"},
+    ];
+    return data;
+  });
+  assert.deepEqual(result.actionLine,{state:"ready",numerator:0.5,denominator:6,probability:0.5/6});
+  assert.equal(result.reads,5);
+  assert.throws(()=>bindEvidence("range.lineage",f.request,result));
+  const blocked=await rangeLineage(query,f.read,()=>{},Date.now,()=>f.reads()<9);
+  assert.equal(blocked.actionLine?.state,"unavailable");
+});
 const row = (
   reach: number,
   opponentMass: number,
