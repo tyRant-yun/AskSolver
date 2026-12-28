@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"asksolver.local/launcher/outbound"
 )
 
 type localPipe struct{ *os.File }
@@ -115,6 +117,9 @@ func handshake(ctx context.Context, cmd *exec.Cmd, host string, p paths) (*backe
 	}
 	b := &backend{stopped: make(chan struct{}), id: secret(), key: secret()}
 	init := map[string]string{"pipe": b.id, "key": b.key, "host": host}
+	if proxy := outbound.Current(); proxy.HTTP != "" || proxy.HTTPS != "" {
+		init["httpProxy"], init["httpsProxy"], init["noProxy"] = proxy.HTTP, proxy.HTTPS, proxy.Bypass
+	}
 	if p.explicit {
 		init["dataDirectory"] = p.data
 		init["scheduler"] = schedulingProtocol

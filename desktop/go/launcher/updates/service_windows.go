@@ -24,6 +24,7 @@ import (
 	"asksolver.local/launcher/internal/queue"
 	"asksolver.local/launcher/internal/space"
 	"asksolver.local/launcher/internal/trust"
+	"asksolver.local/launcher/outbound"
 )
 
 type view struct {
@@ -96,6 +97,7 @@ func New(root string) *Service { return NewManaged(root, nil) }
 // NewManaged attaches an optional local queue before the first HTTP request.
 func NewManaged(root string, schedule Admission) *Service {
 	tr := &http.Transport{
+		Proxy:               outbound.Current().Proxy,
 		DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 12 * time.Second,
 		DisableCompression: true, IdleConnTimeout: 15 * time.Second, MaxConnsPerHost: 2,

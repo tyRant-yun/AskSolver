@@ -4,6 +4,7 @@ import { isAbsolute, resolve, join } from "node:path";
 import { once } from "node:events";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { installDesktopProxy } from "./desktop-proxy.ts";
 import { startRuntime } from "./server.ts";
 import { configureGoResearch } from "./go-research.ts";
 import { DesktopPlatform, schedulingProtocol } from "./desktop-platform.ts";
@@ -34,11 +35,13 @@ async function run() {
   const input = lines[Symbol.asyncIterator]();
   const init = await input.next();
   if (init.done) throw Error("Missing host");
-  const {pipe, key, host, dataDirectory, scheduler} = z.strictObject({
+  const {pipe, key, host, dataDirectory, scheduler, httpProxy, httpsProxy, noProxy} = z.strictObject({
     pipe: hex, key: hex, host: z.string().regex(/^127\.0\.0\.1:\d{1,5}$/),
     dataDirectory: z.string().min(1).optional(),
     scheduler: z.literal(schedulingProtocol).optional(),
+    httpProxy: z.string().optional(), httpsProxy: z.string().optional(), noProxy: z.string().optional(),
   }).parse(JSON.parse(init.value));
+  installDesktopProxy({ httpProxy, httpsProxy, noProxy });
   const product = __GO_HOST_PRODUCT__;
   const directory = workspace(product, dataDirectory);
   const attachResearch = configureGoResearch({ directory, product });
