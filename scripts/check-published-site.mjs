@@ -6,14 +6,14 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { base, release, repo } from "./site/content.mjs";
+import { api, readbackFetch } from "./site/readback-fetch.mjs";
 
-const api = "https://api.github.com/repos/tyRant-yun/AskSolver/";
 const git = (...args) => execFileSync("git", args, { maxBuffer: 64 << 20 });
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 async function get(url, redirect = "error") {
-  const response = await fetch(url, {
-    redirect, cache: "no-store", signal: AbortSignal.timeout(30000),
+  const response = await readbackFetch(url, {
+    redirect, cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(30000),
   });
   assert.equal(response.status, 200, url + " returned " + response.status);
   return Buffer.from(await response.arrayBuffer());

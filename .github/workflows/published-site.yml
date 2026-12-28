@@ -13,7 +13,8 @@ jobs:
   public-readback:
     if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    # Allow separate windows for main metadata (20 min) and Pages deployment (15 min).
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,18 +34,25 @@ jobs:
             if node --input-type=module -e "import {release} from './scripts/site/content.mjs'; process.exitCode = Number(release.tag !== process.env.TAG)"; then
               exit 0
             fi
-            sleep 60
+            if (( i < 20 )); then sleep 60; fi
           done
           exit 1
       - run: npm ci --no-audit --no-fund
       - name: Compare latest, release assets, bilingual docs and production Pages
         env:
           PUBLISHED_TAG: ${{ github.event.release.tag_name }}
+          PUBLISHED_SITE_API_TOKEN: ${{ github.token }}
         run: |
           scope=()
-          if [[ "$GITHUB_EVENT_NAME" == release ]]; then scope=(--entry-points); fi
-          for i in {1..5}; do
+          attempts=5
+          interval=30
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            scope=(--entry-points)
+            attempts=16
+            interval=60
+          fi
+          for ((i=1; i<=attempts; i++)); do
             node scripts/check-published-site.mjs "${scope[@]}" && node --import tsx scripts/verify-notices.ts --readback && exit 0
-            sleep 30
+            if (( i < attempts )); then sleep "$interval"; fi
           done
           exit 1
