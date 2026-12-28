@@ -59,7 +59,16 @@ export function requestedNumeric(question: string) {
         }
       : undefined;
 }
+// A hand named in a future-street question is not a request to value it
+// on the visible board. Resolve that action line through the ordinary tools.
+export function namesLaterStreet(question:string, boardLength:number) {
+  const streets = /(?:转牌|河牌|\bturn\b|\briver\b)\s*(?:是|出|来|发|落|为|comes?|is)?(?:了|张|到)?\s*[2-9TJQKA][cdhs♣♦♥♠]/giu;
+  return [...question.matchAll(streets)].some(([cue]) =>
+    boardLength < (/^(?:转牌|turn)/iu.test(cue) ? 4 : 5));
+}
 function asksCurrentValue(q: Question, raw: unknown) {
+  const position=evidenceIdentity(raw);
+  if(position && namesLaterStreet(q.question,position.board.length))return false;
   return !!(
     requestedNumeric(q.question) &&
     q.focus &&
