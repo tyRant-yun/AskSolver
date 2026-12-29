@@ -95,7 +95,8 @@ export async function verifyComputeOptions(page: Page, info: TestInfo, device: D
   const requests: { targetIntent: unknown; other: Record<string, unknown> }[] = [];
   async function checkPlan(auditMode: string) {
     const pending = new Promise<Route>(resolve => { capture = resolve; });
-    await form.getByRole("button", { name: "Check resources", exact: true }).click();
+    const controls = device === "CPU" ? page.locator(".study-editor .cpu-footer-actions") : form;
+    await controls.getByRole("button", { name: "Check resources", exact: true }).click();
     const route = await pending;
     try {
       for (const box of await options.all()) await expect(box).toBeDisabled();
