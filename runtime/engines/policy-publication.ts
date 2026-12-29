@@ -2,8 +2,42 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { frozenPolicySource,storageTargetIntent,type StorageTargetIntent } from "../../contracts/solver/storage-target.ts";
-import { archivePublicationIdentity, type PublicationIdentity, regular } from "../analysis/managed-studies.ts";
+import { archivePublicationIdentity, type managedStudies, type PublicationIdentity, regular } from "../analysis/managed-studies.ts";
+import { importBudget, resourceMessage } from "../desktop-import.ts";
+import { DesktopResourceError, type DesktopGrant, type DesktopPlatform } from "../desktop-platform.ts";
 import { PolicyArchiveReader, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
+
+/** Reserve the independent copy and one dedicated verifier before writing.
+ * The catalog rechecks the source and available space after queueing. */
+export async function exportManagedPolicy(
+  catalog: Pick<ReturnType<typeof managedStudies>, "prepareExport">,
+  key: string,
+  host: PolicyHost,
+  platform?: Pick<DesktopPlatform, "run">,
+  closing?: AbortSignal,
+) {
+  const plan = catalog.prepareExport(key);
+  if (!canAuthenticateManagedPolicyPublication(host, plan.receipt)) throw Error("POLICY_EXPORT_REQUIRED");
+  const execute = async (signal = closing, grant?: DesktopGrant) => {
+    signal?.throwIfAborted();
+    const verifier = {
+      ...host, readers: undefined, transfer: { signal, track: grant?.track, watchRead: grant?.watchRead },
+    };
+    return plan.run(p => authenticateManagedPolicyPublication(verifier, p.archive, p.receipt), signal);
+  };
+  try {
+    if (!platform) return await execute();
+    return await platform.run({
+      kind: "verify", priority: "normal", interruptible: true, budget: importBudget(plan.bytes), signal: closing,
+    }, execute);
+  } catch (error) {
+    if (error instanceof DesktopResourceError) throw Error(resourceMessage(error));
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOSPC" || code === "EDQUOT")
+      throw Error("导出未完成，请检查可用空间后重试");
+    throw error;
+  }
+}
 
 const frozenReceipt = z.object({
   analysisProfile:z.literal("fixed-policy-lazy/1"),mode:z.literal("compact"),

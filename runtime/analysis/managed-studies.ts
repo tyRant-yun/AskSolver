@@ -2,6 +2,7 @@ import { open } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
+  rmdirSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -19,10 +20,13 @@ import {
   type BigIntStats,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { setImmediate as yieldToHost } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { workbenchQuality } from "../../contracts/study-quality.ts";
+import { assertFits } from "../desktop-import.ts";
+import { volumeSpace } from "../volume-space.ts";
 export const M = 1024 * 1024,
   cap = 50 * 1024 * M;
 export const name = z.string().trim().min(1).max(100);
@@ -130,6 +134,15 @@ export function archivePublicationIdentity(path:string):PublicationIdentity {
 function handleIdentity(fd:number){return regularIdentity(fstatSync(fd,{bigint:true}));}
 function samePublicationIdentity(path:string,expected:PublicationIdentity){
   return JSON.stringify(archivePublicationIdentity(path))===JSON.stringify(expected);
+}
+function checkExportDirectory(path: string, expected: BigIntStats) {
+  const current = lstatSync(path, { bigint: true });
+  if (!current.isDirectory() || current.dev !== expected.dev || current.ino !== expected.ino)
+    fail("导出目录已变化");
+}
+function singleExportCopy(path: string, expected: PublicationIdentity) {
+  const current = lstatSync(path, { bigint: true });
+  return current.nlink === 1n && isDeepStrictEqual(regularIdentity(current), expected);
 }
 /** Receive into an exclusively owned file. Before the upload completes there
  * is no publication journal, so the still-open handle is our ownership proof. */
@@ -614,62 +627,136 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       catch{return true;} // uncertain ownership: preserve, never discard
     });
   }
-  /** Export copies the exact opened regular object, then authenticates those
-   * exact copied bytes with the real host before exclusive publication.
-   * The receipt is the last completion marker; no value replay. */
-  async function exportAuthenticated(key:string,authenticate:(p:{archive:string;manifestSha256:string;receipt:Entry["receipt"];identity:PublicationIdentity})=>Promise<PublicationIdentity>){
-    const id=studyDigest.parse(key),row=records.get(id);
-    if(!row||row.trash||!status(row))throw Error("研究档不可用，无法导出");
+  type AuthenticateExport = (p: {
+    archive: string;
+    manifestSha256: string;
+    receipt: Entry["receipt"];
+    identity: PublicationIdentity;
+  }) => Promise<PublicationIdentity>;
+
+  // An export owns a full, independent copy. The two names used in each
+  // atomic publication share data. Allow for allocation rounding and metadata.
+  function prepareExport(key: string) {
+    const id = studyDigest.parse(key), row = records.get(id);
+    if (!row || row.trash || !status(row)) throw Error("研究档不可用，无法导出");
     ensureWritable();
-    const archive=file(id),identity=archivePublicationIdentity(archive);
-    assertIdentity(archive,identity);
-    if(!lstatSync(exportsDir).isDirectory())fail("导出目录无效");
-    const dir=join(exportsDir,randomUUID());
-    mkdirSync(dir); // exclusive, never reuse or delete an unknown directory
-    const partial=join(dir,"study.rls.partial"),target=join(dir,"study.rls");
-    const input=openSync(archive,"r");
-    try{
-      if(!isDeepStrictEqual(handleIdentity(input),identity))fail("导出研究身份已变化");
-      const output=openSync(partial,"wx");
-      let copied:PublicationIdentity;
-      try{
-        const size=Number(identity.size),buffer=Buffer.allocUnsafe(1024*1024);
-        for(let offset=0;offset<size;){
-          const count=Math.min(buffer.length,size-offset);
-          if(readSync(input,buffer,0,count,offset)!==count)fail("导出研究档不完整");
-          for(let written=0;written<count;){
-            const n=writeSync(output,buffer,written,count-written,offset+written);
-            if(n<=0)fail("导出写入失败");
-            written+=n;
+    const archive = file(id), source = archivePublicationIdentity(archive);
+    const root = lstatSync(exportsDir, { bigint: true });
+    if (!root.isDirectory()) fail("导出目录无效");
+    const registered = row.receipt, receipt = { ...registered, title: row.title };
+    const size = Number(source.size);
+    const bytes = size + Buffer.byteLength(JSON.stringify(receipt)) + 3 * 65536;
+    if (!Number.isSafeInteger(bytes) || size !== row.receipt.archiveBytes)
+      throw Error("导出研究身份已变化");
+
+    async function run(authenticate: AuthenticateExport, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const checkSource = () => {
+        ensureWritable();
+        if (records.get(id) !== row) fail("导出研究身份已变化");
+        assertIdentity(archive, source);
+      };
+      // Check again after any wait for a desktop grant. An export is outside
+      // the library quota but pays the same free-space margin on its volume.
+      checkSource();
+      checkExportDirectory(exportsDir, root);
+      assertFits(bytes, volumeSpace(exportsDir).availableBytes);
+      const dir = join(exportsDir, randomUUID());
+      mkdirSync(dir);
+      const created = lstatSync(dir, { bigint: true });
+      const checkDestination = () => {
+        checkRoots();
+        checkExportDirectory(exportsDir, root);
+        checkExportDirectory(dir, created);
+      };
+      const partial = join(dir, "study.rls.partial"), target = join(dir, "study.rls");
+      const marker = join(dir, "receipt.json");
+      let owned: PublicationIdentity | undefined;
+      let pending = partial;
+      try {
+        checkDestination();
+        const input = openSync(archive, "r");
+        try {
+          if (!isDeepStrictEqual(handleIdentity(input), source)) fail("导出研究身份已变化");
+          const output = openSync(partial, "wx");
+          let offset = 0;
+          try {
+            const buffer = Buffer.allocUnsafe(Math.min(M, size));
+            while (offset < size) {
+              const count = Math.min(buffer.length, size - offset);
+              if (readSync(input, buffer, 0, count, offset) !== count) fail("导出研究档不完整");
+              for (let written = 0; written < count;) {
+                const n = writeSync(output, buffer, written, count - written, offset);
+                if (n <= 0) fail("导出写入失败");
+                offset += n;
+                written += n;
+              }
+              if (signal && offset < size) {
+                // Let host cancellation reach the copy, even for very large
+                // files. Never resume writing a replaced or aliased partial.
+                const current = handleIdentity(output);
+                if (Number(current.size) !== offset) fail("导出研究身份已变化");
+                owned = current;
+                await yieldToHost();
+                signal.throwIfAborted();
+                if (!singleExportCopy(partial, owned)) fail("导出研究身份已变化");
+                owned = undefined;
+              }
+            }
+            fsyncSync(output);
+            const current = handleIdentity(output);
+            if (Number(current.size) !== size) fail("导出研究身份已变化");
+            owned = current;
+          } catch (error) {
+            try {
+              const current = handleIdentity(output);
+              if (!owned && Number(current.size) === offset) owned = current;
+            } catch { /* Without a handle identity, preserve the partial. */ }
+            throw error;
+          } finally { closeSync(output); }
+          if (Number(owned.size) !== size || !isDeepStrictEqual(handleIdentity(input), source))
+            fail("导出研究身份已变化");
+        } finally { closeSync(input); }
+        checkSource();
+        checkDestination();
+        if (!singleExportCopy(partial, owned)) fail("导出研究身份已变化");
+        const verified = await authenticate({
+          archive: partial, manifestSha256: id, receipt: registered, identity: { ...owned },
+        });
+        signal?.throwIfAborted();
+        if (!isDeepStrictEqual(verified, owned)) fail("导出研究身份已变化");
+        checkSource();
+        checkDestination();
+        if (hasEntry(marker) || !singleExportCopy(partial, owned)) fail("导出研究身份已变化");
+        linkSync(partial, target);
+        assertIdentity(target, owned);
+        syncDirectory(dir);
+        assertIdentity(partial, owned);
+        unlinkSync(partial);
+        pending = target;
+        checkSource();
+        if (!singleExportCopy(target, owned)) fail("导出研究身份已变化");
+        durableJson(marker, receipt, "exclusive");
+        syncDirectory(exportsDir);
+        return { path: dir };
+      } catch (error) {
+        // Roll back only our uncommitted copy. Keep changed names, other
+        // links, a vanishing source and every directory with a receipt.
+        try {
+          checkDestination();
+          assertIdentity(archive, source);
+          if (owned && !hasEntry(marker) && singleExportCopy(pending, owned)) {
+            unlinkSync(pending);
+            rmdirSync(dir); // only if empty
           }
-          offset+=count;
-        }
-        fsyncSync(output);
-        copied=handleIdentity(output);
-        if(Number(copied.size)!==size||!isDeepStrictEqual(handleIdentity(input),identity))
-          fail("导出研究身份已变化");
-      }finally{closeSync(output);}
-      assertIdentity(archive,identity);
-      ensureWritable();
-      assertIdentity(partial,copied);
-      const verified=await authenticate({archive:partial,manifestSha256:id,receipt:row.receipt,identity:copied});
-      if(!isDeepStrictEqual(verified,copied)||!isDeepStrictEqual(records.get(id),row))
-        fail("导出研究身份已变化");
-      assertIdentity(archive,identity);
-      assertIdentity(partial,copied);
-      ensureWritable();
-      linkSync(partial,target);
-      assertIdentity(target,copied);
-      syncDirectory(dir);
-      assertIdentity(partial,copied);
-      unlinkSync(partial);
-      assertIdentity(archive,identity);
-      durableJson(join(dir,"receipt.json"),{...row.receipt,title:row.title},"exclusive");
-      syncDirectory(exportsDir);
-      return {path:dir};
-    }finally{closeSync(input);}
-    // A failed copy has no completion receipt. Preserve the isolated
-    // incomplete directory rather than recursively removing possible entries.
+        } catch { /* Preserve the original failure and any uncertain files. */ }
+        throw error;
+      }
+    }
+    return { bytes, receipt: registered, run };
+  }
+  async function exportAuthenticated(key: string, authenticate: AuthenticateExport) {
+    return prepareExport(key).run(authenticate);
   }
   function manage(r: {
     action: string;
@@ -737,6 +824,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       return finishPublication(row,prior?.duplicate);
     },
     manage,
+    prepareExport,
     exportAuthenticated,
     workbenchQuality(id: string, gameId: string, rootPotBb: number,
       recorded?: { halfCbb?: number | null; targetCbb?: number | null }) {
