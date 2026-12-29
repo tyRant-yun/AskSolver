@@ -140,6 +140,8 @@ function fixture(t: TestContext) {
     waiting: false,
     missing: false,
     mismatch: false,
+    job: "1".repeat(32),
+    onState: () => {},
     disconnect: () => {},
     pressure: () => {},
   };
@@ -167,9 +169,10 @@ function fixture(t: TestContext) {
       evaluated = q.op === "result",
       values = evaluated && !equity;
     const evaluatorSha256 = equity ? evaluators.equity : evaluators.values;
-    if (q.op === "state")
+    if (q.op === "state") {
+      control.onState();
       return {
-        jobId: "1".repeat(32),
+        jobId: control.job,
         status: control.cancels
           ? "cancelled"
           : control.waiting
@@ -198,6 +201,7 @@ function fixture(t: TestContext) {
         shared: true,
         bankProgress: { completed: 1, total: 1 },
       };
+    }
     const node = {
       gameId: manifestSha256,
       path,
@@ -353,6 +357,64 @@ test("hot projections stay isolated and are reauthenticated even after pressure"
   assert.equal((await reader.rootEvaluation("status")).status, "idle");
   assert.equal((await reader.metricRange([], 1)).evaluation.cacheHit, false);
   assert.equal(control.subscribers, 4);
+});
+
+test("a stale root receipt on the same archive cannot replace the acknowledged job", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.waiting = true;
+  const first = await reader.rootEvaluation("start-root");
+  control.waiting = false;
+  control.job = "2".repeat(32);
+  await assert.rejects(reader.rootEvaluation("status"), { code: "POLICY_VALUE_IDENTITY" });
+  assert.deepEqual(await reader.rootEvaluation("status"), {
+    ...first, status: "error", error: "VALUE_READ_FAILED",
+  });
+  assert.equal(control.workers, 1);
+  assert.equal(control.subscribers, 2);
+  control.job = "3".repeat(32);
+  const retry = await reader.rootEvaluation("start-root");
+  assert.equal(retry.status, "complete");
+  assert.equal(retry.jobId, control.job);
+  assert.equal(control.workers, 2);
+  assert.equal((await reader.metricRange([], 0)).evaluation.cacheHit, true);
+});
+
+test("the root must still own both projections when extracting a completed pair", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  let states = 0;
+  control.onState = () => {
+    // Both seat subscriptions acknowledged job 1. Both now claim job 2.
+    if (++states === 3) control.job = "2".repeat(32);
+  };
+  await assert.rejects(reader.rootEvaluation("start-root"), { code: "POLICY_VALUE_IDENTITY" });
+  const failed = await reader.rootEvaluation("status");
+  assert.equal(failed.status, "error");
+  assert.equal(failed.jobId, "1".repeat(32));
+  assert.equal(failed.readiness.ev, "deferred");
+  await reader.close();
+  const reopened = await open();
+  assert.equal((await reopened.rootEvaluation("status")).status, "idle");
+  assert.equal((await reopened.metricRange([], 0)).evaluation.cacheHit, false);
+});
+
+test("both seats reporting a different job during a poll cannot publish a new pair", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  let states = 0;
+  control.waiting = true;
+  control.onState = () => {
+    if (++states === 3) {
+      control.waiting = false;
+      control.job = "2".repeat(32);
+    }
+  };
+  await assert.rejects(reader.metricRange([], 0), { code: "POLICY_VALUE_IDENTITY" });
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  assert.equal(control.workers, 1);
+  assert.equal((await reader.metricRange([], 0)).evaluation.cacheHit, false);
+  assert.equal(control.workers, 2);
 });
 
 test("a lost background reader reports failure and requires an explicit restart", async (t) => {

@@ -142,6 +142,8 @@ const invalid = (): never => {
 let metricTail: Promise<unknown> = Promise.resolve();
 let owner: PolicyArchiveReader | undefined;
 let pendingGlobal = 0;
+const invalidReceipt = (error: unknown) =>
+  error instanceof Error && "code" in error && error.code === "POLICY_VALUE_IDENTITY";
 
 // Startup and control requests can fail before a subscription exists. Apply
 // the same classification to root and selected-node requests in that case.
@@ -461,7 +463,7 @@ export class PolicyArchiveReader {
     if(value===undefined)throw Error("Unsupported policy archive operation");
     return schema.parse(value);
   }
-  private async stopMetrics(next?: ManagedReaders) {
+  private async stopMetrics(next?: ManagedReaders, failure?: "identity") {
     // Only a deliberate switch between idle managed studies may keep the
     // interpreter. Foreground cancellation, background checkpoints and
     // partial pair extraction still terminate the old process.
@@ -472,7 +474,7 @@ export class PolicyArchiveReader {
     const worker = this.worker;
     if (this.hybrid) {
       const disconnected = this.hybrid.protectsRoot() && !worker?.available();
-      this.rootSnapshot = this.hybrid.closeSnapshot(disconnected);
+      this.rootSnapshot = this.hybrid.closeSnapshot(disconnected || failure === "identity");
     }
     this.hybrid=undefined;
     this.worker = undefined;
@@ -586,7 +588,7 @@ export class PolicyArchiveReader {
       signal?.throwIfAborted();
       if (hybrid && hybrid !== this.hybrid)
         throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
-      if ((e as { code?: string }).code === "POLICY_VALUE_IDENTITY") await this.stopMetrics();
+      if (invalidReceipt(e)) await this.stopMetrics(undefined, "identity");
       throw hybridFailure(e);
     } finally {
       this.hybridForeground--;
@@ -798,8 +800,13 @@ export class PolicyArchiveReader {
   private async saveRoot(hybrid: HybridReader, state: RootState) {
     if (!this.cache || !state.jobId || state.jobId === this.retainedJob) return;
     // Remain on this worker, even if another study is becoming active.
-    // Failure to retain a completed job never changes its native status.
-    await this.pairedRange([], 0, "values", undefined, hybrid).catch(() => {});
+    // Retention is optional, but a contradictory job receipt invalidates
+    // the observation itself. Do not publish or acknowledge a mixed pair.
+    try {
+      await this.pairedRange([], 0, "values", undefined, hybrid);
+    } catch (error) {
+      if (invalidReceipt(error)) throw error;
+    }
     // Read-only or full disks must not cause repeated result extraction on every status poll.
     this.retainedJob = state.jobId;
   }
@@ -818,8 +825,9 @@ export class PolicyArchiveReader {
     }
     if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
     this.rootUsers++;
+    let hybrid: HybridReader | undefined;
     try {
-      const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
+      hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
       // Status polls observe the cache without extending its lifetime.
       if (action !== "status") this.clearIdle();
       const next = await hybrid.rootCommand(action);
@@ -829,6 +837,8 @@ export class PolicyArchiveReader {
       if (next.status !== "idle" || !this.rootSnapshot) this.rootSnapshot = next;
       return this.rootSnapshot;
     } catch (error) {
+      if (hybrid && hybrid === this.hybrid && invalidReceipt(error))
+        await this.stopMetrics(undefined, "identity");
       throw hybridFailure(error);
     } finally {
       this.rootUsers--;

@@ -134,8 +134,12 @@ export class HybridReader {
     return (await this.reader.request(subscribed,{op:"subscribe",path,seat,metric:lane,
       consumer:randomUUID(),priority})).subscription;
   }
-  private async state(subscription:string,path:Path,seat:0|1,lane:Lane) {
-    return this.validate(await this.reader.request(stateSchema,{op:"state",subscription}),path,seat,lane);
+  private async state(subscription:string,path:Path,seat:0|1,lane:Lane,expectedJob?:string|null) {
+    const reply = await this.reader.request(stateSchema,{op:"state",subscription});
+    // A subscription never changes jobs. A matching path and evaluator
+    // alone cannot distinguish a late reply from an earlier attempt.
+    if (expectedJob && reply.jobId !== expectedJob) throw fault("POLICY_VALUE_IDENTITY");
+    return this.validate(reply,path,seat,lane);
   }
   async read<T>(
     schema: z.ZodType<T>,
@@ -171,6 +175,7 @@ export class HybridReader {
   private async projection<T>(schema:z.ZodType<T>,path:Path,seat:0|1,lane:Lane,signal?:AbortSignal,existing?:string) {
     signal?.throwIfAborted();
     const sub=existing??await this.subscribe(path,seat,lane,"foreground");
+    let job = existing ? this.root.jobId : null;
     const start=performance.now();
     // Most cached projections and small river replays finish within a few ms.
     // Keep long bank runs at the original bounded polling cadence.
@@ -181,7 +186,8 @@ export class HybridReader {
       let progressAt=start, completed=0;
       while(true) {
         signal?.throwIfAborted();
-        const s=await this.state(sub,path,seat,lane);
+        const s=await this.state(sub,path,seat,lane,job);
+        job=s.jobId;
         if(s.bankProgress.completed>completed){
           completed=s.bankProgress.completed;
           progressAt=performance.now();
@@ -216,7 +222,7 @@ export class HybridReader {
     const run=this.rootTail.then(async()=>{
       const snapshot=()=>policyRootState.parse(structuredClone(this.root));
       if(this.rootToken) {
-        this.root=normalized(await this.state(this.rootToken,[],0,"values"));
+        this.root=normalized(await this.state(this.rootToken,[],0,"values",this.root.jobId));
       }
       if(action==="status")return snapshot();
       if(action==="start-root"){
@@ -248,22 +254,23 @@ export class HybridReader {
           await this.reader.request(ok,{op:"cancel",subscription:this.rootToken});
         }
         else await this.reader.request(ok,{op:action==="pause"?"pause-background":"resume-background"});
-        this.root=normalized(await this.state(this.rootToken,[],0,"values"));
+        this.root=normalized(await this.state(this.rootToken,[],0,"values",this.root.jobId));
       }
       return snapshot();
     });
     this.rootTail=run.catch(()=>{});
     return run;
   }
-  closeSnapshot(disconnected = false):RootState {
-    if(this.root.status==="complete")return {...this.root,status:"evicted",readiness:{...initialReadiness}};
-    if (!this.protectsRoot()) return this.root;
-    // A lost worker has no cancellation receipt. Preserve the last observed
+  closeSnapshot(failed = false):RootState {
+    if (this.root.status === "complete") {
+      if (!failed) return { ...this.root, status: "evicted", readiness: { ...initialReadiness } };
+    } else if (!this.protectsRoot()) return this.root;
+    // A lost or invalid worker has no cancellation receipt. Keep the last
     // job and progress, clear readiness and require a new explicit start.
     return {
       ...this.root,
-      status: disconnected ? "error" : "cancelled",
-      error: disconnected ? "VALUE_READ_FAILED" : null,
+      status: failed ? "error" : "cancelled",
+      error: failed ? "VALUE_READ_FAILED" : null,
       readiness: { ...initialReadiness },
     };
   }
