@@ -176,6 +176,99 @@ test("condensed small parents start in reach units and cannot silently absorb a 
   expect(result.ranges.defend.AdAc).toBe(36);
 });
 
+test("six-max research library navigates verified prefixes, exports own factors and keeps the current line intact",async({page},info)=>{
+  await page.setViewportSize({width:1366,height:850});
+  const data=blankStudio(["BTN","BB"]);
+  data.sizes={stack:"100",open:"2.5",three:"10",four:"24"};
+  const key=pairKey(data.pair);
+  await page.addInitScript(({key,data,lastPairKey})=>{
+    localStorage.setItem(key,JSON.stringify(data));
+    localStorage.setItem(lastPairKey,JSON.stringify(data.pair));
+  },{key,data,lastPairKey});
+  const errors:string[]=[];
+  page.on("pageerror",e=>errors.push(String(e)));
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const current=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const before=await current();
+  await page.getByRole("button",{name:"六人预解库 · 实验",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"六人预解库",exact:true});
+  await expect(dialog.getByText(/已校验内置包/)).toBeVisible();
+  await expect(dialog.getByText(/翻后强制过牌至摊牌/)).toBeVisible();
+  await expect(dialog.getByText(/位置和尺寸可定位/)).toBeVisible();
+  const nav=dialog.getByRole("navigation",{name:"六人预解节点"});
+  const cells=dialog.locator("[data-idx]");
+  await expect(cells).toHaveCount(169);
+  for(const [i,name] of ["BTN 首入","BB 对开池","BTN 对 3-bet","BB 对 4-bet","BTN 对全下"].entries()){
+    const step=nav.getByRole("button",{name:new RegExp(name)});
+    await step.click();
+    await expect(step).toHaveAttribute("aria-pressed","true");
+    await expect(dialog.getByText(/节点到达约/)).toBeVisible();
+    await expect(dialog.getByText(/已采到.*\/169/)).toBeVisible();
+    if(i===4){
+      await expect(dialog.getByText(/只按己方 52.97% · 六席兼容 48.82%/)).toBeVisible();
+      await expect(dialog.getByText(/16\/169 · — 未采到/)).toBeVisible();
+      await expect(dialog.getByText(/回放少于 64 手/)).toBeVisible();
+      await expect(cells.and(dialog.locator("[data-sparse]"))).toHaveCount(9);
+      await expect(dialog.locator("[data-absent]")).toHaveCount(153);
+    }
+    await expect(cells.first()).toHaveAttribute("aria-label",/^AA /);
+    if(i===1){
+      await dialog.getByRole("button",{name:/^加注至 10/}).click();
+      await cells.first().focus();await page.keyboard.press("ArrowRight");
+      await expect(cells.nth(1)).toHaveAttribute("aria-pressed","true");
+      await page.screenshot({path:info.outputPath("six-bb.png")});
+    }
+    if(i===2){
+      const [factor]=await Promise.all([page.waitForEvent("download"),dialog.getByRole("button",{name:/^导出己方权重/}).click()]);
+      const out=info.outputPath("btn-call-percent.txt");await factor.saveAs(out);
+      const raw=await readFile(out,"utf8");
+      expect(raw).toContain("AsAh:");
+      const pack=JSON.parse(await readFile("src/modules/analysis/sixmax-100-checkdown-v1.json","utf8"));
+      const value=Number(raw.split("\n").find(line=>line.startsWith("AsAh:"))!.slice(5));
+      expect(value).toBeCloseTo(100*pack.nodes[0].policy[0][1]*pack.nodes[2].policy[0][1],9);
+    }
+  }
+  await dialog.getByRole("button",{name:"来源与复算"}).click();
+  await expect(dialog.getByText(/条件矩阵保留四席弃牌阻断/)).toBeInViewport();
+  await page.screenshot({path:info.outputPath("six-coverage.png")});
+  const [download]=await Promise.all([page.waitForEvent("download"),dialog.getByRole("button",{name:"导出参考包"}).click()]);
+  const file=info.outputPath("six.json"); await download.saveAs(file);
+  const input=dialog.getByLabel("六人参考包文件");
+  await input.setInputFiles(file);
+  await expect(dialog.getByText(/已校验导入包/)).toBeVisible();
+  const copy=JSON.parse(await readFile(file,"utf8"));
+  copy.model.stackCbb=5000;
+  await input.setInputFiles({name:"foreign.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(copy))});
+  await expect(dialog.getByRole("alert")).toContainText("已保留原参考");
+  await expect(dialog.getByRole("alert")).toBeInViewport();
+  await expect(nav.getByRole("button",{name:/BTN 对全下/})).toHaveAttribute("aria-pressed","true");
+  await expect(cells).toHaveCount(169);
+  await page.screenshot({path:info.outputPath("rejected-depth.png")});
+  await dialog.getByRole("button",{name:"返回范围"}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await current()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test("six-max research refuses to apply to a HU draft and stays usable in narrow English",async({page},info)=>{
+  await page.setViewportSize({width:1000,height:760});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("en");
+  const open=page.getByRole("button",{name:"Six-max library · Lab"});
+  await open.click();
+  const dialog=page.getByRole("dialog",{name:"Six-max library"});
+  await expect(dialog.getByText(/do not match/)).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"Find current node"})).toHaveCount(0);
+  await expect(dialog.locator("[data-idx]")).toHaveCount(169);
+  const geometry=await dialog.evaluate(d=>({width:d.clientWidth,full:d.scrollWidth}));
+  expect(geometry.full).toBeLessThanOrEqual(geometry.width+1);
+  await page.screenshot({path:info.outputPath("six-english.png")});
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"HU",exact:true})).toHaveAttribute("aria-pressed","true");
+});
+
 const maxError=(a:RangeWeights,b:RangeWeights)=>Math.max(...allCombos.map(c=>Math.abs((a[c]??0)-(b[c]??0))));
 for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",1000,760]] as const){
  test(`direct continuing range split, persistent parameters and user entry point (${locale} ${width})`,async({page},testInfo)=>{
