@@ -10,6 +10,8 @@ import { UpdateActions } from "../../app/DesktopUpdates";
 import { useBeforeWorkspaceLeave } from "../../app/ProductShell";
 import { ResearchFrame } from "./ResearchFrame";
 import { trial } from "./compact-api";
+import { cpuSettings, type CpuSettings, type SavedCpuInput } from "./cpu-input";
+import { url as archiveUrlFor } from "./study-file-info";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { ResearchPresentation } from "./ResearchPresentation";
 import { readAttributionPages } from "./attribution-pages";
@@ -619,7 +621,13 @@ function ResearchPage() {
     loadingCase = useRef(""),
     loadTicket = useRef(0),
     alive = useRef(true);
+  const [returnedSettings] = useState(() =>
+    returnDraft ? cpuSettings.safeParse(route.state?.cpuSettings).data : undefined,
+  );
   function stashEditor() {
+    rememberEditor(returnedSettings);
+  }
+  function rememberEditor(settings?: CpuSettings) {
     if (
       referenceOnly ||
       routeSession.current ||
@@ -635,12 +643,24 @@ function ResearchPage() {
           ...state?.usr,
           returnDraft: draft,
           returnVersion: study?.version,
+          cpuSettings: settings,
         },
       },
       "",
     );
   }
   useBeforeWorkspaceLeave(stashEditor);
+  function openCpuResult(input: SavedCpuInput) {
+    rememberEditor(input.settings);
+    // A copy is a fresh study. Never detach a practice hand, restricted
+    // session or versioned study from the checks on its own return path.
+    const fresh = new URLSearchParams(route.search).get("new") === "1" &&
+      !referenceOnly && !routeSession.current && !studyId.current && !handStudy.handId &&
+      !directPractice.current && !linkedPractice && !practiceSource && !restricted.current;
+    void navigate(archiveUrlFor(input.studyId), {
+      state: fresh ? { savedCpuInput: input } : undefined,
+    });
+  }
   async function adopt(c: RealCase) {
     if (loadingCase.current === c.ref.contentHash) return;
     loadingCase.current = c.ref.contentHash;
@@ -3182,6 +3202,8 @@ function ResearchPage() {
             onClose={() => setInputsCollapsed(true)}
             residentFlop={!practiceSource && !handStudy.handId && residentFlop}
             onOpenResident={showResident}
+            cpuSetup={returnedSettings}
+            onCpuSaved={openCpuResult}
             onSave={() => void run(() => saveStudy(false))}
             onPreflight={() =>
               void run(async () => {

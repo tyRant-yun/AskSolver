@@ -11,6 +11,7 @@ import { cpuRoundLimit, supportsCpu } from "./cpu-adapter";
 import type { ResidentKey } from "./gpu-adapter";
 
 import { CompactControls } from "./CompactTrial";
+import type { CpuSettings, SavedCpuInput } from "./cpu-input";
 import { useState, useEffect, useMemo, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft } from "./study-draft";
 import { raiseSummary } from "./study-tree-presets";
@@ -60,6 +61,8 @@ export function StudyEditor({
   setPreferCuda,
   residentFlop,
   onOpenResident,
+  cpuSetup,
+  onCpuSaved,
   message,
   recent,
 }: {
@@ -74,6 +77,8 @@ export function StudyEditor({
     onLeave: () => void;
   };
   onSave: () => void;
+  cpuSetup?: CpuSettings;
+  onCpuSaved: (input: SavedCpuInput) => void;
   onPreflight: () => void;
   onAnalyze: () => void;
   residentFlop?: boolean | "driver" | "python";
@@ -107,6 +112,7 @@ export function StudyEditor({
   );
   const [cpuBusy, setCpuBusy] = useState(false),
     [gpuBusy, setGpuBusy] = useState(false);
+  const [cpuActions, setCpuActions] = useState<HTMLDivElement | null>(null);
   const locked = cpuBusy || gpuBusy;
   const [device, setDevice] = useState(reuse ? "gpu" : "cpu");
   const [tab, setTab] = useState<EditorTab>(reuse ? "compute" : "situation"),
@@ -598,6 +604,9 @@ export function StudyEditor({
                   boardSize={board.length}
                   busy={busy || invalidSpot}
                   onBusy={setCpuBusy}
+                  initial={cpuSetup}
+                  onSaved={onCpuSaved}
+                  actionsHost={cpuActions}
                 />
               )}
             </div>
@@ -715,6 +724,12 @@ export function StudyEditor({
                     ? setupLabel("行动分支太多。先减少加注轮数或加注尺度，再重新预检。")
                     : setupDiagnostic(message)}
           </div>
+        ) : !message && cpuSetup && tab === "situation" ? (
+          <span role="status" className="input-message">
+            {isSetupEnglish()
+              ? "Inputs restored. Edits leave the saved solution unchanged."
+              : "已恢复研究输入。修改不会覆盖已保存的解。"}
+          </span>
         ) : (
           message && (
             <span role="status" className="input-message">
@@ -723,6 +738,10 @@ export function StudyEditor({
           )
         )}
         <span className="step-space" />
+        {compactStart && (
+          <div className="cpu-footer-actions" ref={setCpuActions}
+            hidden={tab !== "compute" || gpuSelected || !open} />
+        )}
         {tab !== "compute" && (
           <button
             className="input-next"

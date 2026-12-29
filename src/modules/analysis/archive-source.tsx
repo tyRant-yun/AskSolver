@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { copyCpuInput } from "./cpu-input";
 import { formatEquityRealization, formatStrategyProbability } from "./probability-display";
 import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
 import { useProbabilityUnit, rawProbability } from "./probability-display";
@@ -12,7 +13,7 @@ import {ResearchLock} from "./constraints/ResearchLock";
 import { OriginalLock } from "./constraints/OriginalLock";
 import { lockPair } from "./constraints/lock-navigation";
 import {trial} from "./compact-api";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type {
   ArchivedStudyView,
   OfflineTurnView,
@@ -201,6 +202,10 @@ export function ArchiveSource({
   const quality = archived?.quality;
   const lock = study?.nodeLock;
   const original = archived && trial && !local ? lockPair(archived) : undefined;
+  const saved = useLocation().state?.savedCpuInput;
+  const copy = useMemo(() => trial && !local && !presenting
+    ? copyCpuInput(saved, archived?.identity) : undefined,
+  [saved, archived?.identity, local, presenting]);
   const first = archived?.steps[0]?.decision;
   const root: RootMenu | undefined = !lock || !archived ? undefined
     : archived.path.length
@@ -341,11 +346,16 @@ export function ArchiveSource({
         )}
         {!presenting && <Link
           to={trial?"/solver/real?new=1":"/solver/real"}
-          aria-label={t("returnWorkbench")}
+          state={copy}
+          data-copy-input={copy ? "" : undefined}
+          title={copy ? (locale === "en"
+            ? "Edit new inputs. The saved study stays in the library. Check resources again before solving."
+            : "编辑新输入，原解保留在研究库。再次求解前须重新预检。") : undefined}
+          aria-label={copy ? undefined : t("returnWorkbench")}
           className="rl-study-return"
         >
           <Icon name="arrow" size={15} />
-          {t("backStudy")}
+          {copy ? (locale === "en" ? "Edit a copy" : "编辑副本") : t("backStudy")}
         </Link>}
       </div>
       {open && view && (
