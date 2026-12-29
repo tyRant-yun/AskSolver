@@ -33,6 +33,8 @@ import { canRetrySolverPause, solverPauseDescription } from "./solver-pause";
 import { trainingDepths } from "./stack-profile";
 import type { TrainingDepth } from "./stack-profile";
 import s from "./HuPlay.module.css";
+import { SixmaxPractice } from "./SixmaxPractice";
+import { sixmaxUrl } from "./sixmax-practice";
 
 const opponent = "baseline-heuristic/1";
 const actionName = (kind: string) =>
@@ -225,6 +227,24 @@ type SetupEntry =
   | { kind: "teaching"; value: Extract<PracticeTuning, { kind: "teacher" }> };
 
 export function PlayPage() {
+  const location = useLocation();
+  const q = new URLSearchParams(location.search);
+  if (
+    q.get("table") === "6" &&
+    [...q.keys()].every(
+      (key) =>
+        ["table", "hand", "decision"].includes(key) && q.getAll(key).length === 1,
+    )
+  )
+    return (
+      <SixmaxPractice
+        key={q.get("hand") ?? (q.has("decision") ? "invalid" : "latest")}
+      />
+    );
+  return <HeadsUpPractice />;
+}
+
+function HeadsUpPractice() {
   const { locale } = useProductLocale();
   const helpRef = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate(),
@@ -317,10 +337,30 @@ export function PlayPage() {
         setNotice(practiceUi("请先完成正在进行的 HU 手牌，再查看历史。"));
       }
       const id = activeHu?.id ?? selected ?? recent[0]?.id;
+      if (
+        legacy?.players === 6 &&
+        selected === legacy.id &&
+        !practiceEntry(params)
+      ) {
+        navigate(sixmaxUrl(legacy.id), { replace: true });
+        return;
+      }
       if (!id || legacy) return;
       const next = await gameCall<HandView>("game_get", { handId: id });
       if (!alive) return;
       if (!isHu(next)) {
+        if (next.players === 6 && selected === id && !practiceEntry(params)) {
+          navigate(
+            sixmaxUrl(
+              id,
+              rawDecision && /^\d+$/.test(rawDecision)
+                ? Number(rawDecision)
+                : undefined,
+            ),
+            { replace: true },
+          );
+          return;
+        }
         setNotice(practiceUi("这手不属于标准 HU 练习，记录仍保留。"));
         return;
       }
@@ -723,6 +763,12 @@ export function PlayPage() {
           )}
         </div>
         <div className={s.options} aria-label={practiceUi("开局与显示设置")}>
+          <button
+            disabled={busy || loading || playback.playing || !!latestHu || !!daily}
+            onClick={() => navigate(sixmaxUrl())}
+          >
+            {locale === "en" ? "Six-max" : "六人桌"}
+          </button>
           {location.state?.fromRecords && (
             <button disabled={busy} onClick={() => navigate(-1)}>
               {practiceUi("返回手牌记录")}
@@ -809,7 +855,15 @@ export function PlayPage() {
           {notice}
         </p>
       )}
-      {blockedLegacy && (
+      {blockedLegacy?.players === 6 && (
+        <div className={s.notice} role="status">
+          {locale === "en" ? "Your six-max hand is still active. " : "六人桌还有一手未结束。 "}
+          <button disabled={busy || loading} onClick={() => navigate(sixmaxUrl())}>
+            {locale === "en" ? "Resume six-max" : "继续六人练习"}
+          </button>
+        </div>
+      )}
+      {blockedLegacy && blockedLegacy.players !== 6 && (
         <div className={s.notice}>
           <p role="status">
             {practiceUi(

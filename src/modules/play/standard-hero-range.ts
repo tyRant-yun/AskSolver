@@ -1,4 +1,5 @@
 import type { HeroReferenceRange, ReviewInput } from "./review";
+import { positions as seatNames } from "./seating";
 import {
   FixedTablePolicyEngine,
   type PolicyContext,
@@ -12,14 +13,12 @@ export type HeroReferenceSource = PolicySource;
 /** Product adapter: all actual policy/range arithmetic lives in the pinned source core. */
 export function policyContext(input: ReviewInput): PolicyContext {
   const s = input.snapshot,
-    positions = s.session?.positions ?? ["BB", "BTN/SB"];
+    positions = s.session?.positions ?? seatNames(s.players);
   return {
     players: s.players,
     position: positions[s.hero] as PolicyContext["position"],
-    startingStacks: s.sng?.startingStacks ?? [
-      100 * (s.stackBb ?? 100),
-      100 * (s.stackBb ?? 100),
-    ],
+    startingStacks:
+      s.sng?.startingStacks ?? Array(s.players).fill(100 * (s.stackBb ?? 100)),
     smallBlind: s.sng?.smallBlind ?? (s.sng?.bigBlind ?? 100) / 2,
     bigBlind: s.sng?.bigBlind ?? 100,
     board: s.board ?? [],

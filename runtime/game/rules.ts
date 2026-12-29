@@ -119,6 +119,10 @@ export class Rules {
   private readonly standard = new RuleWorker("engines/rules/helper.py");
   private readonly postflop = new RuleWorker("runtime/game/practice-rules.py");
 
+  warmStandard() {
+    this.standard.warm();
+  }
+
   warmPractice() {
     this.postflop.warm();
   }

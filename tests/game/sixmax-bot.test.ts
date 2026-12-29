@@ -127,6 +127,53 @@ test(
   },
 );
 
+test("sixmax parent recovers in a new process when an old child never drains a large frame", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sixmax-generation-"));
+  // Fault injection only. A full contract-size frame stresses the parent pipe
+  // without representing a real hand. The first child never reads stdin.
+  const script = `
+    const fs = require("node:fs");
+    const old = !fs.existsSync(process.argv[1]);
+    if (old) fs.writeFileSync(process.argv[1], "");
+    const source = "${sixmaxId}";
+    console.log(JSON.stringify({ ready: true, contract: "riverline-bot/2", source }));
+    if (old) setTimeout(() => process.exit(), 3000);
+    else require("node:readline").createInterface({input:process.stdin}).on("line", line => {
+      const {requestId, handId, revision, sequence} = JSON.parse(line);
+      console.log(JSON.stringify({ok:true,reply:{requestId, handId, revision, sequence, source,
+        action:{kind:"raise",amount:267}, elapsedMs:1, fallback:null}}));
+    });
+  `;
+  const worker = new SixmaxWorker({
+    binary: process.execPath,
+    args: ["-e", script, join(dir, "started")],
+  });
+  const registry = new BotRegistry(undefined, worker);
+  try {
+    await registry.warm(sixmaxId);
+    const start = performance.now();
+    const first = await registry.decide(sixmaxId, {
+      ...request(),
+      budgetMs: 50,
+      sequence: 300,
+      history: Array.from({ length: 300 }, () => ({
+        actor: 2,
+        kind: "check" as const,
+        street: 0,
+      })),
+    });
+    assert(performance.now() - start < 1000);
+    assert.equal(first.executed, "legal-safe/1");
+    assert.deepEqual(first.action, { kind: "fold" });
+    const next = await registry.decide(sixmaxId, request());
+    assert.equal(next.executed, sixmaxId);
+    assert.deepEqual(next.action, { kind: "raise", amount: 267 });
+  } finally {
+    registry.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test(
   "sixmax actual practice covers six Hero positions, next hand, restart and backup without HU fallback",
   { timeout: 60000 },
