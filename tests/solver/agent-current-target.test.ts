@@ -188,6 +188,45 @@ test("unreachable, missing and out-of-turn values remain distinct", () => {
     "NUMERIC_STORED_UNVERIFIED",
   );
 });
+test("changing suits can establish a blocked or unreachable hand without adopting the previous row", () => {
+  const { q, view } = ask("当前 OOP 的 9c7h EV 是多少？", "7d7h");
+  const blocked = storedValueCheck(q, view);
+  assert.equal(blocked?.gap, "NUMERIC_TARGET_BOARD_BLOCKED");
+  assert.equal(
+    blocked?.accepts("combo.inspect", { ...row, combo: "9c7h" }),
+    false,
+  );
+  const other = storedValueCheck(
+    { ...q, question: "当前 OOP 的 7h7s EV 是多少？" },
+    view,
+  );
+  assert.ok(other);
+  const absent = {
+    ...row,
+    combo: "7s7h",
+    jointMass: 0,
+    blocked: false,
+    ev: null,
+    eq: null,
+    strategy: null,
+    actionEv: null,
+  };
+  assert.ok(other.zeroReach("combo.inspect", absent));
+  assert.ok(!other.zeroReach("node.inspect", absent));
+  for (const change of [
+    { combo: "7d7h" },
+    { seat: 1 },
+    { jointMass: 1 },
+    { blocked: true },
+    {
+      node: {
+        ...ready,
+        harnessIdentity: { ...ready.harnessIdentity, studyId: "d".repeat(64) },
+      },
+    },
+  ])
+    assert.ok(!other.zeroReach("combo.inspect", { ...absent, ...change }));
+});
 test("verified bet sizes carry pot fractions and never treat a raise-to total as a fresh bet", () => {
   const text = comboMetrics(row);
   assert.ok(text?.includes("33.02%") && text.includes("75.02%"));

@@ -245,10 +245,11 @@ export function storedValueCheck(q: Question, raw: unknown) {
   const seat = q.selection?.seat ?? q.focus?.seat;
   const at = q.focus;
   const menuMissing = unavailableMenu(q.question, i, want);
+  const boardBlocked = combo?.match(/../g)?.some(card => i.board.includes(card));
   const accepts = (operation: ResearchOperation, data: unknown) => {
     const id = evidenceIdentity(data);
     if (
-      !at || menuMissing ||
+      !at || menuMissing || boardBlocked ||
       seat !== i.seat ||
       at.studyId !== i.studyId ||
       !same(at.path, i.path) ||
@@ -320,11 +321,23 @@ export function storedValueCheck(q: Question, raw: unknown) {
     combo:z.string(), jointMass:z.number(), blocked:z.boolean().optional(),
   })})}).safeParse(raw).data?.facts.combo;
   const sameRow = combo && shown && pair(shown.combo) === pair(combo);
-  const gap = sameRow && shown.blocked ? "NUMERIC_TARGET_BOARD_BLOCKED"
+  const gap = boardBlocked || (sameRow && shown.blocked) ? "NUMERIC_TARGET_BOARD_BLOCKED"
     : sameRow && shown.jointMass === 0 ? "NUMERIC_ZERO_REACH"
     : menuMissing ? "NUMERIC_ACTION_MENU_UNAVAILABLE"
     : "NUMERIC_STORED_UNVERIFIED";
-  return { identity: i, target: target ?? { kind: "range" as const }, accepts, gap };
+  // The question can change suits without first changing the workbench.
+  // Only a receipt for this exact legal hand can establish its zero mass.
+  const zeroReach = (operation: ResearchOperation, data: unknown) => {
+    if (operation !== "combo.inspect" || !combo || boardBlocked || seat !== i.seat ||
+        at?.studyId !== i.studyId || !same(at.path, i.path)) return false;
+    const id = evidenceIdentity(data, seat);
+    if (!id || !sameImmutable(i, id)) return false;
+    const row = z.object({
+      seat:z.literal(seat), combo:z.string(), blocked:z.literal(false), jointMass:z.literal(0),
+    }).safeParse(data);
+    return row.success && pair(row.data.combo) === pair(combo);
+  };
+  return { identity: i, target: target ?? { kind: "range" as const }, accepts, gap, zeroReach };
 }
 
 type Compared = {kind:"classes"; hands:string[]} | {kind:"combos"; combos:string[]};

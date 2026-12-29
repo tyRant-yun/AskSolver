@@ -972,6 +972,8 @@ export function embeddedAgent(
       const parentRead = name === "node.inspect" || name === "range.report";
       if (handConflict && (handRead || parentRead || (lane && !bothRanges && !crossComparison)))
         return failure("Clarify the physical hand and seat before requesting values.");
+      if (handRead && stored?.gap === "NUMERIC_TARGET_BOARD_BLOCKED")
+        return failure("The requested physical hand overlaps a board card.");
       if (direct && (handRead || (stored && parentRead)) && !defense && !suitTargets) {
         const anchor = direct.identity;
         if (local.revision !== initialRevision || valueInput.studyId !== anchor.studyId ||

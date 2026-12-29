@@ -596,8 +596,10 @@ export async function runAgent(
   const stored = storedValueCheck(q, evidence);
   let storedReady = stored && (stored.accepts("view.current", evidence) ||
     replayed.some(({ name, result }) => result.ok && stored.accepts(name, result.data)));
+  let storedZero = stored && replayed.some(({name,result}) => result.ok && stored.zeroReach(name,result.data));
   function observeRead(primary:ResearchOperation, input:unknown, result:Extract<ResearchReply,{ok:true}>){
     if (stored && stored.accepts(primary, result.data)) storedReady = true;
+    else if (stored?.zeroReach(primary, result.data)) storedZero = true;
     if (primary === "combo.inspect" || primary === "combo.contributions") {
       const key = identity(typeof input === "string" ? JSON.parse(input) : input);
       if (key) reads.add(key);
@@ -629,7 +631,8 @@ export async function runAgent(
     }
   }
   function numericMissing() {
-    if (stored && numericMoved) return "NUMERIC_IDENTITY_UNVERIFIED";
+    if (stored && (numericMoved || (storedReady && storedZero))) return "NUMERIC_IDENTITY_UNVERIFIED";
+    if (storedZero) return "NUMERIC_ZERO_REACH";
     if (stored && !storedReady) return stored.gap;
     if (numericUnresolved) return "NUMERIC_TARGET_UNRESOLVED";
     if (!numericPlan) return;
