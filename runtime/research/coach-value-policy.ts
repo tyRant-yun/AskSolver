@@ -10,9 +10,9 @@ type Rule = {
 const ev = /\bev\b|expected value|期望值|期望收益/iu;
 const eq = /\beq\b|equit(?:y|ies)|权益|胜率/iu;
 const negative =
-  /(?:禁止|不许|不能|不要|不用|不需|不必|无需|(?<!分|区|识|特|判|类)别|不(?=求|算|查|读|用|看|显示|展示|列出|透露|输出|访问|使用|计算|重算|额外计算)|跳过|排除|\b(?:do not|don't|never|without|no|avoid|skip|exclude)\b)/iu;
+  /(?:禁止|勿|不许|不能|不想|不希望|不允许|不准|暂不|不要|不用|不需|不必|无需|(?<!分|区|识|特|判|类)别|不(?=求|算|查|读|用|看|显示|展示|列出|透露|输出|访问|使用|计算|重算|额外计算)|跳过|排除|\b(?:do not|don't|never|without|no|avoid|skip|exclude)\b)/iu;
 const read =
-  /读|查|访问|调用|获取|取用|使用|调取|检索|(?:别|要|禁止|不能|许)用|用已有|\b(?:read|fetch|access|check|us(?:e|ing)|retriev|request|look up|load|consult)/iu;
+  /读|查|访问|调用|获取|取用|使用|调取|检索|(?:别|要|禁止|不能|许|勿|想|希望|允许|准|暂不)用|用已有|\b(?:read|fetch|access|check|us(?:e|ing)|retriev|request|look up|load|consult)/iu;
 const compute = /算|求值|不求(?!解)|\b(?:re)?(?:comput|calculat|evaluat)/iu;
 const cache =
   /(?:只|仅).{0,6}(?:已有|缓存|已存)|(?:cached|existing).{0,24}only|only.{0,24}(?:cached|existing)/iu;

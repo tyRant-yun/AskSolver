@@ -30,6 +30,8 @@ jobs:
         run: |
           git fetch --quiet --depth=1 --no-tags origin "$BASE"
           node scripts/product-contracts.mjs plan "$BASE" "$HEAD"
+      - name: Run the documented offline examples
+        run: node docs/examples/check-0.5-studies.mjs
       - name: Check documentation links
         if: steps.plan.outputs.docs == 'true'
         run: python3 scripts/docs-check.py
@@ -48,7 +50,7 @@ jobs:
         if: steps.plan.outputs.site == 'true'
         run: |
           node scripts/site/build.mjs --check
-          node --test tests/site/desktop-release.test.mjs tests/solver/published-site.test.mjs
+          node --test tests/site/export-source.test.mjs tests/site/desktop-release.test.mjs tests/solver/published-site.test.mjs
           node scripts/product-contracts.mjs run site
       - name: Install locked product dependencies
         if: steps.plan.outputs.groups != ''

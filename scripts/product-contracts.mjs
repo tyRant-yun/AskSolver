@@ -63,6 +63,7 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/agent-value-veto.test.mjs": "coach respects Chinese value restrictions before model execution",
     "tests/solver/coach-source-history.test.ts":
       "a mismatched source, decision, receipt or unexpected action cannot be attached or restored",
     "tests/solver/agent-numeric-display-scope.test.ts":

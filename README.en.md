@@ -160,7 +160,7 @@ We distinguish solving, policy writing, startup, first visible node and complete
 
 The historical W4 test used synthetic ranges, a 0.1% root-pot half-NashConv target, independent CPU FP64 verification and a fresh process reading 100 root strategy rows. It illustrates reproducible methodology; it does not prove every wide tree fits in VRAM. See [performance research](https://tyrant-yun.github.io/AskSolver/en/performance/) and the [pinned W4 protocol and reproduction commands](https://github.com/tyRant-yun/AskSolver-Core/blob/0da8eb11242232ed79079d72a76e907e81355245/benchmarks/tts/w4/README.md). Run `verify.py` and `analyze.py` from that historical checkout to review the [published measurements](https://github.com/tyRant-yun/AskSolver-Core/blob/0da8eb11242232ed79079d72a76e907e81355245/benchmarks/tts/w4/results/measurements.json) offline, without retraining. The [archive index](https://github.com/tyRant-yun/AskSolver-Core/blob/0870f3256752e163b70c84626eb9506b5cdc9c17/docs/research/archive-0da8eb11.md) explains why the experiment scripts were retired from current main and how to recover them.
 
-Check the two public example projections offline using `node docs/examples/check-0.5-studies.mjs` without retraining or calling a model. Numerical checks, file SHA-256 identity and independent convergence audits establish different things.
+Check the two historical 0.5 fixture projections offline using `node docs/examples/check-0.5-studies.mjs` without retraining or calling a model. Numerical checks, file SHA-256 identity and independent convergence audits establish different things.
 
 ## Agent Integration: connect the agents you already use to the real solver
 
