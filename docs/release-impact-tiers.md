@@ -1,4 +1,9 @@
-# Release Harness：按实际风险发布，不重复无关测试
+# 旧版 WebView2 发布分级记录
+
+现行发布按 [DesktopV1 流程](windows-release-updates.md)执行，旧版分级和例外不适用。保留原有 CI 回归。
+
+<details>
+<summary>展开旧版分级规则与验收命令（仅供追溯）</summary>
 
 ## 决策（变更影响、而非版本号）
 
@@ -33,3 +38,5 @@ node desktop/release-impact-tier.mjs $PreviousCommit $CandidateCommit $PreviousT
 实际快速化的下一步是 build 可复现、版本 metadata 与服务逻辑分离、native/runtime 按源码与工具哈希稳定复用、UI bundle identity 与包 manifest 可证明分离。Go 后端迁移可以保留这份 release protocol（source identity + dependency closure + packed identity + signed adjacent update + affected behavior evidence），但不应为目前 Node 临时重写大型工具治理。版本字符串或“理论上无关”不能当作未验证的运行时差异豁免。
 
 定向回归：`node --test desktop/test-release-impact-tier.mjs desktop/test-release-lifecycle-gate.mjs desktop/test-release-delta-gate.mjs`。真实候选若符合 scope 再走现有 Windows 流程；合并后的首轮仍需真实验收。CLI fixture 只是策略回归，不能制造真实四阶段证据。
+
+</details>

@@ -1,5 +1,11 @@
 # 历史文档归档
 
+## Windows 旧通道
+
+[Riverline 0.2.0 发布检查](release-020.md) · [旧版模块增量实测](modular-updates.md) · [旧版更新与回退](windows-release-legacy.md) · [Policy v1 首发](../../desktop/policy-first-release.md) · [旧版发布分级](../release-impact-tiers.md) · [WebView2 启动](../desktop-startup.md) · [旧版升级验收](../desktop-sealed-practice-gate.md)
+
+以上资料只用于追溯对应版本。现行 Windows 发行按 [DesktopV1 发布与回退流程](../windows-release-updates.md)执行。
+
 ## v0.1.0 正式版前的开发记录
 
 [原有能力与限制](pre-0.1.0/current-status.md) · [原有计划、问题和待办](pre-0.1.0/development-plan.md) · [按主题查找任务](../task-packs/README.md)

@@ -1,4 +1,9 @@
-# Desktop startup: measure readiness, not merely launch
+# Archived WebView2 startup checks
+
+For DesktopV1, use the [CEF candidate checks](../desktop/go/candidate/README.md) and [release procedure](windows-release-updates.md).
+
+<details>
+<summary>Legacy startup, shutdown and packaging notes</summary>
 
 The standalone Windows launcher verifies the selected embedded/signed payload before starting its workbench. Its native progress window runs on a separate STA message loop and does not skip any verification or trust checks. Phases come from actual transitions: verifying, extracting when needed, probing an update, then starting the native child. There is no percentage estimate and no minimum display time. The inner workbench uses the same brand and phase labels while starting the local runtime, preparing or installing WebView2, and opening the editor.
 
@@ -40,3 +45,5 @@ The HTTP tests use a loopback provider and a synthetic storage fixture. The nati
 The standard launcher is intentionally distinct from the full offline package. The latter includes the pinned WebView2 runtime installer and is useful for machines with no usable WebView2 or internet access. The standard package reuses the system browser runtime. Do not blindly distribute the offline bundle to all users or remove runtime/payload validation to reduce apparent load times.
 
 A size audit should report compressed contributions in the actual release archive, not source-tree size. Prioritize dependencies that dominate the archive and establish real cold-start, correctness, maintenance and install-size evidence before changes to runtime architecture. Video/image and UI micro-optimizations alone cannot halve a package dominated by its Node and Python runtimes.
+
+</details>
