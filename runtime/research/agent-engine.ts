@@ -36,7 +36,7 @@ import {specifiedTarget,suitNavigation,actionCoachNeed,checkActionCoachReceipt,a
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,requestsPreview,wireBreakdown} from "./coach-wire-catalog.ts";
-import {defenseRequest,requestedNumeric,currentNumericPlan,storedValueCheck,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
+import {defenseRequest,requestedNumeric,currentNumericPlan,storedValueCheck,unresolvedCurrentHand,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -590,10 +590,12 @@ export async function runAgent(
     const missing=responseMissing();if(missing.length){for(const code of missing){budget.noteMissing(code);lifecycle?.noteMissing(code);}budget.markIncomplete();}
     return missing;
   }
-  const numericPlan=currentNumericPlan(q,evidence),numericUnresolved=explicitCurrentNumeric(q,evidence)&&!numericPlan;
+  const numericPlan = currentNumericPlan(q, evidence);
+  const numericUnresolved = !numericPlan && (explicitCurrentNumeric(q, evidence) || unresolvedCurrentHand(q, evidence));
   let numericResult:ResearchReply|undefined,numericReceipt:NumericProof|undefined,numericMoved=false;
   const stored = storedValueCheck(q, evidence);
-  let storedReady = stored && replayed.some(({ name, result }) => result.ok && stored.accepts(name, result.data));
+  let storedReady = stored && (stored.accepts("view.current", evidence) ||
+    replayed.some(({ name, result }) => result.ok && stored.accepts(name, result.data)));
   function observeRead(primary:ResearchOperation, input:unknown, result:Extract<ResearchReply,{ok:true}>){
     if (stored && stored.accepts(primary, result.data)) storedReady = true;
     if (primary === "combo.inspect" || primary === "combo.contributions") {
@@ -627,7 +629,8 @@ export async function runAgent(
     }
   }
   function numericMissing() {
-    if (stored && (!storedReady || numericMoved)) return "NUMERIC_STORED_UNVERIFIED";
+    if (stored && numericMoved) return "NUMERIC_IDENTITY_UNVERIFIED";
+    if (stored && !storedReady) return stored.gap;
     if (numericUnresolved) return "NUMERIC_TARGET_UNRESOLVED";
     if (!numericPlan) return;
     if (numericMoved) return "NUMERIC_IDENTITY_UNVERIFIED";

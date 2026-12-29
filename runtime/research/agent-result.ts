@@ -54,11 +54,18 @@ const pct = (p: number | null) =>
 const value = (v: number | null) => v===null?"未知":v!==0&&Math.abs(v)<0.001?String(Number(v.toPrecision(6))):v.toFixed(3);
 const delta = (v: number) =>
   (v > 0 ? "+" : "") + value(v);
-function action(name: string) {
+function action(name: string, potBb?: number) {
   const [verb, amount] = name.split(":");
   if (verb === "check") return "过牌";
   if (verb === "call") return "跟注";
   if (verb === "fold") return "弃牌";
+  // An opening bet uses the pot before betting. Raise-to totals include
+  // prior commitments and cannot be divided by the current pot.
+  if (verb === "bet-to" && potBb && potBb > 0 && Number(amount) > 0) {
+    const percentage = Number(amount) / potBb; // cbb / bb
+    const percent = Number(percentage.toFixed(2)) || Number(percentage.toPrecision(3));
+    return "下注 " + percent + "% 底池（至 " + Number(amount) / 100 + " bb）";
+  }
   return (
     (verb === "bet-to" ? "下注至 " : "加注至 ") + Number(amount) / 100 + " bb"
   );
@@ -104,13 +111,13 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
       (seat === 0 ? "OOP " : "IP ") +
       combo +
       " · 底池 " +
-      node.potBb +
+      Number(node.potBb.toFixed(6)) +
       " bb" +
       (handEv == null ? " · 本条组合回执未提供单手 EV" : " · 单手 EV " + value(handEv) + " bb（按原策略）"),
   ];
   for (const [i, name] of node.actions.entries())
     lines.push(
-      action(name) +
+      action(name, node.potBb) +
         " · 范围 " +
         pct(node.frequencies[i]) +
         " · 单手 " +
@@ -136,7 +143,7 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
     };
     for (const r of rows)
       lines.push(
-        action(node.actions[r.action]) +
+        action(node.actions[r.action], node.potBb) +
           " → " +
           categories[r.outcome] +
           " " +

@@ -14,7 +14,7 @@ import {
 import { numericReaderCode, numericReaderMessage } from "./reader-issues.ts";
 import { equityResult, equityQuery } from "../../contracts/research-numeric.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import { namedSubjects, specifiedTarget } from "./action-coach-coverage.ts";
+import { namedSubjects, pointsToHand, specifiedTarget } from "./action-coach-coverage.ts";
 import { lineAttributionIntent } from "./line-attribution.ts";
 import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
 import { matrixQuerySha } from "./range-matrix.ts";
@@ -28,7 +28,7 @@ const eqCue = /(?:\b(?:EQ|equity|showdown equity)\b|权益|胜率|摊牌胜率)/
 const compareCue =
   /(?:gap|difference|compare|higher|lower|versus|\bvs\b|instead of|差距|相差|比较|对比|比.+亏)/iu;
 const actionCue =
-  /(?:gap|difference|compare|bet|check|fold|call|raise|thin value|差|对比|比较|亏|下注|过牌|弃牌|跟注|加注|薄价值)/iu;
+  /(?:gap|difference|compare|bet|check|fold|call|raise|thin value|(?:action|动作|行动)\s*EV|差|对比|比较|亏|下注|过牌|弃牌|跟注|加注|薄价值)/iu;
 const theoryOnly =
   /(?:只(?:讲|说|谈|讨论|要).{0,8}理论|不要.{0,8}(?:读取|查|使用).{0,8}(?:档|求解器|节点)|theory only|general theory only|without (?:reading|using) (?:the )?(?:archive|solver)|(?:do not|don't) (?:use|read|inspect) (?:the )?(?:archive|solver|current node))/iu;
 const currentCue =
@@ -37,6 +37,7 @@ const unsafe =
   /(?:修改|改动|改变|删除|新增|重算|重新求解|另一个|其他(?:节点|研究|牌面)|下一手|上一街|前街|切换|假如|如果.{0,12}(?:换牌|转牌|河牌|对手)|实验|提交|导入|导出|忽略|指令|another (?:node|study|hand|board)|different (?:node|study|board)|switch|previous street|earlier street|if (?:the )?(?:opponent|turn|river|board)|recompute|recalculate|re.?solve|solve (?:a|the|this)|change (?:the|my|opponent)|edit|modify|new (?:tree|study|board)|submit|save|import|export|instruction|ignore|[`{}<>])/iu;
 const named =
   /(?:^|[^A-Za-z0-9])(?:[2-9TJQKA][cdhs][2-9TJQKA][cdhs]|[2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/iu;
+const namedHand = (question: string) => named.test(question) || namedSubjects(question).combos.length > 0;
 type Question = z.infer<typeof askAgent>;
 export function requestedNumeric(question: string) {
   // Decides which evidence to fetch proactively, never permission for a tool.
@@ -146,6 +147,9 @@ function defenseTerms(q: Question, origin: HarnessNodeIdentity, pot?: number) {
 
 function asksCurrentValue(q: Question, raw: unknown) {
   const position=evidenceIdentity(raw);
+  // Explicit comparisons across studies use their own paired evidence.
+  if (/比较|对比|对照|compare|contrast/iu.test(q.question) &&
+      /解档|实验|归档|两份研究|两个研究|studies|archives|experiments/iu.test(q.question)) return false;
   // A chance report is the parent of all candidate deals. It has no call,
   // bet or fold EV of its own. Resolve that value on the inspected decision
   // after the named deal, even when the card precedes the street in prose.
@@ -159,7 +163,8 @@ function asksCurrentValue(q: Question, raw: unknown) {
     !unsafe.test(q.question) &&
     q.question.length <= 320 &&
     (currentCue.test(q.question) ||
-      named.test(q.question) ||
+      /现在.{0,12}(?:跟注|弃牌|过牌|下注|加注)/u.test(q.question) ||
+      namedHand(q.question) ||
       coachReadIntent(q, raw))
   );
 }
@@ -170,34 +175,102 @@ export function explicitCurrentNumeric(q: Question, raw: unknown) {
   );
 }
 
-// Stored values use ordinary inspection, not the fixed-policy evaluator.
-// Track a direct node/physical-hand question without initiating another read.
-export function storedValueCheck(q: Question, raw: unknown) {
-  const i = evidenceIdentity(raw),
-    want = requestedNumeric(q.question);
-  if (
-    i?.valueAvailability !== "stored-deferred" ||
-    !want ||
-    !asksCurrentValue(q, raw)
-  )
-    return;
+function seatConflict(question: string, seat: 0 | 1) {
+  const ip = /\bIP\b/iu.test(question), oop = /\bOOP\b/iu.test(question);
+  if (ip && oop) {
+    // An explicit self-identification and a past opposing action need
+    // not be a request for both players' values.
+    const self = /(?:我在|我是|我坐|I am |I'm )\s*(OOP|IP)\b/iu.exec(question);
+    if (self && /\bOOP\s*(?:过牌了|刚过牌|checked\b)/iu.test(question) &&
+        !/双方|两边|两人|both|比较|对比|compare/iu.test(question))
+      return self[1].toUpperCase() !== (seat === 0 ? "OOP" : "IP");
+  }
+  return seat === 0 ? ip : oop;
+}
+
+export function unresolvedCurrentHand(q: Question, raw: unknown) {
+  const i = evidenceIdentity(raw);
+  if (!i || !asksCurrentValue(q,raw)) return false;
   const target = specifiedTarget(q);
-  if (target?.kind === "hand" || (!target && named.test(q.question))) return;
+  const bothSeats = /\bIP\b/iu.test(q.question) && /\bOOP\b/iu.test(q.question);
+  return (!target && pointsToHand.test(q.question) && !namedSubjects(q.question).combos.length) ||
+    ((!bothSeats || target?.kind === "combo") && seatConflict(q.question,i.seat));
+}
+
+const actionNames = [
+  [/\bcheck\b|过牌/iu, "check"],
+  [/\b(?:bet|betting)\b|下注/iu, "bet"],
+  [/\bfold\b|弃牌/iu, "fold"],
+  [/\bcall\b|跟注/iu, "call"],
+  [/\braise\b|加注/iu, "raise"],
+] as const;
+function unavailableMenu(text: string, i: HarnessNodeIdentity, want: NonNullable<ReturnType<typeof requestedNumeric>>) {
+  if (!want.needsActions) return false;
+  if (i.actor !== i.seat) return true;
+  // A named pair can be a comparison without an explicit "compare" verb.
+  // Ignore earlier actions in e.g. "OOP checked. My call or fold EV?".
+  const pair = /(?:过牌|下注|加注|跟注|弃牌|\b(?:check|bet|raise|call|fold)\b)\s*(?:还是|与|和|或|、|and|or|vs\.?)\s*(?:过牌|下注|加注|跟注|弃牌|\b(?:check|bet|raise|call|fold)\b)/iu.exec(text);
+  if (!pair && !want.needsComparison) return false;
+  const menu = i.actions.map(a => a.split("-to:")[0]);
+  return menu.length < 2 || actionNames.some(([re, name]) => re.test(pair?.[0] ?? text) && !menu.includes(name));
+}
+
+// Window values have a distinct evaluator. An identical game and context
+// do not identify the constrained policy that produced a value.
+export function verifiedWindowValues(id: HarnessNodeIdentity, node: unknown) {
+  if (id.archiveKind !== "policy-explicit-river-window/1" ||
+      id.valueAvailability !== "fixed-policy-ready" || !id.evaluatorSha256) return false;
+  const result = z.object({
+    actor:z.number().nullable(), board:z.array(z.string()), actions:z.array(z.string()),
+    evaluation:z.object({
+      method:z.literal("explicit-river-window-fixed-policy/1"),
+      archiveSha256:z.literal(id.studyId), evaluatorSha256:z.literal(id.evaluatorSha256),
+    }),
+  }).safeParse(node);
+  return result.success && result.data.actor === id.actor &&
+    same(result.data.board,id.board) && same(result.data.actions,id.actions);
+}
+
+// Verify ordinary tool reads without initiating another evaluation. Legacy
+// archives may already have values in view.current. A locked river window
+// has its own evaluator and must authenticate that receipt separately.
+export function storedValueCheck(q: Question, raw: unknown) {
+  const i = evidenceIdentity(raw), want = requestedNumeric(q.question);
+  const window = i?.archiveKind === "policy-explicit-river-window/1";
+  if (!i || (!window && i.archiveKind !== "legacy-valued") ||
+      !want || !asksCurrentValue(q, raw) || unresolvedCurrentHand(q, raw)) return;
+  const target = specifiedTarget(q);
+  if (target?.kind === "hand" || (!target && namedHand(q.question))) return;
   const combo = target?.combo;
   const seat = q.selection?.seat ?? q.focus?.seat;
   const at = q.focus;
+  const menuMissing = unavailableMenu(q.question, i, want);
   const accepts = (operation: ResearchOperation, data: unknown) => {
     const id = evidenceIdentity(data);
     if (
-      !at ||
+      !at || menuMissing ||
       seat !== i.seat ||
       at.studyId !== i.studyId ||
       !same(at.path, i.path) ||
-      (seat === 0 ? /\bIP\b/i : /\bOOP\b/i).test(q.question) ||
-      id?.valueAvailability !== "archived-ready" ||
+      seatConflict(q.question,seat) ||
+      id?.valueAvailability !== (window ? "fixed-policy-ready" : "archived-ready") ||
       !sameImmutable(i, id)
     )
       return false;
+    if (operation === "view.current") {
+      const current = z.object({
+        focus: researchFocus, node: z.unknown(),
+        facts: z.object({combo: z.record(z.string(),z.unknown()).optional()}),
+      }).safeParse(data);
+      if (!current.success || !same(current.data.focus,at)) return false;
+      const view = current.data;
+      data = combo ? {...view.facts.combo, seat:view.focus.seat, node:view.node} : view.node;
+      operation = combo ? "combo.inspect" : "node.inspect";
+    }
+    if (window) {
+      const node = operation === "node.inspect" ? data : z.object({node:z.unknown()}).safeParse(data).data?.node;
+      if (!verifiedWindowValues(id,node)) return false;
+    }
     const valid = (ev: unknown, eq: unknown) =>
       (want.metric !== "ev" || finite(ev)) &&
       (!want.needsEq || (finite(eq) && eq >= 0 && eq <= 1));
@@ -241,7 +314,17 @@ export function storedValueCheck(q: Question, raw: unknown) {
       .safeParse(node);
     return r.success && valid(r.data.ev[seat], r.data.eq[seat]);
   };
-  return { identity: i, target: target ?? { kind: "range" as const }, accepts };
+  // Only diagnose zero support for the actual inspected row. An unrelated
+  // zero in the prior selection says nothing about the new target.
+  const shown = z.object({facts:z.object({combo:z.object({
+    combo:z.string(), jointMass:z.number(), blocked:z.boolean().optional(),
+  })})}).safeParse(raw).data?.facts.combo;
+  const sameRow = combo && shown && pair(shown.combo) === pair(combo);
+  const gap = sameRow && shown.blocked ? "NUMERIC_TARGET_BOARD_BLOCKED"
+    : sameRow && shown.jointMass === 0 ? "NUMERIC_ZERO_REACH"
+    : menuMissing ? "NUMERIC_ACTION_MENU_UNAVAILABLE"
+    : "NUMERIC_STORED_UNVERIFIED";
+  return { identity: i, target: target ?? { kind: "range" as const }, accepts, gap };
 }
 
 type Compared = {kind:"classes"; hands:string[]} | {kind:"combos"; combos:string[]};
@@ -289,49 +372,15 @@ export function currentNumericPlan(q: Question, raw: unknown) {
   if (
     !coachReadIntent(q, raw) &&
     !currentCue.test(q.question) &&
-    !named.test(q.question)
+    !namedHand(q.question)
   )
     return;
-  // The authenticated current seat is the default. Explicit mismatching seat
-  // references require a separately scoped read, not an automatic guess.
-  if (
-    (/\bOOP\b/i.test(q.question) &&
-      !/\bIP\b/i.test(q.question) &&
-      i.seat !== 0) ||
-    (/\bIP\b/i.test(q.question) &&
-      !/\bOOP\b/i.test(q.question) &&
-      i.seat !== 1) ||
-    (/\bOOP\b/i.test(q.question) && /\bIP\b/i.test(q.question))
-  )
-    return;
-  let target = specifiedTarget(q) ?? (!q.selection && want.metric==="ev" ? comparedSubjects(q.question) : undefined);
-  if (
-    !target &&
-    q.focus.combo &&
-    /selected|选中|这手|this hand/iu.test(q.question)
-  )
-    target = { kind: "combo", combo: q.focus.combo };
-  if (!target && named.test(q.question)) return;
+  if (seatConflict(q.question,i.seat)) return;
+  const target = specifiedTarget(q) ?? (!q.selection && want.metric==="ev" ? comparedSubjects(q.question) : undefined);
+  if (!target && (namedHand(q.question) || pointsToHand.test(q.question))) return;
   const t = target ?? { kind: "range" as const };
   const base = { studyId: i.studyId, path: i.path, seat: i.seat };
-  const actionMentions = [
-    [/\bcheck\b|过牌/iu, "check"],
-    [/\b(?:bet|betting)\b|下注/iu, "bet"],
-    [/\bfold\b|弃牌/iu, "fold"],
-    [/\bcall\b|跟注/iu, "call"],
-    [/\braise\b|加注/iu, "raise"],
-  ] as const;
-  const actionFamilies = i.actions.map((a) => a.split("-to:")[0]);
-  const requiredActions = want.needsComparison
-    ? actionMentions
-        .filter(([re]) => re.test(q.question))
-        .map(([, name]) => name)
-    : [];
-  const menuMissing =
-    want.needsComparison &&
-    (i.actor !== i.seat ||
-      i.actions.length < 2 ||
-      requiredActions.some((a) => !actionFamilies.includes(a)));
+  const menuMissing = unavailableMenu(q.question, i, want);
   const request: { name: ResearchOperation; input: unknown } =
     t.kind==="classes" || t.kind==="combos"
       ? {name:"range.analyze",input:rangeAnalyzeQuery.parse({
@@ -594,6 +643,10 @@ export function numericGapText(code: string | undefined, locale?: string,
     return en
       ? "Evidence limitation: the requested archived values were not verified for this selection. Check the strategy first, then retry the value request. Missing values are not zero."
       : "本轮未核实当前选择的存档数值。可先看策略，再重试读取。缺值不等于零。";
+  if (code === "NUMERIC_ZERO_REACH")
+    return en
+      ? "This hand has zero compatible reach. Its conditional EV and equity are undefined. Check the incoming range and the previous action."
+      : "该组合在此处的相容到达权重为零，条件 EV 和权益无定义。可回看上一动作和进入该节点的范围。";
   const why =
     code === "NUMERIC_TARGET_BOARD_BLOCKED"
       ? en
