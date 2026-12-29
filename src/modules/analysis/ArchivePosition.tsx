@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ArchivedStudyView } from "../../../contracts/solver/offline-turn-source";
 import { useProductLocale } from "../../i18n/product-locale";
 import { Board, ComboCards, Dialog } from "../../shared/ui";
@@ -96,7 +97,7 @@ export function ArchivePosition({
   go: (entry: ArchiveVisit) => void;
 }) {
   const en = useProductLocale().locale === "en";
-  const [open, setOpen] = useState(false);
+  const [host, setHost] = useState<Element | null>(null);
   const { status, retry, entries } = visits;
   const label =
     status === "failed"
@@ -120,64 +121,70 @@ export function ArchivePosition({
         aria-haspopup="dialog"
         aria-label={title + " · " + label}
         title={title}
-        onClick={() => setOpen(true)}
+        onClick={(event) =>
+          setHost(
+            event.currentTarget.closest(".rl-fixed-archive") ?? document.body,
+          )
+        }
       >
         <span aria-hidden="true">
           {status === "saved" ? "✓" : status === "failed" ? "!" : "…"}
         </span>
         <span aria-live="polite">{label}</span>
       </button>
-      {open && (
-        <Dialog title={title} onClose={() => setOpen(false)}>
-          <div className="rl-visits">
-            <p role="status">
-              {status === "failed"
-                ? en
-                  ? "The library could not confirm this position. Your study is unchanged."
-                  : "研究库未确认当前位置。原研究不受影响。"
-                : status === "saving"
+      {host &&
+        createPortal(
+          <Dialog title={title} onClose={() => setHost(null)}>
+            <div className="rl-visits">
+              <p role="status">
+                {status === "failed"
                   ? en
-                    ? "Waiting for the library to confirm this line…"
-                    : "正在等研究库确认当前行动线…"
-                  : en
-                    ? "The library remembers the action line. This window also remembers your seat and selection."
-                    : "研究库记住行动线。本窗口还会保留席位和主动选择的组合。"}
-              {status === "failed" && (
-                <button type="button" data-retry-position onClick={retry}>
-                  {en ? "Retry save" : "重试保存位置"}
-                </button>
-              )}
-            </p>
-            <ol>
-              {entries.map((entry, i) => (
-                <li key={entry.path + ":" + entry.seat}>
-                  <button
-                    type="button"
-                    disabled={i === 0}
-                    aria-current={i === 0 ? "location" : undefined}
-                    onClick={() => {
-                      setOpen(false);
-                      go(entry);
-                    }}
-                  >
-                    <Board cards={entry.board} small />
-                    <span className="rl-visit-line">
-                      <b>
-                        {entry.seat === 0 ? "OOP" : "IP"} {entry.hand}
-                      </b>
-                      <span>{entry.line || (en ? "Root" : "起点")}</span>
-                    </span>
-                    {entry.combo && <ComboCards combo={entry.combo} />}
-                    <span>
-                      {i === 0 ? (en ? "Here" : "当前") : en ? "Go" : "回看"}
-                    </span>
+                    ? "The library could not confirm this position. Your study is unchanged."
+                    : "研究库未确认当前位置。原研究不受影响。"
+                  : status === "saving"
+                    ? en
+                      ? "Waiting for the library to confirm this line…"
+                      : "正在等研究库确认当前行动线…"
+                    : en
+                      ? "The library remembers the action line. This window also remembers your seat and selection."
+                      : "研究库记住行动线。本窗口还会保留席位和主动选择的组合。"}
+                {status === "failed" && (
+                  <button type="button" data-retry-position onClick={retry}>
+                    {en ? "Retry save" : "重试保存位置"}
                   </button>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Dialog>
-      )}
+                )}
+              </p>
+              <ol>
+                {entries.map((entry, i) => (
+                  <li key={entry.path + ":" + entry.seat}>
+                    <button
+                      type="button"
+                      disabled={i === 0}
+                      aria-current={i === 0 ? "location" : undefined}
+                      onClick={() => {
+                        setHost(null);
+                        go(entry);
+                      }}
+                    >
+                      <Board cards={entry.board} small />
+                      <span className="rl-visit-line">
+                        <b>
+                          {entry.seat === 0 ? "OOP" : "IP"} {entry.hand}
+                        </b>
+                        <span>{entry.line || (en ? "Root" : "起点")}</span>
+                      </span>
+                      {entry.combo && <ComboCards combo={entry.combo} />}
+                      <span>
+                        {i === 0 ? (en ? "Here" : "当前") : en ? "Go" : "回看"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </Dialog>,
+          host,
+        )}
     </>
   );
 }
