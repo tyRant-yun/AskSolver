@@ -1,0 +1,5 @@
+配乐改编自莫扎特《C 大调钢琴奏鸣曲》K.545 第一乐章，依据 1878 年版公版谱重新编配。钢琴与低音提琴采样来自 University of Iowa MIS 的 Lawrence Fritts，弦乐、长笛与钟琴来自 Versilian Studios / Sam Gossner 的 VSCO 2 CE。https://versilian-studios.com/vsco-community/
+空间混响使用 Detmold Brahmssaal C1S1R3，作者 Sebastia Vicenc Amengual Gari, Banu Sahin, Dusty Eddy, Malte Kob，2020。https://doi.org/10.5281/zenodo.4116247 ，按 CC BY 4.0 授权，已裁剪、滤波并用于卷积混响。https://creativecommons.org/licenses/by/4.0/
+
+Music adapted from Mozart’s K. 545, first movement (1878 edition). Piano and double bass samples by Lawrence Fritts, University of Iowa MIS. Strings, flute and glockenspiel from VSCO 2 CE by Versilian Studios / Sam Gossner.
+Detmold Brahmssaal C1S1R3 impulse response by Sebastia Vicenc Amengual Gari, Banu Sahin, Dusty Eddy and Malte Kob (2020), cropped, filtered and used for convolution reverb under CC BY 4.0. Source and license links above.
