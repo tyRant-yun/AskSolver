@@ -32,4 +32,15 @@ test("scoped shortcuts use the real desktop ACK protocol",async()=>{
     assert.ok(events.some(e=>e.type==="presentation-ack"&&e.ack.status==="rendered"));
   });
 });
-
+for (const mode of ["compact","grounded"] as const) {
+  test(`${mode} withholds conclusions built on rejected figures while retaining verified facts`,async()=>{
+    await isolatedCoach(mode,async({ask})=>{
+      const {done,error}=await ask([reply("你这手下注频率是35%，下注到100 bb。你没有对子。你的打法跟整个范围完全一样。")]);
+      assert.ok(done,error?.message);
+      assert.doesNotMatch(done.answer,/100 bb|没有对子|完全一样/);
+      assert.match(done.answer,/QdJd 70%/);
+      assert.match(done.answer,/全范围 35%/);
+      assert.match(done.answer,/未通过核验/);
+    });
+  });
+}

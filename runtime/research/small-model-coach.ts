@@ -92,18 +92,21 @@ export function smallAnswer(
   const showFacts=here && ordinary && !changed && sameTarget && !hiddenValues(rules);
   const facts=showFacts ? strategyText(here,en) : undefined;
   const clauses=withoutDisplayClaims(text).split(/(?<=[。！？\n])|(?<=[.!?])(?=\s)/u);
-  const safe = clauses.filter(x=>!hasFigures(x) &&
-    !/(?:已经?|正在|成功)(?:为你|帮你|给你)?(?:提交|启动|计算|重算|求解|锁定|取消)|\b(?:started|submitted|launched|cancelled|locked)\b/iu.test(x));
+  // A later qualitative conclusion may rely on a rejected number. Do not
+  // splice the remaining sentences back onto an unrelated verified table.
+  const unsafe = clauses.some(x=>hasFigures(x) ||
+    /(?:已经?|正在|成功)(?:为你|帮你|给你)?(?:提交|启动|计算|重算|求解|锁定|取消)|\b(?:started|submitted|launched|cancelled|locked)\b/iu.test(x));
+  const explanation = unsafe ? "" : clauses.join("").trim();
   const notices:string[]=[];
-  if(safe.length!==clauses.length || !safe.join("").trim()) {
+  if(!explanation) {
     budget.noteMissing("UNVERIFIED_MODEL_CLAIM");
     budget.markIncomplete();
-    notices.push(en?"Unchecked model claims were withheld. Use the verified evidence.":"已略去模型未核实的说法，请以本机证据为准。");
+    notices.push(en?"The model explanation could not be verified and was withheld.":"本轮模型解释未通过核验，已隐藏。");
   }
   if(wantsDisplay&&!changed) {
     budget.noteMissing("DISPLAY_UNCONFIRMED");
     budget.markIncomplete();
     notices.push(en?"Display not confirmed.":"本轮未确认展示目标。");
   }
-  return [safe.join("").trim(),facts,...notices].filter(Boolean).join("\n\n");
+  return [explanation,facts,...notices].filter(Boolean).join("\n\n");
 }
