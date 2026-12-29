@@ -140,6 +140,7 @@ function fixture(t: TestContext) {
     waiting: false,
     missing: false,
     mismatch: false,
+    disconnect: () => {},
     pressure: () => {},
   };
   const subs = new Map<string, Request>();
@@ -279,6 +280,7 @@ function fixture(t: TestContext) {
             done();
           },
         });
+        if (mode === "hybrid") control.disconnect = () => stream.destroy();
         stream.push(
           JSON.stringify({
             ready: true,
@@ -298,6 +300,24 @@ function fixture(t: TestContext) {
   }
   return { open, control, entry, dir, meta };
 }
+
+test("a lost background reader reports failure and requires an explicit restart", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.waiting = true;
+  const running = await reader.rootEvaluation("start-root");
+  assert.equal(running.status, "running");
+  control.disconnect();
+  await tick();
+  const failed = { ...running, status: "error", error: "VALUE_READ_FAILED" };
+  assert.deepEqual(await reader.rootEvaluation("status"), failed);
+  assert.deepEqual(await reader.rootEvaluation("resume"), failed);
+  assert.equal(control.subscribers, 2);
+  assert.equal(control.cancels, 0);
+  control.waiting = false;
+  assert.equal((await reader.rootEvaluation("start-root")).status, "complete");
+  assert.equal(control.workers, 2);
+});
 
 test("only a quiet owner can offer its interpreter when the next study needs native work", async (t) => {
   const { open, control } = fixture(t);

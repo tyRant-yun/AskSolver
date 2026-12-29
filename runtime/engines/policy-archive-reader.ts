@@ -453,7 +453,10 @@ export class PolicyArchiveReader {
       !this.hybridForeground && !this.rootUsers && !this.flights.size;
     this.clearIdle();
     const worker = this.worker;
-    if(this.hybrid)this.rootSnapshot=this.hybrid.closeSnapshot();
+    if (this.hybrid) {
+      const disconnected = this.hybrid.protectsRoot() && !worker?.available();
+      this.rootSnapshot = this.hybrid.closeSnapshot(disconnected);
+    }
     this.hybrid=undefined;
     this.worker = undefined;
     if (owner === this) owner = undefined;

@@ -71,9 +71,26 @@ export function standaloneMetricError(raw:unknown, window:boolean) {
     reason,limitDetail);
 }
 
-export function policyFailureDetail(error: unknown) {
+export function policyFailureDetail(error: unknown): {
+  reason?: ResourceReason | FailureReason;
+  limitDetail?: PolicyLimitDetail;
+} {
   return error instanceof EvaluationError ? {reason: error.reason,
     ...(error.limitDetail?{limitDetail:error.limitDetail}:{})} : {};
+}
+
+// Background receipts report terminal failure as state, not an exception.
+// Apply the same closed set of reasons as a foreground subscription.
+export function rootFailure(state: RootState) {
+  if (state.status === "resource-limit")
+    return new EvaluationError(
+      "POLICY_VALUE_RESOURCE_LIMIT",
+      resourceReason.safeParse(state.error).data ?? "VALUE_RESOURCE_LIMIT",
+      state.limitDetail,
+    );
+  if (state.status === "error")
+    return new EvaluationError("POLICY_VALUE_UNAVAILABLE",
+      state.error === "VALUE_HOST_SAMPLE_FAILED" ? state.error : "VALUE_READ_FAILED");
 }
 
 export function idleRoot(archiveSha256:string):RootState {
@@ -238,8 +255,16 @@ export class HybridReader {
     this.rootTail=run.catch(()=>{});
     return run;
   }
-  closeSnapshot():RootState {
+  closeSnapshot(disconnected = false):RootState {
     if(this.root.status==="complete")return {...this.root,status:"evicted",readiness:{...initialReadiness}};
-    return ["queued","running","paused"].includes(this.root.status)?{...this.root,status:"cancelled",readiness:{...initialReadiness},error:null}:this.root;
+    if (!this.protectsRoot()) return this.root;
+    // A lost worker has no cancellation receipt. Preserve the last observed
+    // job and progress, clear readiness and require a new explicit start.
+    return {
+      ...this.root,
+      status: disconnected ? "error" : "cancelled",
+      error: disconnected ? "VALUE_READ_FAILED" : null,
+      readiness: { ...initialReadiness },
+    };
   }
 }
