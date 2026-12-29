@@ -1,4 +1,9 @@
-# Policy v1 Windows 首发
+# Policy v1 首发记录（v0.3.9 已撤回）
+
+现行发布按 [DesktopV1 流程](../docs/windows-release-updates.md)执行。保留旧工作区，不沿用此处的打包和签发命令。
+
+<details>
+<summary>展开历史步骤（仅供追溯）</summary>
 
 在干净的最终 Product 提交上运行。桌面默认目录、互斥锁、凭据发现和研究技能均使用同一通道。新通道为 `asksolver/tyRant-yun/AskSolver/win-x64/policy/1`，用户目录为 %LOCALAPPDATA%\AskSolver\PolicyV1，应用和更新锁分别为 Local\AskSolver.PolicyV1 与 Local\AskSolver.PolicyV1.Update。旧数据、旧安装器和旧通道保持原样。禁止附加 Riverline-win-x64.*、创建旧入口别名或复制旧用户目录。
 
@@ -32,3 +37,5 @@ node desktop/update-release.mjs verify-first $Public 1 $Out "v$v"
 ## 同代后续更新
 
 从序号 2 起使用原 sign 和 verify，按此前要求提供历史和最近同通道稳定版的签名 ZIP、票据及版本。历史选择忽略旧通道附件，增量仅在能节省字节时生成，客户端重建后再核对完整 ZIP。保留启动探测、回退与最高序号记录。verify-product-publication.mjs 是有前驱的生命周期检查，不用于首发。
+
+</details>

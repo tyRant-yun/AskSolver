@@ -92,7 +92,7 @@
 - 2026-11-27 · [H04 四档翻前模型初版验收](hu-h04-initial-2026-11-27.md)
 - 2026-11-27 · [H05 完整来源范围与三街闭环](hu-h05-initial-2026-11-27.md)
 
-## 界面、发布及工程（12）
+## 界面、发布及工程（17）
 
 - 2026-12-13 · [暖白珊瑚产品主题](product-warm-coral-2026-12-13.md)
 - 2026-12-09 · [研究与练习的共享策略读取](repository-organization-2026-12-09.md)
@@ -106,3 +106,8 @@
 - 2026-12-04 · [测试质量与版本漂移清理](test-quality-audit-2026-12-04.md)
 - 2026-12-03 · [研究矩阵色标与文字可读性修复](matrix-color-contrast-2026-12-03.md)
 - 2026-12-03 · [整体验收与 GTO Wizard 对比](overall-acceptance-2026-12-03.md)
+- [研究助手改版](assistant-studio.md)
+- [AskSolver 教练外观 / Coach appearance](coach-appearance.md)
+- [GPU 翻牌研究档接入](gpu-direct-full.md)
+- [GPU frozen-policy export: conversion retry and next archive contract](gpu-policy-export-route.md)
+- [同街再加注](multi-raise.md)

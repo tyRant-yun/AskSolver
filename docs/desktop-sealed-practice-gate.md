@@ -1,4 +1,9 @@
-# Sealed desktop: after-use upgrade gate
+# Archived WebView2 after-use upgrade gate
+
+For DesktopV1, verify the signed package, upgrade and rollback under the [current procedure](windows-release-updates.md). Record [native CEF observations](field-acceptance.md).
+
+<details>
+<summary>Legacy launcher and Windows Sandbox checks</summary>
 
 Run this on Windows when a change touches immutable install files, Python child processes, the bootstrap, staging or the upgrade channel. This is **not** a per-UI-change test. It does not run a solver job, contact GitHub, call a paid model, or modify a user's installation.
 
@@ -66,3 +71,5 @@ trace strings and all receipt fields. It does not waive the actual
 The compact packer now rejects runtime-generated `__pycache__`, `.pyc` or `.pyo` files **before** creating anchors and again on the file list used to write the archive. It does not remove evidence or silently filter files. Leaking write paths should be corrected rather than relaxing bootstrap verification.
 
 The formal artifacts also bind native-practice.png, native-restart-1.png, and native-restart-2.png. Each shows a visible foreground native workbench, with matching PID, fresh ordered readiness trace, dimensions and SHA, independently of the Edge images. A missed readiness phase, fallback, navigation failure, nonforeground native window or early exit must fail the formal gate. The watchdog and product recovery policy are unchanged.
+
+</details>

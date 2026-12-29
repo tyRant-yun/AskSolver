@@ -1,6 +1,6 @@
-# DesktopV1 首发候选
+# DesktopV1 候选构建
 
-Windows x64，版本 v0.4.0，序号 1。单个自解压 EXE 包含 Win32 窗口、CEF、Go 监管进程、React、Node 服务和 CLI、研究技能、CPU 与 CUDA 组件。启动器留在 %LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe，程序目录为 `versions\<ZIP SHA-256>\app`，工作区为 data。不自动迁移旧目录。用户安装步骤见 [INSTALL-AGENT.md](../../../INSTALL-AGENT.md)。
+Windows x64。版本取自干净提交，正式序号按[发布与回退流程](../../../docs/windows-release-updates.md)核对。单个自解压 EXE 包含 Win32 窗口、CEF、Go 监管进程、React、Node 服务和 CLI、研究技能、CPU 与 CUDA 组件。启动器留在 %LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe，程序目录为 `versions\<ZIP SHA-256>\app`，工作区为 data。不自动迁移旧目录。用户安装步骤见 [INSTALL-AGENT.md](../../../INSTALL-AGENT.md)。
 
 默认使用 Visual Studio 2022。仅安装 Visual Studio 2026 的构建机可指定 `-CmakeGenerator 'Visual Studio 18 2026'`，使用支持该生成器的 CMake 和独立的空缓存目录。CEF 包装库与窗口必须使用同一生成器。
 
@@ -33,12 +33,12 @@ pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD
 
 ## 正式签发分界
 
-1. 授权发布负责人使用同一命令，将 -TemporarySigning 换为 -UpdatePublicKey $public。仅输入受信更新公钥 SPKI PEM。此模式执行 scripts/verify-notice-pins.ts，检查公告与更新公钥分离、已审查的更新指纹、在线部署与新鲜度，并在 pack 完成后停止。公告未通过时不得降级至临时签名。复核引擎和窗口来源、对应源码、许可、完整可用性及 stage/desktop.build。
+1. 授权发布负责人使用同一命令，将 `-TemporarySigning` 换为 `-UpdatePublicKey $public -Sequence $sequence`。构建、签发核验和组装使用同一正式序号。仅输入受信更新公钥 SPKI PEM。此模式执行 scripts/verify-notice-pins.ts，检查公告与更新公钥分离、已审查的更新指纹、在线部署与新鲜度，并在 pack 完成后停止。公告未通过时不得降级至临时签名。复核引擎和窗口来源、对应源码、许可、完整可用性及 stage/desktop.build。
 2. 按[启动器签发说明](../launcher/README.md)使用受控签发器把本次 stage 签到同一输出根下新建的 signed。私钥不进入参数、环境变量、工作树、脚本或日志。独立票据不提供 Windows Authenticode 身份。
 3. 对同一干净提交运行下列组装命令。保留 signed 的四项原始清单。脚本验证票据及内嵌内容，将四个附件原样复制到新建的 release，从随包技能生成独立 ZIP，分别对照 Git 文件表和源文件逐字节校验两个 ZIP 内的技能，再生成五行 SHA256.txt。对六个文件复算摘要并调用线上回读使用的同一校验函数。Skill 的独立 SHA256 条目用于完整性核对，更新票据覆盖的是随包副本。
 
 ~~~powershell
-pwsh -NoProfile -File desktop/go/candidate/assemble.ps1 -Node $node -Output $fresh -Commit (git rev-parse HEAD) -PublicKey $public
+pwsh -NoProfile -File desktop/go/candidate/assemble.ps1 -Node $node -Output $fresh -Commit (git rev-parse HEAD) -PublicKey $public -Sequence $sequence
 ~~~
 
-4. 仅 release 内的 EXE、AskSolver-desktop-win-x64.zip、同名前缀的 .ticket 与 .installers.ticket、asksolver-research-0.4.0.zip 和 SHA256.txt 属于发布附件。签发后在专用环境验收实际成品。线上发布、部署和签名公告回读分开授权。正式附件可核实前保持旧官网与双语 README 的已发布版本。切换时从 scripts/site/content.mjs 的 release 移除 offline，填写实际安装包大小和摘要，更新双语 README、静态安装指南、llms.txt 和发布记录，重建站点并执行 scripts/check-release-site.mjs。发布工作流只回读已上线的内容。
+4. release 目录提供六件基础附件。按 [DesktopV1 清单](../../../docs/windows-release-updates.md)另行生成并验证适用的签名增量、重建结果和增量清单，保留全量附件。签发后在专用环境验收实际成品。线上发布、部署和签名公告回读分开授权。正式附件可核实前保持旧官网与双语 README 的已发布版本。切换时按[官网发布流程](../../../docs/site-release.md)填写实际安装包大小和摘要，更新双语 README、静态安装指南、llms.txt 和发布记录，重建站点并执行 scripts/check-release-site.mjs。发布工作流只回读已上线的内容。
