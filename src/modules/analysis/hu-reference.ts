@@ -94,6 +94,18 @@ export function validateHuSnapshot(
   }
 }
 
+// A validated receipt can also seed an editable study. Only the original
+// decoded object has that capability, never a copied label or imported JSON.
+const accepted = new WeakSet<HuSnapshot>();
+export function verifiedHuSnapshot(file: HuSnapshot) {
+  return accepted.has(file);
+}
+function freezeReceipt(value: unknown) {
+  if (!value || typeof value !== "object") return;
+  for (const child of Object.values(value)) freezeReceipt(child);
+  Object.freeze(value);
+}
+
 // Only bundled receipts with their own pinned version can enter the viewer.
 // No imported JSON, nearest stack, mutable local catalog or network fallback.
 export async function decodeHuSnapshot(
@@ -114,5 +126,7 @@ export async function decodeHuSnapshot(
   if (hex !== pin) throw Error("hu-digest");
   const parsed: HuSnapshot = JSON.parse(body);
   validateHuSnapshot(parsed, model, depth);
+  freezeReceipt(parsed);
+  accepted.add(parsed);
   return parsed;
 }

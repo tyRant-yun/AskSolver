@@ -765,7 +765,22 @@ function LineWorkspace({ configuration, initial, warning }: {
             </div>
             {!pair && (
               <div className={s.suggest}>
-                <HuReferenceButton line={data} disabled={blocked} onToggle={setHuStudy} />
+                <HuReferenceButton
+                  line={data}
+                  disabled={blocked}
+                  onToggle={setHuStudy}
+                  onSeed={configuration || broken || saveIssue ? undefined : next => {
+                    // A second tab may have filled this draft while the viewer was open.
+                    if (localStorage.getItem(pairKey()) !== JSON.stringify(data)) return false;
+                    checkpoint();
+                    setData(next);
+                    setNote(tr(
+                      "已填入 HU 单尺度研究范围 · 翻后强制过牌 · 撤销保留金额",
+                      "HU study ranges loaded · Forced checkdown · Undo keeps amounts",
+                    ));
+                    return true;
+                  }}
+                />
               </div>
             )}
             <div className={s.suggest}>

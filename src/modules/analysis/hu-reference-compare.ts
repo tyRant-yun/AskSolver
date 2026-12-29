@@ -190,6 +190,10 @@ function compareWeights(
   };
 }
 
+// Accumulating 1,225 compatible pairs and reversing a stored own reach can
+// introduce machine roundoff. This tolerance only affects display.
+export const sameHuRate = (delta: number) => Math.abs(delta) <= 1e-12;
+
 // Hold the reference distribution over hand CLASSES fixed. A suit-specific
 // edit can still change the conditional action inside a class, so these are
 // comparisons of frequencies, never EV losses or full-policy scores.
@@ -214,7 +218,7 @@ export function compareMatchedHands(
     model += weight * rate;
     user += weight * actual;
     absolute += weight * Math.abs(delta);
-    if (Math.abs(delta) > 1e-8) rows.push({ index: i, delta, weight });
+    if (!sameHuRate(delta)) rows.push({ index: i, delta, weight });
   }
   if (!(support > 0)) return;
   rows.sort(

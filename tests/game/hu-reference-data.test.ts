@@ -48,8 +48,13 @@ test("HU snapshots pin the public license and reject changed, relabelled or miss
     "f67e520d269221522526041b24c58444c879c45f90671b1f75daa929f126ae0c",
   );
   assert.equal(d.games[0].nodes.length, 57);
-  d.games[0].nodes[0].actions[0].probability[0] = 1;
-  assert.throws(() => validateHuSnapshot(d, "published", 100), /hu-invalid/);
+  assert(Object.isFrozen(d.games[0].nodes[0].actions[0].probability));
+  const tampered = structuredClone(d);
+  tampered.games[0].nodes[0].actions[0].probability[0] = 1;
+  assert.throws(
+    () => validateHuSnapshot(tampered, "published", 100),
+    /hu-invalid/,
+  );
 });
 
 test("Published 100 bb case reproduces physical pair enumeration, including the capped fourth bet", async () => {

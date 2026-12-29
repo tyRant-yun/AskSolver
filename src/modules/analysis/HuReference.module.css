@@ -495,3 +495,20 @@ dialog.dialog:not([open]) {
   font-size: 0.9em;
   padding: 4px 6px;
 }
+
+.start {
+  display: grid;
+  gap: 5px;
+  margin: 2px 0 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--soft);
+}
+.start .controls {
+  padding: 2px 0 0;
+}
+.start button:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}

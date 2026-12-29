@@ -12,12 +12,14 @@ import { tr } from "./studio-scene";
 import { profileExample } from "./range-studio-profile";
 import type { StudioData } from "./studio-session";
 import { decodeHuSnapshot, huRate, nodeAt } from "./hu-reference";
+import { emptyHuDraft, huSeedSizes, seedHuDraft } from "./hu-reference-draft";
 import {
   bestMoveChanged,
   compareHuDraft,
   compareMatchedHands,
   lineAmounts,
   matchGame,
+  sameHuRate,
   studioHuSelection,
   type DraftComparison,
 } from "./hu-reference-compare";
@@ -80,12 +82,15 @@ function word(move: HuMove, path: HuMove[], depth: number) {
 const defaultMove = (g: HuGame, depth: number) =>
   g.sizes?.open ?? (depth === 20 ? 3 : 2);
 
+type Seed = (draft: StudioData) => boolean;
+type StudyTarget = { line?: StudioData; onSeed?: Seed };
+
 export function HuReferenceButton({
   line,
   disabled,
   onToggle,
-}: {
-  line?: StudioData;
+  onSeed,
+}: StudyTarget & {
   disabled?: boolean;
   onToggle?: (open: boolean) => void;
 }) {
@@ -94,24 +99,45 @@ export function HuReferenceButton({
     setOpen(v);
     onToggle?.(v);
   };
+  const start: Seed | undefined =
+    line && onSeed && emptyHuDraft(line)
+      ? (draft) => {
+          if (!onSeed(draft)) return false;
+          toggle(false);
+          return true;
+        }
+      : undefined;
   return (
     <>
       <button
         type="button"
         disabled={disabled && !open}
         onClick={() => toggle(true)}
-        title={tr(
-          "查看公开表与单尺度模型，不会改写范围",
-          "Read-only public tables and single-size models",
-        )}
+        title={
+          start
+            ? tr(
+                "查看公开表，或确认用单尺度模型填写空白草稿",
+                "View public tables or confirm a single-size model for your empty draft",
+              )
+            : tr(
+                "查看公开表与单尺度模型，不会改写范围",
+                "Read-only public tables and single-size models",
+              )
+        }
       >
         {title()}
       </button>
-      {open && <HuViewer line={line} close={() => toggle(false)} />}
+      {open && (
+        <HuViewer line={line} onSeed={start} close={() => toggle(false)} />
+      )}
     </>
   );
 }
-function HuViewer({ line, close }: { line?: StudioData; close: () => void }) {
+function HuViewer({
+  line,
+  close,
+  onSeed,
+}: StudyTarget & { close: () => void }) {
   const stack = line && lineAmounts(line).stack;
   const [depth, setDepth] = useState<HuDepth>(
     stack === 20 || stack === 50 ? stack : 100,
@@ -123,7 +149,11 @@ function HuViewer({ line, close }: { line?: StudioData; close: () => void }) {
       <header className={s.head}>
         <div>
           <h2>{title()}</h2>
-          <span>{tr("离线 · 只读", "Offline · read only")}</span>
+          <span>
+            {onSeed && model === "single"
+              ? tr("离线 · 研究模型", "Offline · study model")
+              : tr("离线 · 只读", "Offline · read only")}
+          </span>
         </div>
         <button
           type="button"
@@ -197,6 +227,7 @@ function HuViewer({ line, close }: { line?: StudioData; close: () => void }) {
           <Receipt
             key={model + depth + "-" + revision}
             line={line}
+            onSeed={onSeed}
             model={model}
             depth={depth}
             retry={() => retry((x) => x + 1)}
@@ -221,11 +252,11 @@ function HuViewer({ line, close }: { line?: StudioData; close: () => void }) {
 }
 function Receipt({
   line,
+  onSeed,
   model,
   depth,
   retry,
-}: {
-  line?: StudioData;
+}: StudyTarget & {
   model: HuSource;
   depth: HuDepth;
   retry: () => void;
@@ -270,7 +301,7 @@ function Receipt({
     return (
       <p role="status">{tr("正在核对内置数据…", "Verifying local data…")}</p>
     );
-  return <Explorer line={line} file={file} />;
+  return <Explorer line={line} file={file} onSeed={onSeed} />;
 }
 
 function exampleFor(game: HuGame, depth: HuDepth): StudioData | undefined {
@@ -289,7 +320,7 @@ function exampleFor(game: HuGame, depth: HuDepth): StudioData | undefined {
     ranges: profileExample(undefined, sizes),
   };
 }
-function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
+function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
   const { depth, model } = file;
   const targeted = line && matchGame(line, file);
   const [game, setGame] = useState(
@@ -409,9 +440,23 @@ function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
               "2.5 bb 开池未收录。2 和 3 bb 开池可沿树查看到底。",
               "No 2.5 bb open. All continuations are available for 2 and 3 bb opens.",
             )}
+            {onSeed &&
+              tr(
+                " 空白草稿可从单尺度模型起步。",
+                " An empty draft can start from a single-size model.",
+              )}
           </small>
         )}
       </div>
+      {onSeed && line && game.sizes && !demo && (
+        <StartDraft
+          key={game.sizes.open}
+          file={file}
+          game={game}
+          line={line}
+          onSeed={onSeed}
+        />
+      )}
       <div
         className={s.trail}
         role="group"
@@ -763,7 +808,7 @@ function DraftPanel({
     [draft, node, move],
   );
   const pp = (v: number) => {
-    const value = Math.abs(v) * 100;
+    const value = sameHuRate(v) ? 0 : Math.abs(v) * 100;
     return (
       (value && value < 0.005 ? "<0.01" : value.toFixed(2)) +
       tr(" 个百分点", " pp")
@@ -825,7 +870,7 @@ function DraftPanel({
             {label} <b>{pct(actual)}</b> ·{" "}
             {actual === null
               ? tr("此手未到达", "Hand not reached")
-              : Math.abs(actual - probability) <= 1e-8
+              : sameHuRate(actual - probability)
                 ? tr("与对照一致", "Matches reference")
                 : (actual > probability
                     ? tr("高于对照 ", "Above reference by ")
@@ -886,6 +931,95 @@ function DraftPanel({
           )}
         </>
       )}
+    </section>
+  );
+}
+
+function StartDraft({
+  file,
+  game,
+  line,
+  onSeed,
+}: {
+  file: HuSnapshot;
+  game: HuGame;
+  line: StudioData;
+  onSeed: Seed;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (!huSeedSizes(line, file, game))
+    return (
+      <p className={s.scope}>
+        {tr(
+          "已填写的金额与本模型不同，仅可查看。",
+          "Entered amounts differ. This model is view-only.",
+        )}
+      </p>
+    );
+  const { open, three, four } = game.sizes!;
+  const amounts =
+    file.depth + " bb · " + [open, three, four].join(" → ") + " bb";
+  if (failed)
+    return (
+      <p className={s.warn} role="alert">
+        {tr(
+          "本地草稿已变化或无法写入，请重开工作室后再试。未替换范围。",
+          "The local draft changed or cannot be written. Reopen the studio and try again. Ranges were not replaced.",
+        )}
+      </p>
+    );
+  if (!confirm)
+    return (
+      <div className={s.controls}>
+        <button type="button" onClick={() => setConfirm(true)}>
+          {tr(
+            "用单尺度模型填写空白草稿",
+            "Start an empty draft from this model",
+          )}
+        </button>
+        <small>
+          {tr(
+            "仅填入范围和金额，需再次确认。",
+            "Ranges and amounts only. Confirmation required.",
+          )}
+        </small>
+      </div>
+    );
+  function apply() {
+    try {
+      if (onSeed(seedHuDraft(line, file, game))) return;
+    } catch {
+      /* Keep the original line if projection fails. */
+    }
+    setFailed(true);
+  }
+  return (
+    <section
+      className={s.start}
+      aria-label={tr("确认填写空白草稿", "Confirm model draft")}
+    >
+      <strong>HU · {amounts}</strong>
+      <p>
+        {tr(
+          "按第一组求解结果填入开池、双方跟注和再加注的六个范围。BB 面对 4-bet 的剩余份额包括弃牌和全下。省略全下分支，不复制 EV 或练习策略。",
+          "Use six ranges from the first solution. BB’s remaining weight facing a 4-bet includes folds and shoves. The shove branch, EV and practice policies are excluded.",
+        )}
+      </p>
+      <p>
+        {tr(
+          "无平跟入池，翻后强制过牌。只作研究起点。写入本机空白草稿，可撤销范围，金额保留。",
+          "No limp. Forced checkdown. For study only. Saves to this empty local draft. Undo restores the ranges and leaves the amounts.",
+        )}
+      </p>
+      <div className={s.controls}>
+        <button type="button" onClick={apply}>
+          {tr("确认填入六个范围", "Confirm six ranges")}
+        </button>
+        <button type="button" onClick={() => setConfirm(false)}>
+          {tr("取消", "Cancel")}
+        </button>
+      </div>
     </section>
   );
 }
