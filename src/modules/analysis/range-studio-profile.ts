@@ -496,9 +496,10 @@ export function automaticDecision(
   return { ...split, method };
 }
 
-// Anchor the free tail at the minimum raise mass it must carry even if
-// all premiums were raised. This does not move with the premium share.
-// Any additional raises consume only the remaining, unallocated reach.
+// Anchor the free tail using only the raise mass it must carry even if
+// all premiums were raised. Cap the joint part at the call mass so a
+// very small flat is never computed by subtracting two large raises.
+// This coordinate does not move with the premium share.
 function independentDecision(
   parent: RangeWeights, context: ProfileContext,
   targets: { call: AutomaticTarget; raise: AutomaticTarget },
@@ -511,7 +512,7 @@ function independentDecision(
   const b = condensedBudget({parent, capacity: parent, locks, linkedRaise: r},
     {frontPct: t.frontPct, frontByHand: t.frontByHand});
   const back = checkCondensedTarget(t, b);
-  const baseline = Math.min(b.tailMass, Math.max(0, b.freeRaise - b.frontReach));
+  const baseline = Math.min(back, Math.max(0, b.freeRaise - b.frontReach));
   const pct = (amount: number, mass: number) => mass ? Math.min(100, 100 * amount / mass) : 0;
   const tailCall: AutomaticTarget = {
     shape: "condensed", basis: "parent", percent: pct(back, b.tailMass), overrides: t.overrides,

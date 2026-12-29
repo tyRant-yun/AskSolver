@@ -247,3 +247,30 @@ test("linked orders, explicit locks, legacy and new snapshots survive a JSON and
   assert.deepEqual(restored.automatic?.call?.call, old);
   assert.deepEqual(restored.ranges.call, legacy.weights);
 });
+
+test("tiny tails survive a large linked raise even at fractional parent reach", () => {
+  const raise: AutomaticTarget = {
+    shape: "polar",
+    basis: "parent",
+    percent: 86,
+  };
+  for (const scale of [1, 1e-10, 1e-20]) {
+    const parent = Object.fromEntries(
+      allCombos.map((c, i) => [c, scale * (315 + ((i * 73) % 8500))]),
+    );
+    const s = { parent, capacity: parent, linkedRaise: raise };
+    for (const ratio of [0.0023, 1e-12, 1e-24]) {
+      const amount = ratio * weightedCombos(parent);
+      const call = target(s, 0, amount);
+      const split = automaticDecision(
+        parent,
+        { ...context, slot: "defend" },
+        { call, raise },
+      );
+      close(split.callMass, amount);
+      close(split.raiseMass, 0.86 * weightedCombos(parent));
+      for (const c of allCombos)
+        assert.ok((split.call[c] ?? 0) + (split.raise[c] ?? 0) <= parent[c]);
+    }
+  }
+});
