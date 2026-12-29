@@ -47,3 +47,16 @@ node --import tsx scripts/hu-physical-equity.ts ./b.json 65536 2511309
 node --import tsx scripts/hu-reference-check.ts ./ashen ./a.json
 node --import tsx scripts/hu-reference-benchmark.ts ./ashen ./a.json ./b.json ./report.json
 ```
+
+## 产品内的公开数据和模拟数据
+
+[编译器](../../scripts/hu-reference-build.ts)把复核后的展示数据按来源和深度独立编译。公开表共有 94 个展示节点，100 bb 的 57 个和 20 bb 的 37 个。展示完整首入菜单、首入后各响应以及 2 / 3 bb 开池后的全部分支。平跟、4 bb 或 5 bb 开池后的深层策略保留在线下整树回放中。单尺度模型每组 5 个节点，共 45 个。
+
+编译结果按产品手牌顺序保存。概率保留 10 位有效数字，动作净收益保留到 0.000001 bb。公开表的复算列固定原策略，只将原权益替换为两次独立抽样的均值。单尺度的复算列固定第一份策略，使用第二份抽样估值。第二份重新求解的动作混合只作敏感性提示。各文件的[固定摘要](../../src/modules/analysis/hu-data/pins.json)覆盖除末尾换行外的 UTF-8 正文。程序不从文件自身读取受信任的摘要。公开来源材料保留[原 MIT 许可及署名](../../src/modules/analysis/hu-data/ashen-LICENSE.txt)。
+
+```sh
+node --import tsx scripts/hu-reference-build.ts ./ashen ./a.json ./b.json ./new-receipts
+node --import tsx --test tests/game/hu-reference-data.test.ts
+```
+
+核验时逐个比较新目录和 `src/modules/analysis/hu-data` 中的文件。脚本不会自动覆盖产品数据。发布和新来源的接纳需要另行确认相应范围。
