@@ -1791,6 +1791,17 @@ test("HU comparison · a single-size study needs confirmation, keeps mixed weigh
   await dialog.getByLabel("单尺度行动线").selectOption("3");
   await expect(accept).toHaveCount(0);
   await dialog.getByLabel("单尺度行动线").selectOption("2.5");
+  await button("42o · 河牌反例").click();
+  const experiment=dialog.getByRole("region",{name:"42o 对照实验"});
+  await expect(experiment).toContainText("0.072 bb");
+  await expect(experiment).toContainText("-0.147 / -0.158 bb");
+  await experiment.getByText("查看配对估计与标准误").click();
+  await expect(experiment).toContainText("4096 牌面");
+  await page.screenshot({path:info.outputPath("42o-river.png")});
+  await button("50 bb").click();
+  await expect(dialog.getByRole("table")).toBeVisible();
+  await expect(button("42o · 河牌反例")).toHaveCount(0);
+  await button("100 bb").click();
   await button("对照同尺度启发式示例").click();
   await expect(start).toHaveCount(0);
   await button("对照同尺度启发式示例").click();

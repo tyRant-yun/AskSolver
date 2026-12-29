@@ -512,3 +512,20 @@ dialog.dialog:not([open]) {
   color: var(--accent);
   font-weight: 600;
 }
+
+.caseStudy {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: 3px;
+  background: var(--soft);
+  font-size: 0.94em;
+}
+.caseStudy h4 {
+  color: var(--warn);
+  font-size: 1em;
+}
+.caseStudy details p {
+  margin: 4px 0;
+}

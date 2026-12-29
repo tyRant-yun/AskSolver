@@ -38,6 +38,8 @@ import single100 from "./hu-data/single-100.json?url";
 import single50 from "./hu-data/single-50.json?url";
 import single20 from "./hu-data/single-20.json?url";
 import license from "./hu-data/ashen-LICENSE.txt?raw";
+import pins from "./hu-data/pins.json";
+import riverCase from "./hu-data/river-case.json";
 import s from "./HuReference.module.css";
 
 const assets: Record<HuSource, Partial<Record<HuDepth, string>>> = {
@@ -331,6 +333,15 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
   const [hand, pick] = useState(0);
   const [demo, setDemo] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const jumpToHand = (index: number) => {
+    pick(index);
+    // In a narrow study drawer the entire matrix precedes the EV card.
+    // Jump links should reveal the answer without taking keyboard focus.
+    requestAnimationFrame(() =>
+      detail.current?.scrollIntoView({ block: "start", inline: "nearest" }),
+    );
+  };
   const example = useMemo(
     () => (demo ? exampleFor(game, depth) : undefined),
     [demo, game, depth],
@@ -342,6 +353,17 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
   const nextPossible =
     typeof move === "number" || move === "jam" || move === "limp";
   const stats = huRate(node, action);
+  const hasCase =
+    model === "single" &&
+    depth === 100 &&
+    game.sizes?.open === 2.5 &&
+    riverCase.upstream === pins["single-100"];
+  const showCase =
+    hasCase &&
+    path.length === 1 &&
+    path[0] === 2.5 &&
+    file.hands[hand] === riverCase.hand &&
+    move === "call";
   const draft = useMemo(
     () =>
       comparison
@@ -432,6 +454,18 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
             onClick={() => setDemo(!demo)}
           >
             {tr("对照同尺度启发式示例", "Compare heuristic example")}
+          </button>
+        )}
+        {hasCase && (
+          <button
+            type="button"
+            aria-pressed={showCase}
+            onClick={() => {
+              navigate([2.5]);
+              jumpToHand(file.hands.indexOf(riverCase.hand));
+            }}
+          >
+            {tr("42o · 河牌反例", "42o · River example")}
           </button>
         )}
         {model === "published" && (
@@ -576,7 +610,7 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
               )}
           </small>
         </div>
-        <div className={s.detail}>
+        <div className={s.detail} ref={detail}>
           <div className={s.summary}>
             <span>
               {tr("节点动作频率", "Conditional frequency")}{" "}
@@ -639,6 +673,14 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
               "EV is net from before blinds. Gap = highest EV minus action EV. Recheck keeps strategies fixed and changes showdown equities.",
             )}
           </p>
+          {showCase && (
+            <RiverCase
+              gap={
+                action.netBb[hand] -
+                node.actions.find((a) => a.move === "fold")!.netBb[hand]
+              }
+            />
+          )}
           {draft && (
             <DraftPanel
               demo={!!example}
@@ -648,7 +690,7 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
               caption={caption}
               node={node}
               move={move}
-              pick={pick}
+              pick={jumpToHand}
             />
           )}
           <details className={s.sources}>
@@ -890,6 +932,14 @@ function DraftPanel({
               "Each line uses its own prior ranges. Comparing a shared action does not grade it.",
             )}
           </p>
+          {demo && (
+            <p>
+              {tr(
+                "启发式示例沿用原有教学参数。同尺度下可与六人桌小盲示例重合，未按 HU 均衡校准。",
+                "The heuristic uses legacy teaching settings. At identical sizes it can match a six-max SB example. It has no HU equilibrium calibration.",
+              )}
+            </p>
+          )}
           {matched && (
             <details className={s.disagreements}>
               <summary>
@@ -1027,6 +1077,59 @@ function StartDraft({
           {tr("取消", "Cancel")}
         </button>
       </div>
+    </section>
+  );
+}
+
+function RiverCase({ gap }: { gap: number }) {
+  const [a, b] = riverCase.samples;
+  return (
+    <section
+      className={s.caseStudy}
+      aria-label={tr("42o 对照实验", "42o experiment")}
+    >
+      <h4>{tr("如果河牌可以下注", "What if the river allows a bet?")}</h4>
+      <p>
+        {tr(
+          "强制摊牌时，BB 跟注比弃牌高 ",
+          "At forced showdown, BB calling beats folding by ",
+        )}
+        <b>{bb(gap)} bb</b>
+        {tr(
+          "。固定翻前策略，只让按钮河牌多一个半池下注选项。BB 面对下注时取最佳应对。",
+          " in this model. Hold preflop play fixed and let the button bet half pot on the river. BB responds optimally to that betting strategy.",
+        )}
+      </p>
+      <p>
+        {tr(
+          "两组同牌面对照中，跟注相对弃牌的收益分别变化 ",
+          "In two paired samples the change in call EV relative to folding was ",
+        )}
+        <b>
+          {bb(a.change)} / {bb(b.change)} bb
+        </b>
+        {tr(
+          "。未重算翻前，不能据此判错。",
+          ". Preflop was not re-solved. No grading.",
+        )}
+      </p>
+      <details>
+        <summary>
+          {tr("查看配对估计与标准误", "Paired estimates and standard errors")}
+        </summary>
+        <p>
+          {tr(
+            "另抽公共牌，分别估计跟注减弃牌的净收益。每行从强制摊牌到允许下注，括号内是配对差值的标准误。",
+            "Fresh boards. Each row shows call minus fold, from checkdown to a river betting option. Parentheses show the standard error of the paired change.",
+          )}
+        </p>
+        {riverCase.samples.map((v) => (
+          <p key={v.seed}>
+            {v.boards} {tr("牌面", "boards")} · {v.rounds} {tr("轮", "steps")} ·{" "}
+            {bb(v.check)} → {bb(v.option)} bb ({v.se.toFixed(4)} bb)
+          </p>
+        ))}
+      </details>
     </section>
   );
 }
