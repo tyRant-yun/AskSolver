@@ -15,14 +15,22 @@ const referenceFields = {
   referencePolicySha256:lockPlan.shape.studyId.optional(),
 };
 const node = z.object({
+  studyId: lockPlan.shape.studyId,
+  path: lockPlan.shape.path,
+  board: z.array(z.string()),
+  actor: z.union([z.literal(0), z.literal(1)]).nullable(),
+  potBb: z.number(),
   actions: z.array(z.string()),
   frequencies: z.array(z.number()).nullable(),
   ev: pair,
+  eq: pair,
 });
 export const comparison = z.object({
+  relation: z.literal("direct-derivation"),
+  weighting: z.literal("each-policy-own-reach"),
   before: node,
   after: node,
-  delta: z.object({ ev: pair, frequencyPp: z.array(z.number()).nullable() }),
+  delta: z.object({ ev: pair, eq: pair, frequencyPp: z.array(z.number()).nullable() }),
 });
 export const preview = z.object({
   ...referenceFields,

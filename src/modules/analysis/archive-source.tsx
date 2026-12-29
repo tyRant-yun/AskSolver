@@ -9,6 +9,8 @@ import { useProductLocale } from "../../i18n/product-locale";
 import { NodeAvailability } from "./NodeAvailability";
 import type { FocusIssue } from "./node-availability";
 import {ResearchLock} from "./constraints/ResearchLock";
+import { OriginalLock } from "./constraints/OriginalLock";
+import { lockPair } from "./constraints/lock-navigation";
 import {trial} from "./compact-api";
 import { useState, type ReactNode } from "react";
 import type {
@@ -198,6 +200,7 @@ export function ArchiveSource({
   const study = archived?.study;
   const quality = archived?.quality;
   const lock = study?.nodeLock;
+  const original = archived && trial && !local ? lockPair(archived) : undefined;
   const first = archived?.steps[0]?.decision;
   const root: RootMenu | undefined = !lock || !archived ? undefined
     : archived.path.length
@@ -302,7 +305,9 @@ export function ArchiveSource({
         )}
         <NodeAvailability issue={issue} />
         {position}
-        {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
+        {!presenting && (original
+          ? <OriginalLock key={[archived!.identity, archived!.path.join("."), archived!.player].join(":")} pair={original} />
+          : <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />)}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             {t("openStudy")}

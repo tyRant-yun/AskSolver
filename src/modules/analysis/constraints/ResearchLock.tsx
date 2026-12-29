@@ -10,8 +10,10 @@ import { createPortal } from "react-dom";
 import type { ArchivedStudyView } from "../../../../contracts/solver/offline-turn-source";
 import { Board, Dialog, Icon } from "../../../shared/ui";
 import { archiveNumber, frequency, lockAction } from "../archive-display";
-import { url } from "../study-file-info";
-import { LockEditor, initialDraft, planFor, position, referenceIssue } from "./LockEditor";
+import { Link } from "react-router-dom";
+import { resumeVisit } from "../archive-visit";
+import { derivedTarget } from "./lock-navigation";
+import { LockEditor, initialDraft, planFor, position, referenceIssue, lockContext } from "./LockEditor";
 import { HelpButton, LockHelp, LockHelpPanel, LockNotice } from "./LockHelp";
 import { LockResult } from "./LockResult";
 import { PairedEntry } from "./PairedLock";
@@ -58,6 +60,7 @@ function active(job: Job | undefined) {
 function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: string; pair?: () => void; opponent?: () => void }) {
   const [saved] = useState(() => restore(storageKey, view));
   const [draft, setDraft] = useState(() => initialDraft(view));
+  const [compareRoot, setCompareRoot] = useState(true);
   const [review, setReview] = useState<Preview>();
   const [attempt, setAttempt] = useState<Attempt | undefined>(saved.attempt);
   const [current, setCurrent] = useState<Job>();
@@ -73,6 +76,9 @@ function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: 
   const blocked = referenceIssue(view, plan ? decoded : draft.useDecoded);
   const completed = current?.status === "succeeded" ? current.result : null;
   const result = completed && matchesReference(view, decoded, completed) ? completed : null;
+  const target = result && plan && derivedTarget(view, plan, result.studyId, compareRoot,
+    resumeVisit(view.identity, view.path.join(".")));
+  const en = getProductLocale() === "en";
 
   function remember(value?: Attempt) {
     setAttempt(value);
@@ -178,6 +184,7 @@ function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: 
 
   function reset() {
     remember();
+    setCompareRoot(true);
     setDraft(previous => ({ ...previous, useDecoded: false }));
     setReview(undefined);
     setCurrent(undefined);
@@ -185,9 +192,12 @@ function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: 
   }
 
   const status = busy === "preview" ? studyText("checkingStrategyAndPayoffs") : busy === "submit" ? studyText("submitting")
-    : busy === "cancel" ? studyText("requestingCancellation") : current ? statuses[current.status]
+    : busy === "cancel" ? studyText("requestingCancellation") : current ? (en ? {
+      queued: "Queued", running: "Solving", cancelling: "Cancelling", cancelled: "Cancelled",
+      succeeded: "Solve complete", failed: "Solve failed", interrupted: "Interrupted",
+    }[current.status] : statuses[current.status])
     : id ? studyText("reconnecting") : attempt ? studyText("submissionUnconfirmed") : review ? studyText("previewPassed") : studyText("referenceArchiveIsReadOnly");
-  return <LockHelp><div className="rl-lock">
+  return <LockHelp><div className="rl-lock" data-single-lock>
     <div className="rl-lock-context">
       <Board cards={view.publicBoard} small />
       <span>{view.actor === 0 ? "OOP" : "IP"}{studyText("actionPot")}{archiveNumber(view.potBb, " bb")}</span>
@@ -211,7 +221,7 @@ function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: 
           <p>{studyText("observationRoot2")}{position(view, plan.root.length)}{"　"}
             {plan.rule.kind === "manual" ? studyText("manuallyLocked") + Object.keys(plan.rule.rows).length + studyText("combos4")
               : (plan.rule.kind === "aggregate" ? studyText("aggregateFrequency") : studyText("allocateByEv")) + " · "
-                + lockAction(plan.rule.action, getProductLocale()) + " " + (plan.rule.deltaPp > 0 ? "+" : "") + plan.rule.deltaPp + studyText("pp2")}
+                + lockAction(plan.rule.action, getProductLocale(), lockContext(view)) + " " + (plan.rule.deltaPp > 0 ? "+" : "") + plan.rule.deltaPp + studyText("pp2")}
           </p>
           {id && <small>{studyText("job")}{id}</small>}
           {current?.message && (current.status === "failed"
@@ -222,7 +232,7 @@ function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: 
             {completed ? studyText("resultDoesNotMatchTheSelectedReferenceStrategy") : studyText("jobFinishedWithoutAnOpenableDerivedArchiveReceipt")}
           </p>}
         </div>
-        {result && <LockResult plan={plan} result={result} />}
+        {result && <LockResult view={view} plan={plan} result={result} root={compareRoot} setRoot={setCompareRoot} />}
       </>}
     </div>
     <div className="rl-lock-footer">
@@ -237,7 +247,10 @@ function Experiment({ view, storageKey, pair, opponent }: Props & { storageKey: 
         <button type="button" className="rl-lock-primary" disabled={!!busy || !review || !!blocked} onClick={submit}>{studyText("submitExperiment")}</button>
       </> : result ? <>
         <button type="button" onClick={reset}>{studyText("newExperiment")}</button>
-        <a className="rl-lock-primary" href={url(result.studyId)}><span>{studyText("openDerivedArchive")}</span></a>
+        {target ? <Link className="rl-lock-primary" {...target}>
+          <span>{studyText("openDerivedArchive")}{plan && plan.root.length < plan.path.length &&
+            (compareRoot ? (en ? " · Root" : " · 观察根") : (en ? " · Lock" : " · 锁点"))}</span>
+        </Link> : <span role="alert">{en ? "Node mismatch" : "节点不匹配"}</span>}
       </> : !active(current) ? <button type="button" onClick={reset}>{studyText("newExperiment")}</button>
         : id ? <>
           <button type="button" disabled={!!busy || !error} onClick={() => setError("")}>{studyText("reconnect")}</button>

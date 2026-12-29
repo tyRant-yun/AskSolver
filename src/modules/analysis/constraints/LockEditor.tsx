@@ -95,6 +95,13 @@ export function planFor(view: ArchivedStudyView, draft: Draft) {
   return plan.data;
 }
 
+export function lockContext(view: ArchivedStudyView) {
+  return {
+    actor: view.actor ?? null, potBb: view.potBb, investedBb: view.investedBb ?? [],
+    raiseMenu: view.raiseMenu, bigBlind: 100,
+  };
+}
+
 function ManualRows({ view, rows, change }: {
   view: ArchivedStudyView;
   rows: Draft["manual"];
@@ -118,7 +125,7 @@ function ManualRows({ view, rows, change }: {
             placeholder="AcAd" onChange={e => update({ combo: e.target.value, values })} />
         </label>
         {view.study.actions.map((label, j) => <label key={label}>
-          {lockAction(label, getProductLocale())} %
+          {lockAction(label, getProductLocale(), lockContext(view))} %
           <input type="number" min="0" max="100" step="any" placeholder={current ? studyText("original2") + lockRate(current[j]) : studyText("free")}
             value={values[label] ?? ""} onChange={e => update({ combo, values: { ...values, [label]: e.target.value } })} />
         </label>)}
@@ -187,7 +194,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
         {!manual && <>
           <LockField title={studyText("targetAction")} topic="action">
             <select value={draft.action} onChange={e => change({ action: e.target.value })}>
-              {actions.map(label => <option key={label} value={label}>{lockAction(label, getProductLocale())}</option>)}
+              {actions.map(label => <option key={label} value={label}>{lockAction(label, getProductLocale(), lockContext(view))}</option>)}
             </select>
           </LockField>
           <LockField title={studyText("changePp")} topic="delta">
@@ -218,7 +225,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
         {preview?.referencePolicy === "decoded" && <span className="rl-lock-precision">{studyText("decodedArchiveStrategy")}</span>}
       </h3>
       {!manual && <div className="rl-lock-pair">
-        <div>{studyText("current2")} {lockAction(draft.action, getProductLocale())}<strong>{lockRate(reference, precise)}</strong></div>
+        <div>{studyText("current2")} {lockAction(draft.action, getProductLocale(), lockContext(view))}<strong>{lockRate(reference, precise)}</strong></div>
         <Icon name="arrow" />
         <div>{studyText("targetFrequency")}<strong>{lockRate(target, precise)}</strong></div>
       </div>}
