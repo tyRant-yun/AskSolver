@@ -20,7 +20,7 @@ const source = {
   ...view, path: [...view.path, 1], study: { ...view.study, path },
 };
 const visit = {
-  studyId, physical: path, path: source.path.join("."), seat: source.player,
+  studyId, physical: path, path: source.path.join("."), seat: 0 as const,
   hand: "T8s", combo: "Ts8s", board: source.publicBoard,
 };
 
