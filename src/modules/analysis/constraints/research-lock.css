@@ -179,6 +179,7 @@
   text-overflow: ellipsis;
 }
 .rl-lock-manual { margin-top: 12px; }
+.rl-lock-manual [data-use-selected-combo] { margin-inline-start: 8px !important; }
 .rl-lock-row {
   margin-block: 10px;
   grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));

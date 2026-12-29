@@ -6,6 +6,9 @@ import type { ArchivedStudyView } from "../../../../contracts/solver/offline-tur
 import { Icon } from "../../../shared/ui";
 import { actionLabel } from "../action-label";
 import { frequency, lockAction } from "../archive-display";
+import { resumeVisit } from "../archive-visit";
+import { comboKey } from "../workbench-data";
+import { selectedLockCombo } from "./lock-navigation";
 import { size } from "../study-file-info";
 import { HelpButton, LockField } from "./LockHelp";
 import { lockRate, shiftedRate } from "./lock-rates";
@@ -113,6 +116,9 @@ function ManualRows({ view, rows, change }: {
       .map(row => [row.combo, row.allocation]),
   ), [view]);
   const options = useMemo(() => Array.from(live.keys(), combo => <option key={combo} value={combo} />), [live]);
+  const source = resumeVisit(view.identity, view.path.join("."));
+  const selected = selectedLockCombo(view, source);
+  const included = selected && rows.some(row => comboKey(row.combo) === comboKey(selected));
   return <div className="rl-lock-manual">
     <p>{studyText("enterFixedFrequenciesUnspecifiedActionsShareTheRemainder")}<HelpButton topic="manual" /></p>
     <datalist id="rl-lock-combos">{options}</datalist>
@@ -134,6 +140,17 @@ function ManualRows({ view, rows, change }: {
       </div>;
     })}
     <button type="button" onClick={() => change([...rows, { combo: "", values: {} }])}>{studyText("addCombo")}</button>
+    {selected && <button type="button" data-use-selected-combo disabled={!!included}
+      onClick={() => {
+        const empty = rows.findIndex(row => !row.combo && Object.values(row.values).every(v => !v));
+        const next = { combo: selected, values: {} };
+        change(empty < 0 ? [...rows, next] : rows.map((row, i) => i === empty ? next : row));
+      }}>
+      {included ? tr("已添加", "Added") : tr("加入所选组合", "Add selected combo")} {source?.combo}
+    </button>}
+    {included && selected !== source?.combo && <p>
+      {tr("按原档顺序填写", "Archive order")} {selected} = {source?.combo}
+    </p>}
   </div>;
 }
 
