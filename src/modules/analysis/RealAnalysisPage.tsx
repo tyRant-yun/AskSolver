@@ -2208,6 +2208,12 @@ function ResearchPage() {
   }
   const isPracticeOrigin = directPractice.current || !!linkedPractice;
   const sixPlayerSource = practiceSource?.snapshot.players === 6;
+  const tableLabel =
+    sixPlayerSource ||
+    (phase === "postflop" &&
+      readPreflopTableContext(draft.preflopTableContext)?.table === "6max")
+      ? studyText("nav6MaxHeadsUpPostflop")
+      : "HU";
   const practiceBack = practiceSource
     ? practiceReplayUrl(practiceSource.handId, practiceSource.sequence)
     : "/play";
@@ -2478,13 +2484,7 @@ function ResearchPage() {
           </div>
           <header className="hu-compact-bar" aria-label={studyText("navHUStudyTools")}>
             <div className="hu-compact-identity">
-              <b>
-                {sixPlayerSource || (phase === "postflop" &&
-                readPreflopTableContext(draft.preflopTableContext)?.table ===
-                  "6max")
-                  ? studyText("nav6MaxHeadsUpPostflop")
-                  : "HU"}
-              </b>
+              <b>{tableLabel}</b>
               <span
                 title={
                   phase === "preflop"
@@ -2570,6 +2570,7 @@ function ResearchPage() {
       ) : (
         <>
           <StudyToolbar
+            tableLabel={tableLabel}
             configuring={fixedEditor}
             canArchive={false}
             tools={fixedEditor && <div className="hu-nav-controls">
