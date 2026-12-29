@@ -36,7 +36,7 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 从一手牌新建研究
 
-[v0.5.4 正式附件](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.4)中的 `asksolver-research-0.5.4.zip` 与同标签的 [Skill](https://github.com/tyRant-yun/AskSolver/tree/v0.5.4/skills/asksolver-research) 一致。使用时以本机 `list tools` 的输入格式和实际能力为准。
+[v0.6.0 正式附件](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.6.0)中的 `asksolver-research-0.6.0.zip` 与同标签的 [Skill](https://github.com/tyRant-yun/AskSolver/tree/v0.6.0/skills/asksolver-research) 一致。使用时以本机 `list tools` 的输入格式和实际能力为准。
 
 1. 按[范围和预算示例](../skills/asksolver-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
 2. 开启计算权限并核对 `solve.storage.startStreets`。新建 CPU 计划可按下列参数调用 `solve.preview`，使用 `mode:"compact"`、`audit:false` 和 `targetIntent:{"profile":"policy-lossless-1","audit":"writer-and-index","qualityAudit":false}`。保存完整策略，按需读取 EV/EQ。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。

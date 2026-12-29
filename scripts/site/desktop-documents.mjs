@@ -83,7 +83,7 @@ export function desktopDocuments(r, read) {
 }
 
 // Update only distribution claims. Media provenance, example versions, and the user-written
-// narrative are independent of the current download (including a historical v0.4.0 film).
+// narrative are independent of the current download.
 export function advanceDocuments(old,r,read) {
   const paths=["README.md","README.en.md","site/windows-installation.md","site/quick-start.md","llms.txt","docs/site-release.md"];
   const output=new Map();

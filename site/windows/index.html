@@ -36,19 +36,19 @@
 <h1>安装与校验</h1>
 
 <div class="instructions">
-<aside><h2>AskSolver v0.5.4</h2>
-<p>Windows 11 x64 · 283.17 MB</p>
-<a class="primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/AskSolver-0.5.4-win-x64.exe">下载 EXE ↓</a>
-<p>SHA-256</p><code>ad2f0a83ca4ef78cd6d4e08c51fb9ef7f1e3cc9c4c83b6b6772ff281e87643c1</code>
+<aside><h2>AskSolver v0.6.0</h2>
+<p>Windows 11 x64 · 283.18 MB</p>
+<a class="primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.6.0/AskSolver-0.6.0-win-x64.exe">下载 EXE ↓</a>
+<p>SHA-256</p><code>0b5f438345a86f0e1a0ac9ed0f69d7981ed63fb26aa159eb901e4553c83160f1</code>
 <section class="agent-setup">
 <h3>让自己的 AI 安装</h3>
 <p>把这句话发给能下载文件、操作本机的 Agent。</p>
-<code id="install-prompt">请按 https://github.com/tyRant-yun/AskSolver/blob/v0.5.4/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。</code>
+<code id="install-prompt">请按 https://github.com/tyRant-yun/AskSolver/blob/v0.6.0/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。</code>
 <button type="button" id="copy-install" hidden aria-live="polite">复制安装指令</button>
-<div class="links"><a href="https://github.com/tyRant-yun/AskSolver/blob/v0.5.4/INSTALL-AGENT.md">安装步骤</a><a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/asksolver-research-0.5.4.zip">研究 Skill 下载</a></div>
+<div class="links"><a href="https://github.com/tyRant-yun/AskSolver/blob/v0.6.0/INSTALL-AGENT.md">安装步骤</a><a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.6.0/asksolver-research-0.6.0.zip">研究 Skill 下载</a></div>
 </section>
-<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.4/SHA256.txt">SHA256.txt</a>　<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.4">发布说明</a></aside>
-<ol><li><h2>选择独立安装包</h2><p>Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。</p><p>首次安装请下载 EXE。提供以 v0.5.3 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。</p></li><li><h2>核对文件再启动</h2><p>在下载目录打开 PowerShell。将 EXE 和选装的 Skill ZIP 的哈希与本版 SHA256.txt 中的同名条目逐一核对。</p><code>Get-FileHash .\AskSolver-0.5.4-win-x64.exe -Algorithm SHA256</code><code>Get-FileHash .\asksolver-research-0.5.4.zip -Algorithm SHA256</code><p>EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。</p></li><li><h2>安装和重开</h2><p>运行校验过的安装包。以后从下方路径打开工作台，研究保存在同目录的 data 文件夹。</p><code>%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe</code><p>请勿手动解压更新 ZIP 覆盖旧安装，勿将 v0.3.9 作为回退版本。</p></li><li><h2>开始研究</h2><p>先做资源预检。NVIDIA GPU Beta 仅适用于兼容 CUDA/NVML 的部分双人、无抽水、等有效后手翻牌模型，默认 FP32。请按实际模型、资源和存档覆盖范围判断。尚未算出的 EV 或权益不能当作零。</p></li></ol>
+<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.6.0/SHA256.txt">SHA256.txt</a>　<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/tag/v0.6.0">发布说明</a></aside>
+<ol><li><h2>选择独立安装包</h2><p>Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。</p><p>首次安装请下载 EXE。提供以 v0.5.4 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。</p></li><li><h2>核对文件再启动</h2><p>在下载目录打开 PowerShell。将 EXE 和选装的 Skill ZIP 的哈希与本版 SHA256.txt 中的同名条目逐一核对。</p><code>Get-FileHash .\AskSolver-0.6.0-win-x64.exe -Algorithm SHA256</code><code>Get-FileHash .\asksolver-research-0.6.0.zip -Algorithm SHA256</code><p>EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。</p></li><li><h2>安装和重开</h2><p>运行校验过的安装包。以后从下方路径打开工作台，研究保存在同目录的 data 文件夹。</p><code>%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe</code><p>请勿手动解压更新 ZIP 覆盖旧安装，勿将 v0.3.9 作为回退版本。</p></li><li><h2>开始研究</h2><p>先做资源预检。NVIDIA GPU Beta 仅适用于兼容 CUDA/NVML 的部分双人、无抽水、等有效后手翻牌模型，默认 FP32。请按实际模型、资源和存档覆盖范围判断。尚未算出的 EV 或权益不能当作零。</p></li></ol>
 </div>
 <div class="next"><a class="link" href="../">← 返回首页</a><a class="link" href="../quick-start/">牌局入门 →</a></div>
 </main>
