@@ -444,14 +444,21 @@ export class PolicyArchiveReader {
     if(value===undefined)throw Error("Unsupported policy archive operation");
     return schema.parse(value);
   }
-  private async stopMetrics() {
+  private async stopMetrics(next?: ManagedReaders) {
+    // Only a deliberate switch between idle managed studies may keep the
+    // interpreter. Foreground cancellation, background checkpoints and
+    // partial pair extraction still terminate the old process.
+    const handoff =
+      next && this.idle && this.hybrid && !this.hybrid.protectsRoot() &&
+      !this.hybridForeground && !this.rootUsers && !this.flights.size;
     this.clearIdle();
     const worker = this.worker;
     if(this.hybrid)this.rootSnapshot=this.hybrid.closeSnapshot();
     this.hybrid=undefined;
     this.worker = undefined;
     if (owner === this) owner = undefined;
-    await worker?.close();
+    if (handoff) await worker?.closeForSwitch(next);
+    else await worker?.close();
   }
   supportsHybrid(){return !this.window&&this.host.evaluationProtocol==="fixed-policy-hybrid/1";}
   supportsAttribution(){
@@ -497,12 +504,18 @@ export class PolicyArchiveReader {
     const acquire=metricTail.then(async()=>{
       this.check();
       signal?.throwIfAborted();
-      if(owner&&owner!==this)await owner.stopMetrics();
+      if (owner && owner !== this) {
+        await owner.stopMetrics(
+          this.host.metricBudgetBytes === undefined ? this.host.readers : undefined,
+        );
+      }
       this.check();
       signal?.throwIfAborted();
       this.clearIdle();
       if(!this.worker?.available()||!this.hybrid){
         await this.stopMetrics();
+        this.check();
+        signal?.throwIfAborted();
         owner=this;
         const worker=new StudyReader(this.host,this.entry,Math.min(this.host.metricDeadlineMs??120_000,30_000),"lazy-hybrid",this.host.metricBudgetBytes);
         this.worker=worker;

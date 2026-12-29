@@ -12,6 +12,7 @@ import { StrategyChannel } from "./go-strategy-channel.ts";
 
 const protocol = "asksolver-reader/1";
 const reusable = "asksolver-reader/2";
+const handoff = "asksolver-reader/3";
 const allowed = new Set([
   "host",
   "upgrade",
@@ -30,7 +31,8 @@ function authenticated(req: IncomingMessage, host: string, key: string) {
     req.method === "GET" &&
     ((req.url === "/_host/reader" &&
       (headers.upgrade?.[0] === protocol ||
-        headers.upgrade?.[0] === reusable)) ||
+        headers.upgrade?.[0] === reusable ||
+        headers.upgrade?.[0] === handoff)) ||
       (req.url === "/_host/scheduler" &&
         headers.upgrade?.[0] === schedulingProtocol)) &&
     Object.keys(headers).every(
@@ -44,13 +46,15 @@ function authenticated(req: IncomingMessage, host: string, key: string) {
   );
 }
 
-/** One product runtime, one locked data directory. A borrowed duplex stream
- * is never returned to the reserve. A v2 strategy stream has one scheduler. */
+/** One product runtime, one locked data directory. A bound stream can
+ * never return to the unbound reserve or change mode. */
 export class DesktopReaders implements ManagedReaders {
   private readonly library: string;
   private readonly streams = new Set<Duplex>();
   private readonly idle = new Map<Duplex, NodeJS.Timeout | undefined>();
   private readonly reusable = new WeakSet<Duplex>();
+  private readonly switchable = new WeakSet<Duplex>();
+  private released?: { stream: Duplex };
   private strategies?: StrategyChannel;
   private readonly reclaim = new Set<() => void>();
   private deferPreparation = 0;
@@ -89,12 +93,15 @@ export class DesktopReaders implements ManagedReaders {
         );
         return;
       }
-      if (version === reusable) this.reusable.add(stream);
+      if (version === reusable || version === handoff)
+        this.reusable.add(stream);
+      if (version === handoff) this.switchable.add(stream);
       this.streams.add(stream);
       this.idle.set(stream, undefined);
       stream.on("error", () => stream.destroy());
       stream.once("end", () => stream.destroy());
       stream.once("close", () => {
+        if (this.released?.stream === stream) this.released = undefined;
         clearTimeout(this.idle.get(stream));
         this.idle.delete(stream);
         this.streams.delete(stream);
@@ -121,8 +128,38 @@ export class DesktopReaders implements ManagedReaders {
   // release a bound interpreter. Never interrupt a subscriber or publication.
   discardPrepared() {
     this.deferPreparation = performance.now() + lifetimeMs;
+    this.released?.stream.destroy();
+    this.released = undefined;
     for (const [stream, timer] of this.idle) if (timer) stream.destroy();
     for (const discardIdle of this.reclaim) discardIdle();
+  }
+
+  // Only the serialized metric owner can offer a quiet stream. Transfer it
+  // for this switch only. If opening the successor is cancelled or fails
+  // its file checks, discard the interpreter on the next event-loop turn.
+  releaseHybrid(stream: Duplex) {
+    if (
+      this.closed ||
+      this.released ||
+      !this.switchable.has(stream) ||
+      this.idle.has(stream) ||
+      !this.streams.has(stream) ||
+      !stream.readable ||
+      !stream.writable ||
+      stream.destroyed ||
+      stream.readableLength ||
+      stream.writableLength
+    )
+      return false;
+    stream.pause();
+    const lease = { stream };
+    this.released = lease;
+    setImmediate(() => {
+      if (this.released !== lease) return;
+      this.released = undefined;
+      stream.destroy();
+    }).unref();
+    return true;
   }
 
   // Opening the shelf may import the pinned modules, never a user's file.
@@ -148,6 +185,17 @@ export class DesktopReaders implements ManagedReaders {
       throw Error("Invalid managed archive binding");
     if (mode === "strategy" && this.strategies && !this.strategies.closed)
       return this.strategies.open(digest);
+    if (mode === "hybrid" && this.released) {
+      const { stream } = this.released;
+      this.released = undefined;
+      if (!stream.destroyed && stream.readable && stream.writable) {
+        // Go joins the old scheduler before binding this digest. StudyReader
+        // waits for Core's new greeting before sending a single subscription.
+        stream.write("hybrid " + digest + "\n");
+        return stream;
+      }
+      stream.destroy();
+    }
     for (const [stream, timer] of this.idle) {
       if (stream.destroyed || !stream.writable || !stream.readable) continue;
       clearTimeout(timer);
@@ -159,6 +207,7 @@ export class DesktopReaders implements ManagedReaders {
       // the spare interpreter import with strategy, without selecting a file.
       if (mode === "strategy" && !timer) this.prepare();
       if (mode === "strategy" && this.reusable.has(stream)) {
+        this.switchable.delete(stream);
         this.strategies = new StrategyChannel(stream);
         return this.strategies.open(digest);
       }
@@ -174,6 +223,7 @@ export class DesktopReaders implements ManagedReaders {
   // before asking the owning HTTP server to join its pending requests.
   close() {
     this.closed = true;
+    this.released = undefined;
     for (const timer of this.idle.values()) clearTimeout(timer);
     this.idle.clear();
     this.reclaim.clear();

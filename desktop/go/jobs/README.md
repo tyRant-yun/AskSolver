@@ -1,5 +1,15 @@
 # 本机任务监管器
 
+## DesktopV1 实际接线
+
+[产品宿主](../host/product_windows.go) 通过已校验 Node PID 和私有凭据的管道预留两个 [reader 流](reader/broker_windows_amd64.go)。策略与估值各用独立进程。Go [activity](activity) 负责任务准入与活动状态。[Node](../../../runtime/go-policy-readers.ts) 检查受管目录和完整摘要，保留研究授权、订阅、发布和双席缓存的写权。导入、发布校验、显式估值预算与河牌窗口不借用这些流。
+
+私有协议 `asksolver-reader/3` 允许估值换档。旧读者没有前台请求、未完成的双席取值或受保护的后台根时，才可在同一读者池内把空闲连接交给紧随其后的开档。Go 请求结束原 Core 循环，等后台线程退出、缓存和文件关闭的专用回执，再传新档绑定。新读者仍须收到 Core 的全新就绪帧。取消换档、超时、帧失配、压力回收与退出均有关闭路径。已派发的请求不自动重放。
+
+Node 仍接受 `/1` 和 `/2` 读者，这两版没有估值交接。回退时一起重建旧宿主和业务包，保留原研究库。可在本目录运行 `go test ./reader`，在产品根运行 `node --import tsx --test tests/solver/desktop-readers.test.ts tests/solver/policy-value-cache.test.ts`。再用隔离宿主连续打开不同策略档，分开核对策略、权益、EV 与重开后的命中情况。
+
+## 独立实验
+
 独立模块 `asksolver.local/jobs`，Go 1.24 语言级别，标准库。当前验证平台为 Windows amd64。供单个 Go 宿主中的多个工作区共用，未注册路由、未改正式写权或发行载荷。测试只模拟 GPU。真实适配支持隔离副本的 Compact CPU Full 校验，以及 CPU 原生策略档的只读决策节点查询。
 
 ## 运行

@@ -31,13 +31,15 @@ const settings = z
 type Settings = z.infer<typeof settings>;
 type Entry = Settings["archives"][number];
 
-/** The owning desktop may offer single-use, already prepared transports.
- * Empty capacity permits direct launch. A bound stream is never replayed. */
+/** Empty capacity permits direct launch. A bound stream is never replayed.
+ * A successful handoff transfers ownership of an idle hybrid transport
+ * within this pool. The next study must authenticate a fresh greeting. */
 export interface ManagedReaders {
   prepare(): void;
   canReuseStrategy?(): boolean;
   onPressure?(discardIdle: () => void): () => void;
   take(archive: string, digest: string, mode: "strategy" | "hybrid"): Duplex | undefined;
+  releaseHybrid?(stream: Duplex): boolean;
 }
 
 const limits = { node: 24, chance: 4, "chance-menu": 12, range: 2, "strategy-node":24, "strategy-range":4 };
@@ -76,6 +78,9 @@ export class StudyReader {
   private readonly exited;
   private readonly original;
   private readonly watchRead?: (wake?: () => void) => void;
+  private handoff?: (pool: ManagedReaders) => boolean;
+  private hybridReady = false;
+  private outstanding = 0;
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
   private stderrTail = "";
@@ -125,13 +130,22 @@ export class StudyReader {
       this.stop = () => stream.destroy();
       const lines = createInterface({ input: stream, crlfDelay: Infinity });
       this.lines = lines[Symbol.asyncIterator]();
-      this.exited = new Promise<void>((resolve) =>
-        stream.once("close", () => {
+      this.exited = new Promise<void>((resolve) => {
+        const closed = () => {
           lines.close();
           this.invalidate();
           resolve();
-        }),
-      );
+        };
+        stream.once("close", closed);
+        if (protocol === "lazy-hybrid" && managed?.releaseHybrid) {
+          this.handoff = (pool) => {
+            if (pool !== managed || !pool.releaseHybrid?.(stream)) return false;
+            stream.off("close", closed);
+            closed();
+            return true;
+          };
+        }
+      });
       return;
     }
     const child = spawn(
@@ -205,9 +219,10 @@ export class StudyReader {
       z.object({ ready: z.literal(true) })
         .strict()
         .parse(raw);
-    else if (this.protocol === "lazy-hybrid")
+    else if (this.protocol === "lazy-hybrid") {
       z.object({ready:z.literal(true),profile:z.literal("fixed-policy-lazy/1"),mode:z.literal("hybrid"),protocol:z.literal("fixed-policy-hybrid/1")}).strict().parse(raw);
-    else
+      this.hybridReady = true;
+    } else
       z.object({
         ready: z.literal(true),
         profile: z.literal("fixed-policy-lazy/1"),
@@ -220,11 +235,26 @@ export class StudyReader {
   }
 
   available() {
+    return !this.closed && this.unchanged();
+  }
+
+  private unchanged() {
     try {
-      return !this.closed && stamp(this.entry.archive) === this.original;
+      return stamp(this.entry.archive) === this.original;
     } catch {
       return false;
     }
+  }
+
+  // A lost evaluator can interrupt a reply or the interval between two
+  // state polls. Neither proves that a previously opened study is corrupt.
+  // Do not mask a changed file, rejected greeting or malformed response.
+  private disconnected(message: string) {
+    if (this.hybridReady && this.unchanged())
+      return Object.assign(Error("Fixed-policy evaluator closed"), {
+        code: "POLICY_VALUE_UNAVAILABLE",
+      });
+    return Error(message);
   }
 
   // The JSONL protocol has no request IDs. Never reuse a timed-out stream.
@@ -246,11 +276,11 @@ export class StudyReader {
           watch?.(reset);
         }),
       ]);
-      if (line.done || !this.available())
-        throw Error(
-          "Offline study unavailable or changed" +
-            (this.stderrTail ? ": " + this.stderrTail.trim() : ""),
-        );
+      if (line.done || !this.available()) {
+        const message = "Offline study unavailable or changed" +
+          (this.stderrTail ? ": " + this.stderrTail.trim() : "");
+        throw line.done ? this.disconnected(message) : Error(message);
+      }
       const result: unknown = JSON.parse(line.value);
       if (!result || typeof result !== "object")
         throw Error("Offline reader refused request");
@@ -323,8 +353,9 @@ export class StudyReader {
     const kind =
       op === "node" || op === "chance" || op === "chance-menu" || op === "range" || op==="strategy-node" || op==="strategy-range" ? op : undefined;
     const line = JSON.stringify(request, Object.keys(request).sort());
+    this.outstanding++;
     const result = this.pending.then(async () => {
-      if (this.closed) throw Error("Offline study closed");
+      if (this.closed) throw this.disconnected("Offline study closed");
       // Look up inside the queue so concurrent requests reuse the first verified
       // result. A chance menu and a full report parse one wire format differently.
       if (kind) {
@@ -356,15 +387,32 @@ export class StudyReader {
       return value;
     });
     this.pending = result.then(
-      () => {},
-      () => this.close(),
+      () => {
+        this.outstanding--;
+      },
+      () => {
+        this.outstanding--;
+        return this.close();
+      },
     );
     return result;
   }
 
   private invalidate() {
     this.closed = true;
+    this.handoff = undefined;
     for (const entries of Object.values(this.recent)) entries.length = 0;
+  }
+
+  // Resolve when this logical reader has detached. Only Go can confirm
+  // that the native scheduler has stopped before opening its successor.
+  closeForSwitch(pool: ManagedReaders) {
+    if (
+      this.hybridReady && !this.outstanding && this.available() &&
+      this.handoff?.(pool)
+    )
+      return this.exited;
+    return this.close();
   }
 
   close() {
