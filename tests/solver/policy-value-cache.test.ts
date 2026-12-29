@@ -399,6 +399,52 @@ test("the root must still own both projections when extracting a completed pair"
   assert.equal((await reopened.metricRange([], 0)).evaluation.cacheHit, false);
 });
 
+test("an idle root still saves a verified completion without resubscribing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.waiting = true;
+  const original = await reader.rootEvaluation("start-root");
+  control.waiting = false;
+  t.mock.timers.tick(20_000);
+  await tick();
+  await reader.close();
+  const reopened = await open();
+  const saved = await reopened.rootEvaluation("status");
+  assert.equal(saved.jobId, original.jobId);
+  assert.equal(saved.status, "complete");
+  assert.equal((await reopened.metricRange([], 1)).evaluation.cacheHit, true);
+  assert.equal(control.workers, 1);
+  assert.equal(control.subscribers, 2);
+});
+
+for (const phase of ["poll", "extraction"] as const) {
+  test(`an idle root rejects a changed job during ${phase} without an HTTP waiter`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { open, control } = fixture(t);
+    const reader = await open();
+    control.waiting = true;
+    const original = await reader.rootEvaluation("start-root");
+    let observed = 0;
+    control.onState = () => {
+      if (++observed === (phase === "poll" ? 1 : 2)) control.job = "2".repeat(32);
+    };
+    control.waiting = false;
+    t.mock.timers.tick(20_000);
+    await tick();
+    assert.ok(observed >= (phase === "poll" ? 1 : 2));
+    assert.deepEqual(await reader.rootEvaluation("status"), {
+      ...original, status: "error", error: "VALUE_READ_FAILED",
+    });
+    assert.equal(control.workers, 1);
+    assert.equal(control.subscribers, 2);
+    assert.equal(control.cancels, 0);
+    await reader.close();
+    const reopened = await open();
+    assert.equal((await reopened.rootEvaluation("status")).status, "idle");
+  });
+}
+
 test("both seats reporting a different job during a poll cannot publish a new pair", async (t) => {
   const { open, control } = fixture(t);
   const reader = await open();

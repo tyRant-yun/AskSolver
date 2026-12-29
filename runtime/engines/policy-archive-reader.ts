@@ -508,8 +508,19 @@ export class PolicyArchiveReader {
     const hybrid = this.hybrid;
     if (!hybrid || this.idle || this.hybridForeground || this.rootUsers) return;
     const timer = this.idle = setTimeout(async () => {
-      const state = await hybrid.rootCommand("status").catch(() => undefined);
-      if(state?.status==="complete"&&this.hybrid===hybrid)await this.saveRoot(hybrid,state);
+      let state: RootState | undefined;
+      try {
+        state = await hybrid.rootCommand("status");
+        if (state.status === "complete" && this.hybrid === hybrid)
+          await this.saveRoot(hybrid, state);
+      } catch (error) {
+        // No caller is awaiting this timer. A mismatched receipt in either
+        // step invalidates only the worker that actually produced it.
+        if (invalidReceipt(error)) {
+          if (this.hybrid === hybrid) await this.stopMetrics(undefined, "identity");
+          return;
+        }
+      }
       if (this.idle !== timer || this.hybrid !== hybrid) return;
       this.idle = undefined;
       if (this.hybridForeground || this.rootUsers) return;
