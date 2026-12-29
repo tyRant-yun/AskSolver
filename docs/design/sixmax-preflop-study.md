@@ -36,13 +36,20 @@
 
 在「BTN 对全下」查看跟注。「只按己方」显示 52.97%，以六席阻断后的兼容发牌加权得到 48.82%。这个节点虽然有逾 56 万次成功回放，仍只有 7 种牌类各采到至少 64 手。读单手低频动作时应先检查该牌类的样本数。
 
+## 换种子会有多大差异
+
+本版将六席训练、后续矩阵与回放的种子全部替换，保持树和预算不变，独立运行第二次。五个节点上，每个动作的整体频率变化最大为 0.66 个百分点。单手混频变化可以大得多。例如 BTN 首入时 J9s 两次的开池频率分别为 86.05% 与 1.61%，即使两次分别采到 1,902 和 1,758 手，结果仍不稳定。
+
+矩阵中的感叹号表示两次均有至少 64 个兼容样本，且任一动作的频率相差至少 10 个百分点。点击可读到该牌类跨动作的最大绝对差。标记覆盖 BTN 首入的 J9s、A3o，BB 对开池的 72o，BTN 对 3-bet 的 A3s，以及 BTN 对全下的 AKs 和 TT。该阈值用于提示敏感性，未标记不代表通过了精度认证。所有展示和导出仍使用第一份原始策略。
+
 ## 如何复算
 
 在仓库根目录使用项目的 Node 与 tsx，输出路径应为全新的本地文件。完整运行会消耗 CPU 时间。较小的 small 模式只用于排查程序，replicate 使用另一组种子。这两种运行的输出都不属于当前受信任包。
 
 ```sh
 node --import tsx scripts/solve-sixmax-study.ts ./local-sixmax-reproduction.json full
-node --import tsx scripts/audit-sixmax-study.ts 33554432
+node --import tsx scripts/solve-sixmax-study.ts ./local-sixmax-replica.json replicate
+node --import tsx scripts/audit-sixmax-study.ts 33554432 ./local-sixmax-replica.json
 node --import tsx --test tests/game/sixmax-study.test.ts
 ```
 

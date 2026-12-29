@@ -360,6 +360,8 @@ function NodePanel({
               {data.observed < 169 && tr(" · — 未采到", " · — unobserved")}
               {data.rows.some((row) => row.sparse) &&
                 tr(" · * 回放少于 64 手", " · * under 64 deals")}
+              {data.rows.some((row) => row.variationPP !== null) &&
+                tr(" · ! 换种子差异大", " · ! seed sensitive")}
             </small>
           </div>
           <div
@@ -376,13 +378,17 @@ function NodePanel({
                   data-idx={h}
                   data-absent={v === null || undefined}
                   data-sparse={row.sparse || undefined}
+                  data-sensitive={row.variationPP !== null || undefined}
                   aria-label={
                     row.hand +
                     " " +
                     actionName(action) +
                     " " +
                     pct(v, 3) +
-                    (row.sparse ? tr(" · 样本较少", " · Sparse") : "")
+                    (row.sparse ? tr(" · 样本较少", " · Sparse") : "") +
+                    (row.variationPP !== null
+                      ? tr(" · 换种子差异大", " · Seed sensitive")
+                      : "")
                   }
                   aria-pressed={selected === h}
                   title={row.hand + " · " + pct(v, 4) + " · n=" + row.samples}
@@ -396,6 +402,7 @@ function NodePanel({
                   <b>
                     {row.hand}
                     {row.sparse && "*"}
+                    {row.variationPP !== null && "!"}
                   </b>
                   <span>{pct(v, 0)}</span>
                 </button>
@@ -407,8 +414,8 @@ function NodePanel({
           <h3>{tr("节点内动作", "Actions at this node")}</h3>
           <small>
             {tr(
-              "按六席兼容发牌加权，点击一项查看矩阵。",
-              "Weighted by compatible deals. Choose an action for the grid.",
+              "按六席兼容发牌加权。SE 只表示回放抽样误差，不能衡量策略精度。",
+              "Weighted by compatible deals. SE measures replay sampling error only. Strategy uncertainty is separate.",
             )}
           </small>
           <div className={s.mixes}>
@@ -445,6 +452,16 @@ function NodePanel({
                 </div>
               ))}
             </dl>
+            {hand.variationPP !== null && (
+              <p className={s.variation}>
+                {tr(
+                  "两次求解的单个动作最大差异为 ",
+                  "Largest action change across runs was ",
+                )}
+                {hand.variationPP}
+                {tr(" 个百分点", " percentage points")}
+              </p>
+            )}
             <small>
               {tr("兼容样本", "Compatible deals")} {count(hand.samples)} /{" "}
               {count(data.count)}
@@ -514,6 +531,12 @@ function NodePanel({
           {tr("细化手数", "Refinement deals")}{" "}
           {count(referenceRun.refinementDeals)} · RM+{" "}
           {count(referenceRun.refinementSteps)} {tr("轮", "steps")}
+        </p>
+        <p>
+          {tr(
+            "! 表示两组独立种子下，该牌类各采到至少 64 手，且至少一个动作相差 10 个百分点或更多。没有标记也不能证明稳定。",
+            "! marks a change of at least 10 percentage points in any action across two independent runs with at least 64 observations in each. Unmarked hands are not guaranteed stable.",
+          )}
         </p>
         <p>
           {packet.model.source} · {packet.model.license} ·{" "}

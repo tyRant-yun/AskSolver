@@ -3,14 +3,20 @@
  * Does not call the training dealer, sampling routine or prefix-factor code.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { handClasses } from "../src/modules/study/domain.ts";
 import {
   lookupSixStudy,
   loadSixStudy,
+  replicateDigest,
+  sixSeedAlerts,
   sixRequest,
 } from "../src/modules/analysis/sixmax-study.ts";
-import { sixNodes } from "../src/modules/analysis/sixmax-study-model.ts";
+import {
+  sixNodes,
+  type SixPacket,
+} from "../src/modules/analysis/sixmax-study-model.ts";
 
 const trials = Number(process.argv[2] ?? 8388608);
 if (!Number.isSafeInteger(trials) || trials < 65536 || trials > 100000000)
@@ -24,6 +30,29 @@ const packet = await loadSixStudy(
     "utf8",
   ),
 );
+const replicaPath = process.argv[3];
+if (replicaPath) {
+  const input = readFileSync(replicaPath, "utf8").trim();
+  assert.equal(
+    createHash("sha256").update(input).digest("hex"),
+    replicateDigest,
+  );
+  const alt = JSON.parse(input) as SixPacket;
+  assert.deepEqual(packet.hands, alt.hands);
+  for (const [i, n] of packet.nodes.entries()) {
+    const b = alt.nodes[i];
+    assert.deepEqual(n.actions, b.actions);
+    const flags: Record<string, number> = {};
+    for (const [h, hand] of packet.hands.entries()) {
+      if (Math.min(n.accepted[h], b.accepted[h]) < 64) continue;
+      const delta = Math.max(
+        ...n.policy[h]!.map((p, j) => Math.abs(p - b.policy[h]![j])),
+      );
+      if (delta >= 0.1) flags[hand] = Number((100 * delta).toFixed(2));
+    }
+    assert.deepEqual(flags, sixSeedAlerts[n.id]);
+  }
+}
 const names = "AKQJT98765432"
   .split("")
   .flatMap((r) => [..."shdc"].map((s) => r + s));
@@ -133,7 +162,13 @@ const maxSE = Math.max(
 );
 console.log(
   JSON.stringify(
-    { trials, seconds: (performance.now() - started) / 1000, maxSE, report },
+    {
+      trials,
+      seconds: (performance.now() - started) / 1000,
+      maxSE,
+      verifiedSeedAlerts: replicaPath ? sixSeedAlerts : undefined,
+      report,
+    },
     null,
     2,
   ),

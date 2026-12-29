@@ -196,6 +196,7 @@ test("six-max research library navigates verified prefixes, exports own factors 
   await expect(dialog.getByText(/已校验内置包/)).toBeVisible();
   await expect(dialog.getByText(/翻后强制过牌至摊牌/)).toBeVisible();
   await expect(dialog.getByText(/位置和尺寸可定位/)).toBeVisible();
+  await expect(dialog.getByText(/SE 只表示回放抽样误差/)).toBeInViewport();
   const nav=dialog.getByRole("navigation",{name:"六人预解节点"});
   const cells=dialog.locator("[data-idx]");
   await expect(cells).toHaveCount(169);
@@ -213,6 +214,13 @@ test("six-max research library navigates verified prefixes, exports own factors 
       await expect(dialog.locator("[data-absent]")).toHaveCount(153);
     }
     await expect(cells.first()).toHaveAttribute("aria-label",/^AA /);
+    if(i===0){
+      await expect(dialog.locator("[data-sensitive]")).toHaveCount(2);
+      await dialog.getByRole("button",{name:/^J9s .*换种子差异大/}).click();
+      await expect(dialog.getByText(/84.43 个百分点/)).toBeInViewport();
+      await page.screenshot({path:info.outputPath("seed-variation.png")});
+      await cells.first().click();
+    }
     if(i===1){
       await dialog.getByRole("button",{name:/^加注至 10/}).click();
       await cells.first().focus();await page.keyboard.press("ArrowRight");

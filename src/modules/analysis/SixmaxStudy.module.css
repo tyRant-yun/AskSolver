@@ -177,6 +177,13 @@ dialog.dialog:not([open]) {
   outline: 1px dashed var(--study-muted);
   outline-offset: -2px;
 }
+.hand .variation {
+  color: var(--hot);
+  font-weight: 700;
+}
+.grid button[data-sensitive] {
+  box-shadow: inset 0 -2px var(--hot);
+}
 .grid button[data-absent] {
   color: var(--study-muted);
   background: repeating-linear-gradient(

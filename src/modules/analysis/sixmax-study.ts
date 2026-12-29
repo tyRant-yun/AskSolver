@@ -16,6 +16,18 @@ import type { StudioData } from "./studio-session.ts";
 export const sixDigest =
   "3ef2d869437819c370bebe2ea7060f6a85b7e16e07e64855600812eade122404";
 export const sixByteLimit = 256 * 1024;
+// Rechecked by scripts/audit-sixmax-study.ts with the separate replicate
+// output. Largest absolute action change in percentage points, reported
+// only for hands with >=64 compatible tickets in BOTH runs and >=10 pp.
+export const replicateDigest =
+  "4d8fa23cbaa1b3913d18bee82938eb2602640e50c824216cc3fd23c4fcd45eb7";
+export const sixSeedAlerts: Record<SixNodeId, Record<string, number>> = {
+  "btn-open": { J9s: 84.43, A3o: 45.47 },
+  "bb-vs-open": { "72o": 16.43 },
+  "btn-vs-three": { A3s: 41.21 },
+  "bb-vs-four": {},
+  "btn-vs-jam": { AKs: 13.02, TT: 13.78 },
+};
 const known = new WeakSet<SixPacket>();
 const probability = z.number().min(0).max(1);
 const vector = z.array(probability).length(169);
@@ -254,6 +266,7 @@ export function lookupSixStudy(p: SixPacket, query: unknown) {
       hand,
       samples,
       sparse: samples > 0 && samples < 64,
+      variationPP: sixSeedAlerts[node.id][hand] ?? null,
       ownReach: node.ownReach[h],
       probability: samples ? samples / count : null,
       policy: samples ? node.policy[h] : null,
