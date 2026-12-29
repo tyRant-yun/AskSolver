@@ -290,3 +290,33 @@ test("abandoned hybrid handoffs expire on pressure, shutdown or the next turn", 
     assert.ok(wire.stream.destroyed, reason);
   }
 });
+
+test("losing a ready evaluator is distinct from changing the archive or rejecting a frame", async (t) => {
+  for (const reason of ["between polls", "waiting", "changed", "rejected"]) {
+    const { wire, open, file } = hybridFixture(t);
+    const reader = open();
+    wire.stream.push(hello);
+    await reader.start();
+    if (reason === "between polls") {
+      const closed = once(wire.stream, "close");
+      wire.stream.destroy();
+      await closed;
+    }
+    const unavailable = reason === "between polls" || reason === "waiting";
+    const result = assert.rejects(
+      reader.request(z.any(), { op: "state" }),
+      (error: Error & { code?: string }) => {
+        if (unavailable) assert.equal(error.code, "POLICY_VALUE_UNAVAILABLE");
+        else assert.match(error.message, /changed|refused/);
+        return true;
+      },
+    );
+    await tick();
+    if (reason === "changed") writeFileSync(file(digest), "changed");
+    if (reason === "rejected") wire.stream.push('{"error":"invalid selection"}\n');
+    else wire.stream.destroy();
+    await result;
+    assert.equal(reader.available(), false);
+    assert.equal(wire.sent.filter((s) => s.startsWith("{")).length, reason === "between polls" ? 0 : 1);
+  }
+});

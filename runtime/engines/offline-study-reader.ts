@@ -235,11 +235,26 @@ export class StudyReader {
   }
 
   available() {
+    return !this.closed && this.unchanged();
+  }
+
+  private unchanged() {
     try {
-      return !this.closed && stamp(this.entry.archive) === this.original;
+      return stamp(this.entry.archive) === this.original;
     } catch {
       return false;
     }
+  }
+
+  // A lost evaluator can interrupt a reply or the interval between two
+  // state polls. Neither proves that a previously opened study is corrupt.
+  // Do not mask a changed file, rejected greeting or malformed response.
+  private disconnected(message: string) {
+    if (this.hybridReady && this.unchanged())
+      return Object.assign(Error("Fixed-policy evaluator closed"), {
+        code: "POLICY_VALUE_UNAVAILABLE",
+      });
+    return Error(message);
   }
 
   // The JSONL protocol has no request IDs. Never reuse a timed-out stream.
@@ -261,11 +276,11 @@ export class StudyReader {
           watch?.(reset);
         }),
       ]);
-      if (line.done || !this.available())
-        throw Error(
-          "Offline study unavailable or changed" +
-            (this.stderrTail ? ": " + this.stderrTail.trim() : ""),
-        );
+      if (line.done || !this.available()) {
+        const message = "Offline study unavailable or changed" +
+          (this.stderrTail ? ": " + this.stderrTail.trim() : "");
+        throw line.done ? this.disconnected(message) : Error(message);
+      }
       const result: unknown = JSON.parse(line.value);
       if (!result || typeof result !== "object")
         throw Error("Offline reader refused request");
@@ -340,7 +355,7 @@ export class StudyReader {
     const line = JSON.stringify(request, Object.keys(request).sort());
     this.outstanding++;
     const result = this.pending.then(async () => {
-      if (this.closed) throw Error("Offline study closed");
+      if (this.closed) throw this.disconnected("Offline study closed");
       // Look up inside the queue so concurrent requests reuse the first verified
       // result. A chance menu and a full report parse one wire format differently.
       if (kind) {
