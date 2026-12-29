@@ -27,10 +27,11 @@ import { prepareTuning } from "./studio-adjustment";
 import { profileAllocation, condensedFront, slowplayFor, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
 import s from "./RangeInput.module.css";
 import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings";
-import type { ProfileShape, ReactionShape } from "./range-studio-profile";
+import type { AutomaticTarget, ProfileShape, ReactionShape } from "./range-studio-profile";
+import { backFromTotal, condensedBudget, type CondensedSource } from "./studio-condensed";
 type ProfileMode = ProfileShape | `reaction:${ReactionShape}`;
 const modeOf = (s:GeneratorSettings):ProfileMode|undefined => s.shape==="reaction" ? `reaction:${s.reactionShape??"polar"}` : s.shape==="linear"||s.shape==="polar"||s.shape==="condensed" ? s.shape : undefined;
-const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides,...(s.shape==="condensed" && {frontPct:s.frontPct})};
+const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides,...(s.shape==="condensed" && {frontPct:s.frontPct,frontByHand:s.frontByHand})};
 const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
 type RangePreview = {
   next?: RangeWeights;
@@ -77,7 +78,7 @@ export function RangeInput({
     startFit?: boolean;
     showFitHelp: () => void;
     maximum: number;
-    profile?: { context: ProfileContext; parent: RangeWeights; capacity: RangeWeights; parentMass: number; readPreferences:(mode:ProfileMode)=>StudioProfilePreferences; savePreferences:(mode:ProfileMode,preferences:StudioProfilePreferences)=>void };
+    profile?: CondensedSource & { context: ProfileContext; applied?:AutomaticTarget; parentMass: number; readPreferences:(mode:ProfileMode)=>StudioProfilePreferences; savePreferences:(mode:ProfileMode,preferences:StudioProfilePreferences)=>void };
     split?: { combined: RangeWeights; apply: (split: ReactionSplit) => boolean };
     anchorPreview?: RangeWeights;
     mix?: {
@@ -133,6 +134,9 @@ export function RangeInput({
   }
   function withPreferences(next:GeneratorSettings):GeneratorSettings {
     const mode=modeOf(next);
+    const applied=studio?.profile?.applied;
+    if (mode==="condensed" && !next.continuing && next.relative && applied?.backCombos !== undefined)
+      return {...next,...applied,upper:String(applied.percent)};
     return mode ? { ...next, ...profile.readPreferences(mode) } : next;
   }
   const [settings, setSettings] = useState<GeneratorSettings>(() =>
@@ -276,8 +280,15 @@ export function RangeInput({
           issue: "",
         };
       }
+      const frontPct = condensedFront(settings,profile.context);
+      const fixed = frontPct === undefined ? {} : {
+        frontPct, frontByHand:settings.frontByHand,
+        backCombos:settings.backCombos ?? backFromTotal(
+          Number(upper) * (settings.basis==="parent" ? profile.parentMass : 1326) / 100,
+          condensedBudget(profile, {frontPct,frontByHand:settings.frontByHand})),
+      };
       if (studio) {
-        const generated = studio.generate({...settings, frontPct:condensedFront(settings, studio.profile?.context)});
+        const generated = studio.generate({...settings, frontPct:undefined, frontByHand:undefined, backCombos:undefined, ...fixed});
         const next = generated.next && !generated.linked && !(settings.continuing && studio.split)
           ? studio.constrain(generated.next) : generated.next;
         return { ...generated, next, issue: "" };
@@ -292,14 +303,16 @@ export function RangeInput({
       if (!Number.isFinite(Number(upper)) || Number(upper) > 100)
         throw Error(tr("目标覆盖率须在 0–100% 内", "Coverage must be between 0 and 100%"));
       const next = profileAllocation({
-        shape, frontPct:condensedFront(settings), context: undefined, overrides: settings.overrides, capacity: deck,
+        shape, ...fixed, context: undefined, overrides: settings.overrides, capacity: deck,
         basis: "deck", parentMass: allCombos.length, percent: Number(upper),
       }).weights;
       return { next, issue: "" };
     } catch (e) {
       return {
         next: undefined,
-        issue: e instanceof Error && e.message === "profile-front-capacity" ? tr("总量和前段保留冲突，请调整覆盖率或前段比例", "Adjust total coverage or the fixed premium share") : e instanceof Error ? e.message : String(e),
+        issue: e instanceof Error && e.message === "profile-front-capacity" ? tr("总量和前段保留冲突，请调整覆盖率或前段比例", "Adjust total coverage or the fixed premium share")
+          : e instanceof Error && e.message === "profile-front-sibling" ? tr("手工加注已占用前段份额，请降低保留或调整兄弟动作", "Manual raises use this reach. Reduce the premium share or edit the sibling.")
+          : e instanceof Error ? e.message : String(e),
       };
     }
   }, [generating, settings, weights, studio, center, cropSource, tune]);
@@ -634,7 +647,7 @@ export function RangeInput({
           <div className={s.workspace}>
             <RangeBuilderMatrix
               mix={preview?.linked
-                ? { call: preview.linked.call, raise: preview.linked.raise, base: profile.parent }
+                ? { call: preview.linked.call, raise: preview.linked.raise, base: profile.parent, partial:true }
                 : generating || stroke ? undefined : studio?.mix}
               label={preview?.reaction ? settings.reactionView === "raise" ? tr("反击预览","Reaction preview") : tr("跟注预览","Call preview") : label}
               weights={visible}

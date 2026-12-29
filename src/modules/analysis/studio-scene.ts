@@ -155,6 +155,8 @@ export function sceneError(e: unknown) {
       return tr("当前来源没有可还原的双席加注线。可在场景中编辑完整历史和两席。", "No two-seat raise line can be restored. Edit both seats and the history in Scenes.");
     case "range-line-conflict":
       return tr("最终覆写与上游容量或锁定存在冲突。已保留双方范围，可在场景中继续编辑。", "Final overrides conflict with reach or locks. Both ranges remain editable in Scenes.");
+    case "profile-front-capacity":
+      return tr("固定前段、已锁定组合与总量冲突。请调整目标或取消固定。", "Fixed shares or locks conflict with the total. Adjust targets or release fixed shares.");
     case "range-lock-conflict":
       return tr("锁定手牌已占用所需组合。请调整联合目标或解除锁定。", "Locked hands conflict with these targets. Adjust or unlock in joint actions.");
     case "range-lock-invalid":

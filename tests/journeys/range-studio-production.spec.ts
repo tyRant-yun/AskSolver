@@ -55,6 +55,66 @@ test("automatic call and 3-bet are order independent until manual confirmation",
   expect((await stored()).call).toEqual(manual);
 });
 
+test("condensed tail stays fixed after a per-hand edit, a reload and a denominator switch",async({page},info)=>{
+  await page.setViewportSize({width:1366,height:850});
+  const data = blankStudio(["BTN","BB"]);
+  data.sizes = {stack:"100", open:"2.5", three:"10", four:"24"};
+  const key = pairKey(data.pair);
+  await page.addInitScript(({ key, data, lastPairKey })=>{
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key,JSON.stringify(data));
+    localStorage.setItem(lastPairKey,JSON.stringify(data.pair));
+  }, {key, data,lastPairKey});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const button = (name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const stored=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const tail=page.getByLabel("后段组合数",{exact:true});
+  const premium=page.getByLabel("前段保留",{exact:true});
+  const edit = async () => {
+    await page.getByRole("complementary").getByRole("button",{name:/^BB 跟注 .*面对开池/}).click();
+    await button("生成范围").click();
+    await button("凝聚防守").click();
+  };
+  const apply=button(/^应用到 BB/);
+  await edit();
+  await expect(premium).toHaveValue("5");
+  await tail.fill("310.12345");
+  await apply.click();
+  const before=(await stored()).ranges.call;
+  expect(before.AsAh).toBe(500);
+  await page.reload();
+  await edit();
+  await expect(tail).toHaveValue("310.12345");
+  await premium.fill("12.5");
+  await page.locator("[data-condensed] summary").first().click();
+  await page.getByLabel("AA 前段保留",{exact:true}).fill("2");
+  await expect(tail).toHaveValue("310.12345");
+  await button("上游范围").click();
+  await expect(tail).toHaveValue("310.12345");
+  await page.screenshot({path:info.outputPath("fixed-tail.png")});
+  await apply.click();
+  const after=await stored();
+  expect(after.ranges.call.AsAh).toBe(200);
+  expect(after.ranges.call.KsKh).toBe(1250);
+  expect(after.automatic?.call?.call?.backCombos).toBe(310.12345);
+  for(const h of handClasses.filter(h=>!["AA","KK","QQ","AKs","AKo"].includes(h.label)))
+    for(const c of h.combos)expect(after.ranges.call[c]).toBe(before[c]);
+  await page.reload();
+  await edit();
+  await expect(premium).toHaveValue("12.5");
+  await tail.fill("1292.01");
+  await expect(apply).toBeDisabled();
+  await tail.fill("1292");
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  const max=(await stored()).ranges.call;
+  expect(max.AsAh).toBe(200);
+  expect(max.KsKh).toBe(1250);
+  for(const h of handClasses.filter(h=>!["AA","KK","QQ","AKs","AKo"].includes(h.label)))
+    for(const c of h.combos)expect(max[c]).toBe(10000);
+});
+
 const maxError=(a:RangeWeights,b:RangeWeights)=>Math.max(...allCombos.map(c=>Math.abs((a[c]??0)-(b[c]??0))));
 for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",1000,760]] as const){
  test(`direct continuing range split, persistent parameters and user entry point (${locale} ${width})`,async({page},testInfo)=>{

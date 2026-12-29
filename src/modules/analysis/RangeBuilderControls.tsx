@@ -8,6 +8,7 @@ import type { BrushPreview } from "./RangeBuilderMatrix";
 import { type RangeShape } from "./range-builder-model";
 import s from "./RangeInput.module.css";
 import { allocateStudioReaction, studioReactionCurves, type ReactionOverrides } from "./studio-profile-settings";
+import { condensedBudget, backFromTotal, totalPercent, frontLabels, type CondensedSource } from "./studio-condensed";
 
 export function amount(value: number, digits = 2) {
   if (value > 0 && value < 10 ** -digits) return "<" + 10 ** -digits;
@@ -165,6 +166,9 @@ export function BrushControls({
 
 export type GeneratorSettings = {
   frontPct?: number;
+  frontByHand?: Record<string, number>;
+  backCombos?: number;
+  backInput?: string;
   shape: RangeShape | "tune" | "fit" | "condensed" | "reaction";
   upper: string;
   lower: string;
@@ -179,7 +183,7 @@ export type GeneratorSettings = {
   reactionOverrides?: ReactionOverrides;
   continuing?: boolean;
 };
-type ProfileControls = { context?: ProfileContext; parent: RangeWeights; capacity: RangeWeights; parentMass: number; selected: HandClass; preview?: RangeWeights };
+type ProfileControls = CondensedSource & { context?: ProfileContext; parentMass: number; selected: HandClass; preview?: RangeWeights };
 const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
 const getModes = () => [
   ["linear", setupLabel("线性"), tr("按牌力曲线逐手增加频率", "Increase frequencies along hand strength curves")],
@@ -301,7 +305,22 @@ export function GeneratorControls({
   const reactionCeiling = reactionDenom > 0 ? reactionMax/reactionDenom*100 : 0;
   const basis = settings.basis ?? "deck";
   const denom = profile ? basisMass(basis, profile.parentMass) : 1326;
-  const maxTarget = denom > 0 ? Math.min(100, (settings.continuing&&canReact ? profile?.parentMass??0 : (maximum??100)*1326/100) * 100 / denom) : 0;
+  const currentBudget = (frontPct: number, frontByHand?: Record<string,number>) => {
+    if (!profile) return;
+    try { return condensedBudget(profile, {frontPct, frontByHand}); }
+    catch { return; } // The preview reports invalid source data and disables Apply.
+  };
+  const budget = front === undefined ? undefined : currentBudget(front, settings.frontByHand);
+  const back = settings.backCombos ?? (budget && backFromTotal(Number(upper) * denom / 100, budget));
+  const maximumMass = budget?.maximum ?? (settings.continuing&&canReact ? profile?.parentMass??0 : (maximum??100)*1326/100);
+  const maxTarget = denom > 0 ? Math.min(100, maximumMass * 100 / denom) : 0;
+  function moveEnd(frontPct: number, frontByHand?: Record<string,number>, input?: string) {
+    const next = currentBudget(frontPct, frontByHand);
+    if (!next) return;
+    const amount = input !== undefined ? Number(input) : Math.max(0, back ?? 0);
+    onSettings({...settings, frontPct, frontByHand, backCombos:amount, backInput:input,
+      relative:true, upper:input === "" ? "" : String(totalPercent(amount,next,denom))});
+  }
   const entry = continuous && profile ? profileEntries(shape as ProfileShape, profile.context, settings.overrides).find(p => p.hand.label === profile.selected.label) : undefined;
   const selectedHand=profile?.selected;
   function changeReactionCurve(key:"score"|"width",value:number) {
@@ -324,7 +343,7 @@ export function GeneratorControls({
     if (!profile || next === basis) return;
     const nextDenom = basisMass(next, profile.parentMass);
     const value = Number(upper);
-    onSettings({ ...settings, basis: next, upper: nextDenom > 0 && Number.isFinite(value) ? String(value * denom / nextDenom) : upper });
+    onSettings({ ...settings, basis: next, backCombos:back, upper: nextDenom > 0 && Number.isFinite(value) ? String(value * denom / nextDenom) : upper });
   }
   function override(key: "onset" | "width", value: number) {
     if (!entry || !Number.isFinite(value) || value < (key === "width" ? 0.05 : 0) || value > 200) return;
@@ -359,7 +378,7 @@ export function GeneratorControls({
       lower: "0",
     });
   return (
-    <section className={s.generator} data-profile={parameterized ? "continuous" : undefined} data-reaction={reacting||undefined} aria-label={label + setupLabel("范围生成预览")}>
+    <section className={s.generator} data-profile={parameterized ? "continuous" : undefined} data-condensed={budget ? "fixed" : undefined} data-reaction={reacting||undefined} aria-label={label + setupLabel("范围生成预览")}>
       <div className={s.heading}>
         <strong>{setupLabel("生成预览")}</strong>
         <span>{shape === "fit" ? setupLabel("实验拟合") : profile ? tr("启发式","Heuristic") : setupLabel("模拟范围")}{setupLabel(" · 非 GTO")}</span>
@@ -430,19 +449,52 @@ export function GeneratorControls({
               : continuous && !profile?.context ? tr("全牌模板 · 未假设位置或行动线", "Full deck · no assumed position or action line")
               : continuous ? tr("逐手混频 · 启发式", "Mixed frequencies · heuristic") : modes.find(([key]) => shape === key)?.[2]}
       </div>
-      {front !== undefined && (
+      {front !== undefined && budget && (
         <div className={s.reactionSetup}>
           <label className={s.reactionSlowplay}>
-            {tr("前段保留", "Premium share")}
-            <input type="number" min={0} max={100} step={1} value={front}
+            {tr("前段保留 · 占来源", "Premium · % of reach")}
+            <input type="number" min={0} max={100} step="any" value={front}
               aria-label={tr("前段保留", "Premium share")}
               onChange={event => {
                 const value = event.target.valueAsNumber;
                 if (Number.isFinite(value) && value >= 0 && value <= 100)
-                  onSettings({...settings, frontPct:value});
+                  moveEnd(value, settings.frontByHand);
               }} />%
           </label>
-          <small>{tr("固定 AA、KK、QQ、AKs、AKo 的可用权重比例。目标覆盖率只从其余牌补足。","Keep this share of available AA, KK, QQ, AKs and AKo. Other hands fill the remaining target.")}</small>
+          <label className={s.reactionSlowplay}>
+            {tr("后段组合数", "Tail combos")}
+            <input type="number" step="any" min={0} max={budget.maximumBack} aria-label={tr("后段组合数", "Tail combos")}
+              value={settings.backInput ?? (back != null && back >= 0 ? Number(back.toPrecision(10)) : "")}
+              onChange={e => moveEnd(front,settings.frontByHand,e.target.value)} />
+            / {amount(budget.maximumBack,3)}
+          </label>
+          {budget.maximumBack > 0 && <ScrubSlider aria-label={tr("后段组合数滑块","Tail combos slider")}
+            min={0} max={100} step={0.01} value={Math.max(0,Math.min(100,100*(back||0)/budget.maximumBack))}
+            onValue={v => moveEnd(front,settings.frontByHand,String(v===100 ? budget.maximumBack : budget.maximumBack*v/100))} />}
+          <small>
+            {tr("前段", "Premium")} {amount(budget.headMass,4)} / {amount(budget.frontReach,4)}
+            {profile?.locks && Object.keys(profile.locks).length > 0 && <> · {tr("另锁跟注","Locked calls")} {amount(budget.budget.minimum.call,4)}</>}
+            {budget.unassigned > 0 && <> · {tr("前段未分配","Unassigned premium")} {amount(budget.unassigned,4)}
+              {tr(" 组，含未建模动作"," combos incl. unmodelled actions")}</>}
+            {budget.conflict && <> · {budget.conflict} {tr("与手工份额冲突","conflicts with manual share")}</>}
+          </small>
+          <details className={s.profileDetail}>
+            <summary>{tr("前段单手", "Per hand")} · {frontLabels.map(h=>settings.frontByHand?.[h] != null ? h+" "+settings.frontByHand[h]+"%" : h).join(" ")}</summary>
+            <small>{tr("前后段互不挤占。改总量只调后段。锁定组合优先，空白沿用前段比例。","Each end holds the other fixed. Total edits change the tail. Locks win. Blank inherits the premium share.")}</small>
+            <div className={s.profileRows}>
+              {frontLabels.map(hand => <label key={hand}>{hand} %
+                <input aria-label={hand+tr(" 前段保留"," premium share")} type="number" min={0} max={100} step="any"
+                  value={settings.frontByHand?.[hand] ?? ""} placeholder={String(front)} onChange={e=>{
+                    const overrides = {...settings.frontByHand};
+                    if (e.target.value === "") delete overrides[hand];
+                    else if (e.target.valueAsNumber >= 0 && e.target.valueAsNumber <= 100) overrides[hand] = e.target.valueAsNumber;
+                    else return;
+                    moveEnd(front,overrides);
+                  }} />
+              </label>)}
+            </div>
+            <button type="button" onClick={()=>moveEnd(condensedFront({shape:"condensed"},profile?.context)!)}>{tr("恢复前段默认","Restore default")}</button>
+          </details>
         </div>
       )}
       {band && (
@@ -468,7 +520,7 @@ export function GeneratorControls({
         <div className={s.profileBasis}>
           {canReact && <div className={s.shortcuts} role="group" aria-label={tr("生成目标","Generation target")}>
             <button aria-pressed={!settings.continuing} onClick={()=>onSettings({...settings,continuing:false})}>{tr("当前动作","Current action")}</button>
-            <button aria-pressed={!!settings.continuing} onClick={()=>onSettings({...settings,continuing:true})}>{tr("继续范围","Continuing range")}</button>
+            <button aria-pressed={!!settings.continuing} onClick={()=>onSettings({...settings,continuing:true,backCombos:undefined,backInput:undefined})}>{tr("继续范围","Continuing range")}</button>
           </div>}
           <div className={s.shortcuts} role="group" aria-label={tr("目标分母", "Target basis")}>
             <button aria-pressed={basis === "deck"} onClick={() => setBasis("deck")}>{tr("全牌 1,326", "Deck 1,326")}</button>
@@ -480,13 +532,13 @@ export function GeneratorControls({
       <PercentControl
         title={reacting ? (reactionBasis === "source" ? tr("反击占继续范围","Reaction share of continuing range") : tr("反击占全牌覆盖","Reaction deck coverage")) : band ? setupLabel("截取至") : setupLabel("目标覆盖率")}
         fine={adjusting || reacting}
-        ceiling={reacting ? Math.max(0.01, reactionCeiling) : adjusting ? maximum : 100}
+        ceiling={reacting ? Math.max(0.01, reactionCeiling) : adjusting ? maximum : budget ? maxTarget || 100 : 100}
         value={
           settings.relative && Number(upper) >= 0.0001
             ? String(Number(Number(upper).toFixed(4)))
             : upper
         }
-        onValue={(upper) => onSettings({ ...settings, relative: false, upper })}
+        onValue={(upper) => onSettings({ ...settings, relative: false, upper, backCombos:undefined, backInput:undefined })}
       />
       {adjusting && (
         <div className={s.shortcuts}>
@@ -507,7 +559,7 @@ export function GeneratorControls({
             <button
               key={p}
               aria-pressed={Number(upper) === p}
-              onClick={() => onSettings({ ...settings, upper: String(p) })}
+              onClick={() => onSettings({ ...settings, upper: String(p), backCombos:undefined, backInput:undefined })}
             >
               {p}%
             </button>

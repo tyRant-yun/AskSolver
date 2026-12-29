@@ -6,6 +6,8 @@ import {
 import { defaultGenerator, generatorDecision, generatorCurves, priceForNode, generatorVersion } from "./studio-generator.ts";
 import { priceResponse, type ResponsePrice } from "./studio-response-price.ts";
 import { allocateLocked, type DecisionLocks } from "./studio-decision-locks.ts";
+import { checkCondensedTarget, condensedBudget, isFrontHand, remainder, targetCombos } from "./studio-condensed.ts";
+export { isFrontHand } from "./studio-condensed.ts";
 import { jointCurves, jointModelVersion, jointStage } from "./studio-joint-model.ts";
 import { tableSeats, type TableFormat, type TableSeat } from "./preflop-table-context.ts";
 import { allocateScoreMass, splitScoredMass, type RingSeat } from "./range-studio-calibration.ts";
@@ -178,18 +180,15 @@ export function basisMass(basis: TargetBasis, parentMass: number) {
     throw Error("profile-target-invalid");
   return basis === "deck" ? 1326 : parentMass;
 }
-export function profileAllocation(input: {
-  shape: ProfileShape;
-  frontPct?: number;
+export function profileAllocation(input: AutomaticTarget & {
+  parent?: RangeWeights;
+  locks?: DecisionLocks;
   // A terminal flat in a preset has no modelled raise sibling. Its seed can
   // yield at a physical boundary. A user-entered fixed share never yields.
   terminalSeed?: boolean;
   context: ProfileContext | undefined;
-  overrides?: ProfileOverrides;
   capacity: RangeWeights;
   parentMass: number;
-  basis: TargetBasis;
-  percent: number;
 }): {
   weights: RangeWeights;
   target: number;
@@ -215,6 +214,25 @@ export function profileAllocation(input: {
   for (const key of Object.keys(input.overrides ?? {}))
     if (!rank.has(key)) throw Error("profile-parameters-invalid");
   const target = (denom * input.percent) / 100;
+  if (input.backCombos !== undefined) {
+    if (input.frontPct === undefined) throw Error("profile-parameters-invalid");
+    const b = condensedBudget({
+      parent: input.parent ?? input.capacity,
+      capacity: input.capacity, locks: input.locks,
+    }, { frontPct: input.frontPct, frontByHand: input.frontByHand });
+    if (!sameMass(input.parentMass, b.budget.parentMass)) throw Error("profile-capacity-invalid");
+    const back = checkCondensedTarget(input, b);
+    const tail = profileAllocation({
+      shape: "condensed", context: input.context, overrides: input.overrides,
+      capacity: b.tail, parentMass: b.tailMass, basis: "parent",
+      percent: b.tailMass ? Math.min(100, 100 * back / b.tailMass) : 0,
+    });
+    const weights = { ...b.budget.call, ...b.head, ...tail.weights };
+    const achieved = weightedCombos(weights);
+    if (!sameMass(achieved, target)) throw Error("profile-mass-invariant");
+    return { weights, target, achieved, maximum: b.maximum };
+  }
+  if (input.frontByHand !== undefined) throw Error("profile-parameters-invalid");
   const seedLast = input.shape === "condensed" && input.context?.slot === "last" &&
     input.terminalSeed && input.frontPct === undefined;
   const fixed = input.shape === "condensed"
@@ -251,14 +269,17 @@ export function profileAllocation(input: {
   if (target > maximum && !sameMass(target,maximum)) throw Error("profile-target-capacity");
   if (input.percent === 0) return { weights: {}, target, achieved: 0, maximum };
   if (!denom || !maximum) throw Error("profile-target-capacity");
-  const at = (p: Entry, t: number) => isFixed(p) ? share : activation((t - p.onset) / p.width);
+  // Adding a tiny positive activation to a nonzero onset can erase it.
+  const tiny = !head && target < capacity * 1e-6;
+  const origin = tiny ? Math.min(...entries.filter(p => p.mass > 0).map(p => p.onset)) : 0;
+  const at = (p: Entry, t: number) => isFixed(p) ? share : activation((t - (p.onset - origin)) / p.width);
   const mass = (t: number) =>
     entries.reduce((m, p) => m + p.mass * at(p, t), 0);
   let low = 0;
   let high = Math.max(...entries.map((p) => p.onset + p.width));
   const exhausted = target >= maximum || (input.percent === 100 && sameMass(target, maximum));
   if (!exhausted) {
-    for (let round = 0; round < 60; round++) {
+    for (let round = 0; round < (tiny ? 180 : 60); round++) {
       const mid = (low + high) / 2;
       if (mass(mid) < target) low = mid;
       else high = mid;
@@ -278,6 +299,10 @@ export function profileAllocation(input: {
 }
 export type AutomaticTarget = {
   shape: ProfileShape;
+  // Legacy total-only targets omit both. Retain free tail mass even when
+  // its addition to the fixed front would round back to the same number.
+  backCombos?: number;
+  frontByHand?: Record<string, number>;
   frontPct?: number;
   basis: TargetBasis;
   percent: number;
@@ -294,6 +319,11 @@ export function automaticDecision(
   preferences: StudioProfilePreferences = {},
   locks?: DecisionLocks,
 ): ReactionSplit & { method: "direct" | "profile" | typeof jointModelVersion | typeof generatorVersion } {
+  if (targets.raise.backCombos !== undefined || targets.raise.frontByHand !== undefined)
+    throw Error("profile-parameters-invalid");
+  if (targets.call.backCombos !== undefined)
+    return independentDecision(parent, context, targets, preferences, locks);
+  if (targets.call.frontByHand !== undefined) throw Error("profile-parameters-invalid");
   if (locks && Object.keys(locks).length) {
     return allocateLocked(parent, targets, locks, (free, remaining) =>
       automaticDecision(free, context, remaining, preferences));
@@ -466,6 +496,72 @@ export function automaticDecision(
   return { ...split, method };
 }
 
+// Anchor the free tail at the minimum raise mass it must carry even if
+// all premiums were raised. This does not move with the premium share.
+// Any additional raises consume only the remaining, unallocated reach.
+function independentDecision(
+  parent: RangeWeights, context: ProfileContext,
+  targets: { call: AutomaticTarget; raise: AutomaticTarget },
+  preferences: StudioProfilePreferences, locks?: DecisionLocks,
+) {
+  const { call: t, raise: r } = targets;
+  if (t.frontPct === undefined) throw Error("profile-parameters-invalid");
+  const slots = reactionSlots(context.slot);
+  if (!slots) throw Error("reaction-node-unsupported");
+  const b = condensedBudget({parent, capacity: parent, locks, linkedRaise: r},
+    {frontPct: t.frontPct, frontByHand: t.frontByHand});
+  const back = checkCondensedTarget(t, b);
+  const baseline = Math.min(b.tailMass, Math.max(0, b.freeRaise - b.frontReach));
+  const pct = (amount: number, mass: number) => mass ? Math.min(100, 100 * amount / mass) : 0;
+  const tailCall: AutomaticTarget = {
+    shape: "condensed", basis: "parent", percent: pct(back, b.tailMass), overrides: t.overrides,
+  };
+  const initial = automaticDecision(b.tail, { ...context, slot: slots.call }, {
+    call: tailCall, raise: { ...r, basis: "parent", percent: pct(baseline, b.tailMass) },
+  }, preferences);
+  const call = { ...b.budget.call, ...b.head, ...initial.call };
+  const raise = { ...b.budget.raise, ...initial.raise };
+  const raisedShare = b.headOpen ? Math.min(1, b.freeRaise / b.headOpen) : 0;
+  for (const [c, cap] of Object.entries(b.headRoom)) {
+    if (raisedShare) raise[c] = cap * raisedShare;
+  }
+  const extra = b.needed - baseline;
+  if (extra > 0 && !sameMass(b.needed, baseline)) {
+    const room: RangeWeights = {};
+    for (const [c, cap] of Object.entries(b.tail)) {
+      const flat = call[c] ?? 0;
+      const reserved = slowplayReserve(handByCombo[c], 0, preferences.individualSlowplay);
+      const max = reserved ? Math.min(cap, 100 * flat / reserved) : cap;
+      const left = remainder(max, flat) - (raise[c] ?? 0);
+      if (left > 0) room[c] = left;
+    }
+    const available = weightedCombos(room);
+    if (extra > available && !sameMass(extra, available, b.tailMass))
+      throw Error("range-model-capacity");
+    const delta = automaticDecision(room, { ...context, slot: slots.call }, {
+      call: { ...tailCall, percent: 0 },
+      raise: { ...r, basis: "parent", percent: pct(extra, available) },
+    }, preferences);
+    for (const [c, w] of Object.entries(delta.raise)) {
+      raise[c] = Math.min(remainder(parent[c], call[c] ?? 0), (raise[c] ?? 0) + w);
+    }
+  }
+  const source: RangeWeights = {};
+  for (const [c, cap] of Object.entries(parent)) {
+    const used = (call[c] ?? 0) + (raise[c] ?? 0);
+    if (used > cap) throw Error("profile-mass-invariant");
+    if (used > 0) source[c] = used;
+  }
+  const callMass = weightedCombos(call), raiseMass = weightedCombos(raise);
+  if (!sameMass(callMass, targetCombos(t, b.budget.parentMass)) ||
+      !sameMass(raiseMass, b.raised, b.budget.parentMass)) throw Error("profile-mass-invariant");
+  return {
+    method: initial.method, call, raise, source, callMass, raiseMass,
+    sourceMass: weightedCombos(source), maximumRaise: b.budget.minimum.raise +
+      b.headOpen + b.tailMass - back, target: b.raised,
+  };
+}
+
 export function emptyLine(): Ranges {
   return { open: {}, call: {}, three: {}, defend: {}, four: {}, last: {} };
 }
@@ -614,14 +710,19 @@ export function slowplayFor(context?: Pick<ProfileContext, "slot">) {
     default: return defaultSlowplayPct;
   }
 }
-const premiums = new Set(["AA", "KK", "QQ", "AKs", "AKo"]);
-export const isFrontHand = (label: string) => premiums.has(label);
 export function condensedFront(
   settings: {shape: string; frontPct?: number; continuing?: boolean},
   context?: ProfileContext,
 ) {
   if (settings.shape !== "condensed" || settings.continuing) return undefined;
   if (context && !["call", "defend", "last"].includes(context.slot)) return undefined;
+  // Independent calls only. A short remaining stack (at most twice the
+  // two live contributions after calling) uses the deeper-street seed.
+  // Existing saved shares and joint slowplay floors remain authoritative.
+  if (context?.slot === "defend" && settings.frontPct === undefined) {
+    const stack = Number(context.sizes.stack), paid = Number(context.sizes.three);
+    if (paid > 0 && stack > paid && stack - paid <= 4 * paid) return 18;
+  }
   return settings.frontPct ?? slowplayFor(context);
 }
 export function slowplayReserve(
@@ -629,7 +730,7 @@ export function slowplayReserve(
   premiumPct: number,
   individual?: Record<string, number>,
 ) {
-  const reserve = individual?.[label] ?? (premiums.has(label) ? premiumPct : 0);
+  const reserve = individual?.[label] ?? (isFrontHand(label) ? premiumPct : 0);
   if (!Number.isFinite(reserve) || reserve < 0 || reserve > 100)
     throw Error("reaction-parameters-invalid");
   return reserve;

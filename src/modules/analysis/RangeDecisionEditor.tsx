@@ -13,7 +13,8 @@ import { amount } from "./RangeBuilderControls";
 import matrix from "./RangeInput.module.css";
 import { GeneratorChoice, GeneratorControls } from "./RangeGenerator";
 import { RangeBuilderMatrix } from "./RangeBuilderMatrix";
-import { weightedCombos } from "./range-builder-model";
+import { sameMass, weightedCombos } from "./range-builder-model";
+import { backFromTotal, condensedBudget, targetCombos } from "./studio-condensed";
 import {
   automaticDecision,
   basisMass,
@@ -109,6 +110,16 @@ function preview(
       },
     };
     try {
+      let remaining = 0;
+      if (next.call.backCombos !== undefined && next.call.frontPct !== undefined) {
+        const budget = condensedBudget({
+          parent:plan.parent, capacity:plan.parent, locks:next.locks, linkedRaise:next.raise,
+        },{frontPct:next.call.frontPct,frontByHand:next.call.frontByHand});
+        const total = targetCombos(next.call,budget.budget.parentMass);
+        if (!sameMass(total,budget.minimum+next.call.backCombos))
+          next.call.backCombos = backFromTotal(total,budget);
+        remaining = budget.unassigned;
+      }
       const split = automaticDecision(
         plan.parent,
         plan.priceForRaise?.(next.raise.percent) ?? plan.context,
@@ -116,7 +127,7 @@ function preview(
         next.preferences,
         next.locks,
       );
-      return { split, next, problem: "" };
+      return { split, next, remaining, problem: "" };
     } catch (e) {
       if (e instanceof Error && e.message === "range-lock-conflict")
         return { problem: bounds(plan, next) };
@@ -412,11 +423,13 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
               <GeneratorChoice request={request} change={adjust} />
               {request.call.frontPct !== undefined && <div>
                 {tr("凝聚防守固定前段", "Fixed premium calls")} {request.call.frontPct}%
-                <button type="button" onClick={()=>adjust({...request,call:{...request.call,frontPct:undefined}})}>
+                {Object.entries(request.call.frontByHand ?? {}).map(([h,p])=><span key={h}> · {h} {p}%</span>)}
+                {result.remaining ? <small>{tr("前段未分配，含未建模动作 ","Unassigned premium incl. unmodelled actions ")}{amount(result.remaining,4)}</small> : null}
+                <button type="button" onClick={()=>adjust({...request,call:{...request.call,frontPct:undefined,frontByHand:undefined,backCombos:undefined}})}>
                   {tr("取消固定，按慢打下限分配", "Release and use slowplay floor")}
                 </button>
               </div>}
-              {entry(
+              {request.call.frontPct === undefined && entry(
                 tr("强牌慢打下限 %", "Premium slowplay %"),
                 slowplay,
                 setSlowplay,
@@ -432,7 +445,7 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
                 )
                 .join(" / ")}{" "}
               ·{" "}
-              {tr(
+              {request.call.frontPct !== undefined ? tr("前段固定比例优先于慢打下限。锁定组合优先。","Fixed shares take priority over floors. Locks take precedence.") : tr(
                 "慢打只约束未锁定的混合分配。",
                 "Slowplay applies to unlocked mixed allocations.",
               )}
