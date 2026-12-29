@@ -24,6 +24,8 @@ import type {
 import {
   automaticDecision,
   commitReactionSplit,
+  defaultActionRates,
+  profileEntries,
   emptyLine,
   profileExample,
   type AutomaticTarget,
@@ -294,5 +296,32 @@ test("HU linked defense commutes at BB and BTN/SB with a mixed opener, separate 
     assert.deepEqual(a.tail, b.tail);
     for (const h of handClasses.filter((h) => isFrontHand(h.label)))
       for (const v of h.combos) assert.equal(b.split.call[v], c.split.call[v]);
+  }
+});
+
+test("HU heuristic seeds stay editable and reject inconsistent table identities before ranking", () => {
+  const sizes = blankStudio().sizes;
+  assert.deepEqual(defaultActionRates({ table: "hu", sizes }), {
+    open: 58,
+    call: 37,
+    three: 10.8,
+    defend: 37,
+    four: 14,
+    last: 32,
+  });
+  for (const context of [
+    { table: "hu", pair: ["SB", "BB"] },
+    { table: "hu", pair: ["BTN", "BB"] },
+    { table: "6max" },
+    { table: "9max" },
+  ] satisfies Partial<ProfileContext>[]) {
+    assert.throws(
+      () => defaultActionRates({ ...context, sizes }),
+      /range-model-context/,
+    );
+    assert.throws(
+      () => profileEntries("polar", { ...context, sizes, slot: "three" }),
+      /range-model-context/,
+    );
   }
 });
