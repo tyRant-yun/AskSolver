@@ -1573,6 +1573,9 @@ test("HU comparison · published sizes, conditional rates, independent model and
   await expect(btn("定位当前草稿动作")).toBeDisabled();
   await expect(actions.getByRole("button",{name:/开池至 2 /})).toContainText("13.55%");
   await page.screenshot({path:info.outputPath("public-root.png")});
+  await grid.getByRole("button",{name:/^AKs /}).click();
+  await expect(dialog.getByText(/复算后最高 EV 动作改变/)).toBeVisible();
+  await grid.getByRole("button",{name:/^AA /}).click();
   await btn("查看下一决策 →").click();
   await expect(actions.getByRole("button",{name:/^跟注/})).toContainText("76.79%");
   await actions.getByRole("button",{name:/3-bet · 6 /}).click();
@@ -1593,11 +1596,17 @@ test("HU comparison · published sizes, conditional rates, independent model and
   await btn("100 bb").click();
   await btn("定位当前草稿动作").click();
   await expect(dialog.getByText(/当前 HU 草稿/)).toBeVisible();
-  await expect(dialog.getByText("58%",{exact:true})).toBeVisible();
+  await expect(dialog.locator("span").filter({hasText:/^动作频率\s*58%$/})).toBeVisible();
   await expect(actions.getByRole("button",{name:/开池至 2.5/})).toContainText("58.73%");
   await btn("查看下一决策 →").click();
   await expect(table).toContainText("5.767");
   await expect(dialog.getByText("36.4%",{exact:true})).toBeVisible();
+  const matched=dialog.getByText(/按共同牌类查看差异/);
+  await expect(matched).toContainText("72.69 个百分点");
+  await matched.click();
+  await expect(dialog.getByText("36.42%",{exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:/^42o ↓/}).click();
+  await expect(grid.getByRole("button",{name:/^42o /})).toHaveAttribute("aria-pressed","true");
   await page.screenshot({path:info.outputPath("draft-vs-single.png")});
   await grid.getByRole("button").first().focus();
   await page.keyboard.press("ArrowRight");

@@ -189,3 +189,54 @@ function compareWeights(
     reach: totalMass / (allCombos.length * 1225),
   };
 }
+
+// Hold the reference distribution over hand CLASSES fixed. A suit-specific
+// edit can still change the conditional action inside a class, so these are
+// comparisons of frequencies, never EV losses or full-policy scores.
+export function compareMatchedHands(
+  draft: Extract<DraftComparison, { status: "ok" }>,
+  node: HuDecision,
+  move: HuMove,
+) {
+  const target = node.actions.find((a) => a.move === move);
+  if (!target) return;
+  let support = 0,
+    model = 0,
+    user = 0,
+    absolute = 0;
+  const rows: { index: number; delta: number; weight: number }[] = [];
+  for (const [i, actual] of draft.byHand.entries()) {
+    if (actual === null || !(node.share[i] > 0)) continue;
+    const weight = node.share[i],
+      rate = target.probability[i],
+      delta = actual - rate;
+    support += weight;
+    model += weight * rate;
+    user += weight * actual;
+    absolute += weight * Math.abs(delta);
+    if (Math.abs(delta) > 1e-8) rows.push({ index: i, delta, weight });
+  }
+  if (!(support > 0)) return;
+  rows.sort(
+    (a, b) =>
+      b.weight * Math.abs(b.delta) - a.weight * Math.abs(a.delta) ||
+      a.index - b.index,
+  );
+  const all = node.share.every((v, i) => !v || draft.byHand[i] !== null);
+  return {
+    support: all ? 1 : support / node.share.reduce((s, x) => s + x, 0),
+    model: model / support,
+    user: user / support,
+    meanAbsolute: absolute / support,
+    rows,
+  };
+}
+
+export function bestMoveChanged(node: HuDecision, hand: number) {
+  // Ties at the stored precision have no strict preference to reverse.
+  const top = Math.max(...node.actions.map((a) => a.netBb[hand]));
+  const rechecked = Math.max(...node.actions.map((a) => a.revaluedBb[hand]));
+  return !node.actions.some(
+    (a) => a.netBb[hand] === top && a.revaluedBb[hand] === rechecked,
+  );
+}

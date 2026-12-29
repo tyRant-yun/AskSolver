@@ -8,7 +8,9 @@ import {
   type RangeWeights,
 } from "../../src/modules/study/domain.ts";
 import {
+  bestMoveChanged,
   compareHuDraft,
+  compareMatchedHands,
   matchGame,
   studioHuSelection,
 } from "../../src/modules/analysis/hu-reference-compare.ts";
@@ -324,4 +326,51 @@ test("HU heuristic seeds stay editable and reject inconsistent table identities 
       /range-model-context/,
     );
   }
+});
+
+test("shared-hand differences fix class mass, leave unsupported hands out and expose EV rank reversal", async () => {
+  const publicFile = await read("published");
+  const root = nodeAt(publicFile.games[0], [])!;
+  const aks = publicFile.hands.indexOf("AKs");
+  assert.ok(bestMoveChanged(root, aks));
+  const tied = {
+    ...root,
+    actions: root.actions.map((a) => ({ ...a, netBb: a.netBb.map(() => 0) })),
+  };
+  assert.equal(bestMoveChanged(tied, aks), false);
+  const file = await read();
+  const line = blankStudio();
+  line.ranges = profileExample(undefined, line.sizes);
+  const game = matchGame(line, file)!;
+  const draft = inspect(file, line, "call");
+  const bb = nodeAt(game, [2.5])!;
+  const compare = compareMatchedHands(draft, bb, "call")!;
+  assert.equal(compare.support, 1);
+  near(compare.meanAbsolute, 0.726902772, 1e-8);
+  near(compare.user, 0.36419133, 1e-8);
+  near(compare.model, 0.78591397, 1e-8);
+  assert.notEqual(compare.user, draft.frequency);
+  assert.equal(file.hands[compare.rows[0].index], "42o");
+  assert.equal(compareMatchedHands(draft, bb, "jam"), undefined);
+
+  const btn = nodeAt(game, [2.5, 10])!;
+  line.ranges = {
+    ...emptyLine(),
+    open: { AsAh: 5000 },
+    three: { KsKd: 4600 },
+    defend: { AsAh: 4000 },
+  };
+  const flat = inspect(file, line, "defend");
+  const restricted = compareMatchedHands(flat, btn, "call")!;
+  const aa = file.hands.indexOf("AA");
+  near(restricted.support, btn.share[aa], 1e-9);
+  near(restricted.user, 0.8);
+  near(
+    restricted.model,
+    btn.actions.find((a) => a.move === "call")!.probability[aa],
+  );
+  assert.deepEqual(
+    restricted.rows.map((row) => row.index),
+    [aa],
+  );
 });

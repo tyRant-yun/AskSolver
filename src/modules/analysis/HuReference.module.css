@@ -481,3 +481,17 @@ dialog.dialog:not([open]) {
   color: inherit;
   border: none;
 }
+
+.disagreements p {
+  margin-top: 5px;
+}
+.disagreements > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.disagreements button {
+  font-size: 0.9em;
+  padding: 4px 6px;
+}

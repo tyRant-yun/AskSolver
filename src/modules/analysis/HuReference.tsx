@@ -13,7 +13,9 @@ import { profileExample } from "./range-studio-profile";
 import type { StudioData } from "./studio-session";
 import { decodeHuSnapshot, huRate, nodeAt } from "./hu-reference";
 import {
+  bestMoveChanged,
   compareHuDraft,
+  compareMatchedHands,
   lineAmounts,
   matchGame,
   studioHuSelection,
@@ -21,6 +23,7 @@ import {
 } from "./hu-reference-compare";
 import type {
   HuAction,
+  HuDecision,
   HuDepth,
   HuGame,
   HuMove,
@@ -504,6 +507,7 @@ function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
                       "--mix": (frequency * 100).toFixed(2) + "%",
                     } as CSSProperties
                   }
+                  onFocus={() => pick(i)}
                   onClick={() => pick(i)}
                 >
                   <b>
@@ -565,6 +569,14 @@ function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
               )}
             </p>
           )}
+          {bestMoveChanged(node, hand) && (
+            <p className={s.warn} role="status">
+              {tr(
+                "复算后最高 EV 动作改变。这个差值受摊牌权益估计影响，不宜据此判错。",
+                "The top EV action changed on recheck. This gap is sensitive to the equity estimate and cannot establish a mistake.",
+              )}
+            </p>
+          )}
           <ValueTable
             actions={node.actions}
             hand={hand}
@@ -586,7 +598,9 @@ function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
               label={file.hands[hand]}
               hand={hand}
               caption={caption}
-              probability={action.probability[hand]}
+              node={node}
+              move={move}
+              pick={pick}
             />
           )}
           <details className={s.sources}>
@@ -624,6 +638,12 @@ function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
                   {tr(
                     "ashen · 25,000 轮公开策略。动作 EV 由本地复算，原表未提供收敛证明。复算列采用两组实体牌抽样均值。",
                     "ashen · 25,000 iterations. Locally computed action EV, no convergence certificate supplied. Recheck uses the mean of two physical samples.",
+                  )}
+                </p>
+                <p>
+                  {tr(
+                    "原表的摊牌权益存在误差。例如 K2s 对 K4o，原表为 50.706%，穷举公共牌和合法花色后为 49.386%。",
+                    "The source showdown equities have errors. For K2s vs K4o the table gives 50.706%. Exhaustive boards and legal suit combinations give 49.386%.",
                   )}
                 </p>
                 <code>
@@ -719,15 +739,36 @@ function DraftPanel({
   label,
   hand,
   caption,
-  probability,
+  node,
+  move,
+  pick,
 }: {
   draft: DraftComparison;
   demo: boolean;
   label: string;
   hand: number;
   caption: string;
-  probability: number;
+  node: HuDecision;
+  move: HuMove;
+  pick: (hand: number) => void;
 }) {
+  const probability = node.actions.find((a) => a.move === move)!.probability[
+    hand
+  ];
+  const matched = useMemo(
+    () =>
+      draft.status === "ok"
+        ? compareMatchedHands(draft, node, move)
+        : undefined,
+    [draft, node, move],
+  );
+  const pp = (v: number) => {
+    const value = Math.abs(v) * 100;
+    return (
+      (value && value < 0.005 ? "<0.01" : value.toFixed(2)) +
+      tr(" 个百分点", " pp")
+    );
+  };
   const reasons = {
     table: tr(
       "仅能核对原生单挑，六人盲位战不适用。",
@@ -784,9 +825,12 @@ function DraftPanel({
             {label} <b>{pct(actual)}</b> ·{" "}
             {actual === null
               ? tr("此手未到达", "Hand not reached")
-              : tr("比对照相差 ", "Absolute difference ") +
-                (Math.abs(actual - probability) * 100).toFixed(2) +
-                tr(" 个百分点", " pp")}
+              : Math.abs(actual - probability) <= 1e-8
+                ? tr("与对照一致", "Matches reference")
+                : (actual > probability
+                    ? tr("高于对照 ", "Above reference by ")
+                    : tr("低于对照 ", "Below reference by ")) +
+                  pp(actual - probability)}
           </p>
           <p>
             {tr(
@@ -794,6 +838,52 @@ function DraftPanel({
               "Each line uses its own prior ranges. Comparing a shared action does not grade it.",
             )}
           </p>
+          {matched && (
+            <details className={s.disagreements}>
+              <summary>
+                {tr("按共同牌类查看差异", "Compare shared hands")} ·{" "}
+                {pp(matched.meanAbsolute)}
+              </summary>
+              <p>
+                {tr("共同牌类覆盖对照的 ", "Shared hands cover ")}
+                <b>{pct(matched.support)}</b>
+                {tr(
+                  "。按对照的牌类占比重算，当前动作频率为 ",
+                  " of reference reach. Weighted by reference hand shares, this action is ",
+                )}
+                <b>{pct(matched.user)}</b>
+                {tr("，对照为 ", " vs ")}
+                <b>{pct(matched.model)}</b>
+                {tr(
+                  "。标题为逐手绝对频差的加权均值。",
+                  ". The summary is the weighted mean absolute gap.",
+                )}
+              </p>
+              {matched.rows.length > 0 && (
+                <>
+                  <p>
+                    {tr(
+                      "按占比乘绝对频差排序，选牌查看 EV。",
+                      "Ranked by share × absolute gap. Select a hand to see EV.",
+                    )}
+                  </p>
+                  <div>
+                    {matched.rows.slice(0, 5).map(({ index, delta }) => (
+                      <button
+                        key={index}
+                        type="button"
+                        aria-pressed={index === hand}
+                        onClick={() => pick(index)}
+                      >
+                        {handClasses[index].label} {delta > 0 ? "↑" : "↓"}{" "}
+                        {pp(delta)}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </details>
+          )}
         </>
       )}
     </section>
