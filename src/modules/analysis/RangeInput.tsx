@@ -24,11 +24,11 @@ import {
   weightedCombos,
 } from "./range-builder-model";
 import { prepareTuning } from "./studio-adjustment";
-import { profileAllocation, condensedFront, slowplayFor, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
+import { profileAllocation, condensedFront, defaultActionRates, slowplayFor, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
 import s from "./RangeInput.module.css";
 import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings";
 import type { AutomaticTarget, ProfileShape, ReactionShape } from "./range-studio-profile";
-import { backFromTotal, condensedBudget, type CondensedSource } from "./studio-condensed";
+import { backFromTotal, condensedBudget, totalPercent, type CondensedSource } from "./studio-condensed";
 type ProfileMode = ProfileShape | `reaction:${ReactionShape}`;
 const modeOf = (s:GeneratorSettings):ProfileMode|undefined => s.shape==="reaction" ? `reaction:${s.reactionShape??"polar"}` : s.shape==="linear"||s.shape==="polar"||s.shape==="condensed" ? s.shape : undefined;
 const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides,...(s.shape==="condensed" && {frontPct:s.frontPct,frontByHand:s.frontByHand})};
@@ -142,6 +142,34 @@ export function RangeInput({
   const [settings, setSettings] = useState<GeneratorSettings>(() =>
     initialSettings(studio?.startFit),
   );
+  function enterProfile(next: GeneratorSettings): GeneratorSettings {
+    const value = withPreferences(next);
+    const context = profile.context;
+    const frontPct = condensedFront(value, context);
+    if (frontPct === undefined || value.backCombos !== undefined || !profile.parentMass)
+      return value;
+    const unopened = !currentMass && settings.shape === "linear" && settings.upper === "15"
+      && settings.relative === undefined && !settings.basis
+      && (context?.slot === "defend" || context?.slot === "last");
+    const reopening = settings.shape === "tune" && Number(settings.upper) === center;
+    if (!unopened && !reopening) return value;
+    try {
+      const b = condensedBudget(profile, {frontPct, frontByHand:value.frontByHand});
+      // Bound just the initial suggestion. Explicit targets and sibling conflicts
+      // always go through validation. A 15% deck default can exceed an entire 3-bet.
+      const backCombos = unopened
+        ? Math.min(b.maximumBack, Math.max(0,
+            profile.parentMass * defaultActionRates(context)[context.slot] / 100 - b.minimum))
+        // Recover unpinned calls directly, even when a tiny tail would round
+        // away if we subtracted the premium mass from a total.
+        : weightedCombos(Object.fromEntries(Object.keys(b.tail).map(c => [c, weights[c] ?? 0])));
+      const basis = unopened ? "parent" : value.basis;
+      return { ...value, basis, backCombos, relative:true,
+        upper:String(totalPercent(backCombos, b, basis === "parent" ? profile.parentMass : 1326)) };
+    } catch {
+      return value; // The regular preview exposes bad inputs and disables Apply.
+    }
+  }
   // This is a private, disposable checkpoint of the generator, not the
   // persisted seat/slot range. Every clip edit reads the same checkpoint.
   const [cropSource, setCropSource] = useState<{
@@ -354,7 +382,7 @@ export function RangeInput({
       return;
     }
     const nextMode=modeOf(next), currentMode=modeOf(settings);
-    if(nextMode&&nextMode!==currentMode){setSettings(withPreferences({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?slowplayFor(profile.context):undefined}));return;}
+    if(nextMode&&nextMode!==currentMode){setSettings(enterProfile({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?slowplayFor(profile.context):undefined}));return;}
     if(nextMode&&JSON.stringify(preferencesOf(next))!==JSON.stringify(preferencesOf(settings)))profile.savePreferences(nextMode,preferencesOf(next));
     setSettings(next);
   }

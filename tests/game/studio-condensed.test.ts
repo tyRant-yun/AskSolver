@@ -22,7 +22,14 @@ import {
   readStudioFile,
 } from "../../src/modules/analysis/studio-session.ts";
 import { rememberTargets } from "../../src/modules/analysis/studio-automatic.ts";
-import { automaticSchema } from "../../src/modules/analysis/studio-profile-settings.ts";
+import {
+  automaticSchema,
+  studioModelContext,
+  profilePreferenceKey,
+} from "../../src/modules/analysis/studio-profile-settings.ts";
+import { priceForNode } from "../../src/modules/analysis/studio-generator.ts";
+import { jointStage } from "../../src/modules/analysis/studio-joint-model.ts";
+import { responseTerms } from "../../src/modules/analysis/studio-response-price.ts";
 import { capacity } from "../../src/modules/analysis/studio-line.ts";
 import {
   condensedBudget,
@@ -42,6 +49,53 @@ const suited = (label: string) =>
 const [a, b, d] = suited("AA");
 const [j, k] = suited("JJ");
 const raise: AutomaticTarget = { shape: "polar", basis: "deck", percent: 10 };
+test("HU pricing keeps BB first postflop, excludes folded blinds and never selects a trained six-seat menu", () => {
+  const hu: ProfileContext = { ...context, pair: undefined };
+  const ring: ProfileContext = { ...context, pair: ["SB", "BB"] };
+  const price = (c: ProfileContext) =>
+    priceForNode(studioModelContext(c, true), c);
+  const huCall = price(hu);
+  assert.deepEqual(huCall, {
+    invested: 100,
+    callTo: 250,
+    minimum: 400,
+    raiseTo: 1000,
+    dead: 0,
+    stack: 10000,
+    oop: true,
+  });
+  assert.equal(responseTerms(huCall).odds, 1.5 / 5);
+  assert.equal(responseTerms(price(context)).odds, 1.5 / 5.5);
+  assert.equal(price(ring).oop, false);
+  assert.equal(price({ ...hu, slot: "defend" }).oop, false);
+  assert.equal(price({ ...ring, slot: "defend" }).oop, true);
+  assert.equal(responseTerms(price({ ...hu, slot: "defend" })).odds, 7.5 / 20);
+  assert.notEqual(
+    profilePreferenceKey(hu, "condensed"),
+    profilePreferenceKey(ring, "condensed"),
+  );
+  assert.equal(jointStage(studioModelContext(hu, true)), undefined);
+  assert.equal(jointStage(studioModelContext(context, true)), "facing-open");
+  const sizes = { ...context.sizes, open: "3", three: "9", four: "20.7" };
+  assert.equal(
+    jointStage(studioModelContext({ ...hu, sizes }, true)),
+    undefined,
+  );
+  assert.equal(
+    jointStage(studioModelContext({ ...ring, sizes }, true)),
+    "facing-open",
+  );
+  assert.equal(
+    jointStage(
+      studioModelContext({ ...ring, sizes: { ...sizes, stack: "99" } }, true),
+    ),
+    undefined,
+  );
+  assert.throws(
+    () => studioModelContext({ ...context, table: "hu" }),
+    /context/,
+  );
+});
 function target(
   s: CondensedSource,
   frontPct: number,
@@ -190,6 +244,56 @@ test("caps reject conflicts, keep an unmodelled remainder, preserve very small t
       },
     }).success,
   );
+});
+
+test("premium-only parents never need a fabricated tail or an automatic raise to close the budget", () => {
+  const parent = { [a]: 2400, [b]: 4500 };
+  const s = { parent, capacity: parent };
+  const parentMass = weightedCombos(parent);
+  const t = target(s, 12, 0, { AA: 5 });
+  const bgt = condensedBudget(s, { frontPct: 12, frontByHand: { AA: 5 } });
+  close(bgt.unassigned, 0.6555);
+  assert.equal(bgt.maximumBack, 0);
+  const single = profileAllocation({ ...t, ...s, parentMass, context });
+  assert.deepEqual(single.weights, { [a]: 120, [b]: 225 });
+  assert.throws(
+    () =>
+      profileAllocation({ ...target(s, 5, 1e-20), ...s, parentMass, context }),
+    /front-capacity/,
+  );
+  const response = { ...raise, basis: "parent" as const, percent: 0 };
+  const noRaise = automaticDecision(parent, context, {
+    call: t,
+    raise: response,
+  });
+  assert.deepEqual(noRaise.call, single.weights);
+  assert.deepEqual(noRaise.raise, {});
+  const partial = automaticDecision(parent, context, {
+    call: t,
+    raise: { ...response, percent: 20 },
+  });
+  assert.deepEqual(partial.call, single.weights);
+  close(partial.raise[a], 480);
+  close(partial.raise[b], 900);
+  const locked = {
+    ...s,
+    locks: {
+      [a]: [0, 0] as [number, number],
+      [b]: [70, 30] as [number, number],
+    },
+  };
+  const explicit = automaticDecision(
+    parent,
+    context,
+    {
+      call: target(locked, 5, 0),
+      raise: { ...response, percent: (100 * 0.135) / parentMass },
+    },
+    {},
+    locked.locks,
+  );
+  assert.deepEqual(explicit.call, { [b]: 3150 });
+  assert.deepEqual(explicit.raise, { [b]: 1350 });
 });
 
 test("linked orders, explicit locks, legacy and new snapshots survive a JSON and Studio file round trip", () => {

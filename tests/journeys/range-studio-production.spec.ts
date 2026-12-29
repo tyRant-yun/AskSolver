@@ -115,6 +115,67 @@ test("condensed tail stays fixed after a per-hand edit, a reload and a denominat
     for(const c of h.combos)expect(max[c]).toBe(10000);
 });
 
+test("condensed small parents start in reach units and cannot silently absorb a manual 4-bet",async({page},info)=>{
+  const data=blankStudio(["BTN","BB"]);
+  data.sizes={stack:"100",open:"2.5",three:"10",four:"24"};
+  data.ranges.open={AsAh:2400,AdAc:900,KsKh:7700,JsJh:9000,TsTh:4000};
+  data.ranges.three={AsAh:1000,AdAc:2000,KsKh:7000,JsJh:9000,TsTh:1000};
+  data.ranges.four={AsAh:2300};
+  const key=pairKey(data.pair);
+  await page.addInitScript(({key,data,lastPairKey})=>{
+    if(localStorage.getItem(key))return;
+    localStorage.setItem(key,JSON.stringify(data));
+    localStorage.setItem(lastPairKey,JSON.stringify(data.pair));
+  },{key,data,lastPairKey});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const current=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const button=(name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const front=page.getByLabel("前段保留",{exact:true});
+  const tail=page.getByLabel("后段组合数",{exact:true});
+  const start=async(name:RegExp)=>{
+    const rail=page.getByRole("complementary");
+    await rail.getByRole("button",{name:/^BB 3-bet/}).click({timeout:8000});
+    await rail.getByRole("button",{name:/^BTN 4-bet/}).click({timeout:8000});
+    await rail.getByRole("button",{name}).click({timeout:8000});
+    await button("生成范围").click();
+    await button("凝聚防守").click();
+  };
+  const last=/^BB 跟注 .*面对 4-bet/;
+  await start(last);
+  await expect(front).toHaveValue("18");
+  await expect(tail).toHaveValue("0.46");
+  await expect(button("上游范围")).toHaveAttribute("aria-pressed","true");
+  await button(/^应用到 BB/).click();
+  const saved=(await current()).ranges.last;
+  expect(saved.AsAh).toBe(180);
+  expect(saved.AdAc).toBe(360);
+  expect(saved.KsKh).toBe(1260);
+  await page.reload();
+  await start(last);
+  await expect(tail).toHaveValue("0.46");
+  await front.fill("8");
+  await expect(tail).toHaveValue("0.46");
+  await button(/^应用到 BB/).click();
+  const changed=(await current()).ranges.last;
+  expect(changed.AsAh).toBe(80);
+  expect(changed.JsJh).toBeCloseTo(saved.JsJh,8);
+  expect(changed.TsTh??0).toBeCloseTo(saved.TsTh??0,8);
+  await start(/^BTN 跟注 .*面对 3-bet/);
+  await expect(front).toHaveValue("12");
+  await expect(page.getByText(/AsAh 与手工份额冲突/)).toBeVisible();
+  await expect(button(/^应用到 BTN/)).toBeDisabled();
+  await page.screenshot({path:info.outputPath("manual-conflict.png")});
+  const prior=await tail.inputValue();
+  await front.fill("4");
+  await expect(tail).toHaveValue(prior);
+  await button(/^应用到 BTN/).click();
+  const result=await current();
+  expect(result.ranges.four).toEqual(data.ranges.four);
+  expect(result.ranges.defend.AsAh).toBe(96);
+  expect(result.ranges.defend.AdAc).toBe(36);
+});
+
 const maxError=(a:RangeWeights,b:RangeWeights)=>Math.max(...allCombos.map(c=>Math.abs((a[c]??0)-(b[c]??0))));
 for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",1000,760]] as const){
  test(`direct continuing range split, persistent parameters and user entry point (${locale} ${width})`,async({page},testInfo)=>{

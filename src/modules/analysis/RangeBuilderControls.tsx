@@ -445,6 +445,7 @@ export function GeneratorControls({
                 : setupLabel("当前动作范围为空，从本席上游到达范围裁剪。")
               : linked && "method" in linked && linked.method === "studio-generator/1"
                 ? tr("沿用节点精调，仅改总量。请到联合编辑切换形态。","Keeps this node’s tuning. Change the total here or the shape in Joint edit.")
+              : budget ? tr("启发式 · 前段按来源固定，改总量只调后段", "Heuristic · premiums fixed to reach, total changes tail")
               : linked ? tr("自动跟注与反击按目标联合分配", "Call and raise targets allocated together")
               : continuous && !profile?.context ? tr("全牌模板 · 未假设位置或行动线", "Full deck · no assumed position or action line")
               : continuous ? tr("逐手混频 · 启发式", "Mixed frequencies · heuristic") : modes.find(([key]) => shape === key)?.[2]}
