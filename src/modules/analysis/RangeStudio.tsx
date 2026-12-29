@@ -17,6 +17,7 @@ import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
 import { RangeDecisionEditor } from "./RangeDecisionEditor";
+import { HuReferenceButton } from "./HuReference";
 import { SixmaxStudy } from "./SixmaxStudy";
 import { lineDecision, type DecisionRequest } from "./studio-decision-plan";
 import { sceneError } from "./studio-scene";
@@ -205,6 +206,7 @@ function LineWorkspace({ configuration, initial, warning }: {
   const fitGuide = useRef<HTMLDialogElement>(null);
   const [fitRequest, setFitRequest] = useState(0);
   const [joint, setJoint] = useState(false);
+  const [huStudy, setHuStudy] = useState(false);
   const [sixStudy, setSixStudy] = useState(false);
   const [isPreview, setPreview] = useState(false);
   const [incoming, setIncoming] = useState<StudioData[]>();
@@ -243,7 +245,7 @@ function LineWorkspace({ configuration, initial, warning }: {
   const node = reactionSlots(slot);
   const locked = node && data.automatic?.[node.call]?.locks;
   const actor = seat + (node?.call === "call" ? tr(" 面对开池", " vs open") : tr(" 面对 3-bet", " vs 3-bet"));
-  const blocked = sending || joint || sixStudy || isPreview || anchorTarget !== undefined || !!incoming;
+  const blocked = sending || joint || huStudy || sixStudy || isPreview || anchorTarget !== undefined || !!incoming;
   function replaceLine(next: StudioData, invalid = false, step?: SceneStep) {
     setFitRequest(0);
     const restored = restoreTargets(next);
@@ -761,6 +763,11 @@ function LineWorkspace({ configuration, initial, warning }: {
                   </div>
                 ))}
             </div>
+            {!pair && (
+              <div className={s.suggest}>
+                <HuReferenceButton line={data} disabled={blocked} onToggle={setHuStudy} />
+              </div>
+            )}
             <div className={s.suggest}>
               <button type="button" disabled={blocked} onClick={()=>setSixStudy(true)}
                 title={tr("100 bb · BTN 对 BB · 翻后过牌摊牌，仅供研究","100 bb · BTN vs BB · Forced checkdown, research only")}>

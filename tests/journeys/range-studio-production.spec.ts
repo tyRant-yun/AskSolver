@@ -1553,3 +1553,202 @@ test("line choices leave room for the native arrow in both languages", async ({ 
     await scene.getByRole("button", { name: en ? "Close" : "关闭", exact: true }).click();
   }
 });
+
+test("HU comparison · published sizes, conditional rates, independent model and an untouched draft", async ({page},info)=>{
+  await page.setViewportSize({width:1366,height:850});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const btn=(name:string)=>page.getByRole("button",{name,exact:true});
+  await btn("启发式行动线示例").click();
+  const saved=()=>page.evaluate(key=>localStorage.getItem(key),pairKey());
+  await expect.poll(async()=>Boolean((await saved())?.includes("range-profile-demo"))).toBe(true);
+  const before=await saved();
+  await btn("HU 翻前对照").click();
+  const dialog=page.getByRole("dialog",{name:"HU 翻前对照"});
+  const actions=dialog.getByRole("group",{name:"选择矩阵动作"});
+  const grid=dialog.getByRole("group",{name:"169 类手牌"});
+  const table=dialog.getByRole("table");
+  await expect(grid.getByRole("button")).toHaveCount(169);
+  await expect(dialog.getByText(/2.5 bb 开池未收录/)).toBeVisible();
+  await expect(btn("定位当前草稿动作")).toBeDisabled();
+  await expect(actions.getByRole("button",{name:/开池至 2 /})).toContainText("13.55%");
+  await page.screenshot({path:info.outputPath("public-root.png")});
+  await btn("查看下一决策 →").click();
+  await expect(actions.getByRole("button",{name:/^跟注/})).toContainText("76.79%");
+  await actions.getByRole("button",{name:/3-bet · 6 /}).click();
+  await btn("查看下一决策 →").click();
+  await actions.getByRole("button",{name:/4-bet · 14 /}).click();
+  await btn("查看下一决策 →").click();
+  await expect(actions.getByRole("button")).toHaveCount(2);
+  await expect(dialog.getByText(/局部策略可能很不稳定/)).toBeVisible();
+  await expect(table.getByRole("row").nth(1)).toContainText("-6.000");
+  await dialog.getByText("来源、假设与误差").click();
+  await expect(dialog.getByText(/MIT · © 2026 ashen/)).toBeVisible();
+  await page.screenshot({path:info.outputPath("public-rare.png")});
+  await btn("50 bb").click();
+  await expect(dialog.getByText("50 bb 缺少公开表")).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await btn("查看 50 bb 单尺度模型").click();
+  await expect(dialog.getByText(/当前深度不同/)).toBeVisible();
+  await btn("100 bb").click();
+  await btn("定位当前草稿动作").click();
+  await expect(dialog.getByText(/当前 HU 草稿/)).toBeVisible();
+  await expect(dialog.getByText("58%",{exact:true})).toBeVisible();
+  await expect(actions.getByRole("button",{name:/开池至 2.5/})).toContainText("58.73%");
+  await btn("查看下一决策 →").click();
+  await expect(table).toContainText("5.767");
+  await expect(dialog.getByText("36.4%",{exact:true})).toBeVisible();
+  await page.screenshot({path:info.outputPath("draft-vs-single.png")});
+  await grid.getByRole("button").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(grid.getByRole("button",{name:/^AKs /})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await saved()).toBe(before);
+  await btn("六人桌").click();
+  await expect(btn("HU 翻前对照")).toHaveCount(0);
+});
+
+test("HU comparison · English screen rejects corrupt assets, restores only the requested source",async({page},info)=>{
+  await page.setViewportSize({width:1000,height:720});
+  await page.goto("/solver/real/range-studio");
+  await page.locator(".product-language-select").selectOption("en");
+  const published=/\/published-100[^/]*\.json(?:\?.*)?$/;
+  await page.route(published,r=>r.fulfill({status:200,body:"{}"}));
+  await page.getByRole("button",{name:"HU preflop comparison",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"HU preflop comparison"});
+  const btn=(name:string)=>dialog.getByRole("button",{name,exact:true});
+  await expect(dialog.getByRole("alert")).toContainText("Missing or unverified");
+  await expect(dialog.getByRole("table")).toHaveCount(0);
+  await page.unroute(published);
+  await btn("Retry verification").click();
+  await expect(dialog.getByRole("table")).toBeVisible();
+  await btn("20 bb").click();
+  await expect(dialog.getByRole("group",{name:"Matrix action"})).toContainText("67.88%");
+  await btn("Single-size model").click();
+  await dialog.getByLabel("Single-size line").selectOption("2.5");
+  await btn("Compare heuristic example").click();
+  await btn("Next decision →").click();
+  await expect(dialog.getByRole("table")).toContainText("3-bet · 7");
+  await expect(dialog.getByText(/Heuristic example · Call/)).toBeVisible();
+  await page.screenshot({path:info.outputPath("english-20.png")});
+  const overflow=()=>dialog.evaluate(el=>[el,...el.querySelectorAll("table,[role=group],section")].filter(v=>v.scrollWidth>v.clientWidth+2).map(v=>v.tagName+":"+v.scrollWidth+"/"+v.clientWidth));
+  expect(await overflow()).toEqual([]);
+  await page.setViewportSize({width:760,height:780});
+  expect(await overflow()).toEqual([]);
+  await btn("Close HU comparison").click();
+});
+
+test("HU comparison · available from the solver library with no candidate package",async({page},info)=>{
+  await page.goto("/solver/real?new=1&library=1");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  await page.getByRole("tab",{name:/来源/}).click();
+  await page.getByRole("button",{name:"HU 翻前对照",exact:true}).click();
+  await expect(page.getByRole("table",{name:"逐手动作净收益"})).toBeVisible();
+  await page.screenshot({path:info.outputPath("library.png")});
+  const cells=page.getByRole("group",{name:"169 类手牌"}).getByRole("button");
+  await expect(cells).toHaveCount(169);
+  const clipped=()=>cells.evaluateAll(nodes=>nodes.filter(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.width<22||el.scrollWidth>el.clientWidth+1||[...el.children].some(c=>c.scrollWidth>c.clientWidth+1);
+  }).map(el=>el.textContent));
+  expect((await clipped()).length).toBe(0);
+  expect(await cells.evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).backgroundColor)).size)).toBeGreaterThan(5);
+  await page.getByRole("button",{name:"关闭 HU 对照"}).click();
+  await expect(page.getByRole("button",{name:/HU 翻前参考 V1/})).toBeVisible();
+});
+
+test("HU comparison · an absent local candidate stays unavailable after viewing the offline table", async({page},info)=>{
+  // Keep the real clean-install failure. On a workstation with this optional
+  // candidate installed, simulate only its absence, never the comparison data.
+  await page.route("**/api/analysis/call",async route=>{
+    if (route.request().postDataJSON()?.tool!=="real_preflop_query") return route.continue();
+    const response=await route.fetch();
+    const body=await response.json();
+    if(!body.ok)return route.fulfill({response});
+    return route.fulfill({json:{ok:false,code:"VALIDATION_ERROR",message:"未安装 HU 候选包",retryable:false}});
+  });
+  await page.goto("/solver/real?preflop=hu-v1");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const source=page.getByRole("combobox",{name:"翻前来源"});
+  await expect(source).toHaveValue("hu-v1");
+  const action=page.getByRole("button",{name:"HU 翻前对照",exact:true});
+  await expect(action).toBeVisible();
+  await page.screenshot({path:info.outputPath("missing-candidate.png")});
+  await expect(page.locator(".hu-main-matrix:visible")).toHaveCount(0);
+  await action.click();
+  const table=page.getByRole("table",{name:"逐手动作净收益"});
+  await expect(table).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(source).toHaveValue("hu-v1");
+  await expect(table).toHaveCount(0);
+  await expect(action).toBeVisible();
+});
+
+test("HU condensed · independent order, premium overrides and the fixed tail survive a real HU reopen",async({page},info)=>{
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const data=blankStudio();
+  data.ranges={open:{AsAh:10000,AdAc:5000,QsJh:6000},call:{},three:{},defend:{},four:{},last:{}};
+  const key=pairKey();
+  const b=(name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const stored=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const reset=async()=>{
+    await page.evaluate(({key,data,lastPairKey})=>{
+      localStorage.setItem(key,JSON.stringify(data));
+      localStorage.removeItem(lastPairKey);
+    },{key,data,lastPairKey});
+    await page.reload();
+    await expect(b("HU 翻前对照")).toBeVisible();
+  };
+  const tail=page.getByLabel("后段组合数",{exact:true});
+  const front=page.getByLabel("前段保留",{exact:true});
+  async function edit(slot:"call"|"three"){
+    const call=slot==="call";
+    await page.getByRole("complementary").getByRole("button",{name:call?/^BB 跟注 .*面对开池/:/^BB 3-bet/}).click();
+    await b("生成范围").click();
+    await b(call?"凝聚防守":"极化").click();
+  }
+  async function apply(slot:"call"|"three",linked=false){
+    await edit(slot);
+    if(slot==="call"){
+      await front.fill("5");
+      await tail.fill("310.12345");
+    }else await page.getByRole("spinbutton",{name:/目标覆盖率/}).fill("9.6");
+    await b(linked?"应用跟注与反击":/^应用到 BB/).click();
+    await expect.poll(async()=>Object.keys((await stored()).ranges[slot]).length).toBeGreaterThan(0);
+  }
+  await reset();
+  await apply("call");
+  await apply("three",true);
+  const forward=await stored();
+  expect(forward.pair).toBeUndefined();
+  expect(forward.ranges.call.AsAh).toBe(500);
+  expect(forward.ranges.open).toEqual(data.ranges.open);
+  expect(forward.automatic?.call?.call?.backCombos).toBe(310.12345);
+  await reset();
+  await apply("three");
+  await apply("call",true);
+  const reverse=await stored();
+  expect(reverse.ranges).toEqual(forward.ranges);
+  await page.reload();
+  await edit("call");
+  await expect(tail).toHaveValue("310.12345");
+  await front.fill("12.5");
+  await page.locator("[data-condensed] summary").first().click();
+  await page.getByLabel("AA 前段保留",{exact:true}).fill("2");
+  await expect(tail).toHaveValue("310.12345");
+  await page.screenshot({path:info.outputPath("hu-tail.png")});
+  await b("应用跟注与反击").click();
+  const after=await stored();
+  expect(after.ranges.call.AsAh).toBe(200);
+  expect(after.ranges.call.KsKh).toBe(1250);
+  for(const h of handClasses.filter(h=>!["AA","KK","QQ","AKs","AKo"].includes(h.label)))
+    for(const c of h.combos)expect(after.ranges.call[c]).toBe(forward.ranges.call[c]);
+  expect(after.ranges.open).toEqual(data.ranges.open);
+  await page.reload();
+  await edit("call");
+  await expect(tail).toHaveValue("310.12345");
+  await expect(front).toHaveValue("12.5");
+  expect((await stored()).ranges).toEqual(after.ranges);
+});

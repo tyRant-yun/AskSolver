@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionLineReach } from "./action-line-reach";
 import { preflopSourceNames, samePreflopSource } from "./preflop-study";
+import { HuReferenceButton } from "./HuReference";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
 import { usePreflopStudy } from "./use-preflop-study";
 import { callAnalysis, connectAnalysis } from "./client";
@@ -279,6 +280,26 @@ function PreflopSourceWorkbench({
               </select>
             </label>
           ),
+          unavailable: main.error ? (
+            <section className="hu-empty" data-hu-unavailable>
+              <strong>
+                {isSetupEnglish()
+                  ? "The selected HU candidate could not be read."
+                  : "无法读取所选 HU 候选包"}
+              </strong>
+              <p>
+                {isSetupEnglish()
+                  ? "No frequencies or EV are available. You can inspect a separate offline model without changing the selected source."
+                  : "当前没有频率或 EV 数据。可查看独立的离线对照，所选来源保持不变。"}
+              </p>
+              <HuReferenceButton />
+              {path.length > 0 && (
+                <button type="button" onClick={() => navigate([])}>
+                  {isSetupEnglish() ? "Return to root" : "回到起点"}
+                </button>
+              )}
+            </section>
+          ) : undefined,
           sourceNote: isSetupEnglish()
             ? candidate
               ? "HU candidate · depth and rake unknown · no grading"
@@ -286,8 +307,11 @@ function PreflopSourceWorkbench({
             : candidate
               ? "研究候选 · 配置未核验 · 不用于评分（深度与抽水未知）"
               : "单挑 100bb · 零抽水假设 · 研究候选，非评分标准",
-          nodeTitle:
-            node?.status === "flop"
+          nodeTitle: main.error
+            ? isSetupEnglish()
+              ? "Unavailable"
+              : "来源不可用"
+            : node?.status === "flop"
               ? "等待翻牌"
               : node?.status === "fold"
                 ? "弃牌结束"

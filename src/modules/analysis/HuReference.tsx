@@ -1,0 +1,801 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
+import { DialogPage } from "../../shared/DialogPage";
+import { handClasses } from "../study/domain";
+import { tr } from "./studio-scene";
+import { profileExample } from "./range-studio-profile";
+import type { StudioData } from "./studio-session";
+import { decodeHuSnapshot, huRate, nodeAt } from "./hu-reference";
+import {
+  compareHuDraft,
+  lineAmounts,
+  matchGame,
+  studioHuSelection,
+  type DraftComparison,
+} from "./hu-reference-compare";
+import type {
+  HuAction,
+  HuDepth,
+  HuGame,
+  HuMove,
+  HuSnapshot,
+  HuSource,
+} from "./hu-reference-types";
+import published100 from "./hu-data/published-100.json?url";
+import published20 from "./hu-data/published-20.json?url";
+import single100 from "./hu-data/single-100.json?url";
+import single50 from "./hu-data/single-50.json?url";
+import single20 from "./hu-data/single-20.json?url";
+import license from "./hu-data/ashen-LICENSE.txt?raw";
+import s from "./HuReference.module.css";
+
+const assets: Record<HuSource, Partial<Record<HuDepth, string>>> = {
+  published: { 20: published20, 100: published100 },
+  single: { 20: single20, 50: single50, 100: single100 },
+};
+const seats = ["BTN/SB", "BB"];
+const title = () => tr("HU 翻前对照", "HU preflop comparison");
+const pct = (x: number | null, places = 2) => {
+  if (x === null) return "—";
+  if (x === 0 || x === 1) return x * 100 + "%";
+  const rounded = Number((x * 100).toFixed(places));
+  if (rounded >= 100) return ">" + (100 - 10 ** -places).toFixed(places) + "%";
+  if (!rounded) return "<" + (10 ** -places).toFixed(places) + "%";
+  return rounded + "%";
+};
+const reachText = (p: number) =>
+  p > 0 && p < 1e-5 ? (p * 100).toExponential(2) + "%" : pct(p, 4);
+const bb = (v: number) =>
+  Math.abs(v) > 0 && Math.abs(v) < 0.001
+    ? v < 0
+      ? ">−0.001"
+      : "<0.001"
+    : v.toFixed(3);
+function word(move: HuMove, path: HuMove[], depth: number) {
+  if (move === "jam") return tr("全下 ", "Jam ") + depth;
+  if (move === "fold") return tr("弃牌", "Fold");
+  if (move === "limp") return tr("平跟入池", "Limp");
+  if (move === "check") return tr("过牌", "Check");
+  if (move === "call") return tr("跟注", "Call");
+  const raises = path.filter((a) => typeof a === "number").length;
+  return (
+    (!raises
+      ? path.length
+        ? tr("隔离加注至 ", "Isolate to ")
+        : tr("开池至 ", "Open to ")
+      : raises === 1
+        ? "3-bet · "
+        : "4-bet · ") + move
+  );
+}
+const defaultMove = (g: HuGame, depth: number) =>
+  g.sizes?.open ?? (depth === 20 ? 3 : 2);
+
+export function HuReferenceButton({
+  line,
+  disabled,
+  onToggle,
+}: {
+  line?: StudioData;
+  disabled?: boolean;
+  onToggle?: (open: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const toggle = (v: boolean) => {
+    setOpen(v);
+    onToggle?.(v);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        disabled={disabled && !open}
+        onClick={() => toggle(true)}
+        title={tr(
+          "查看公开表与单尺度模型，不会改写范围",
+          "Read-only public tables and single-size models",
+        )}
+      >
+        {title()}
+      </button>
+      {open && <HuViewer line={line} close={() => toggle(false)} />}
+    </>
+  );
+}
+function HuViewer({ line, close }: { line?: StudioData; close: () => void }) {
+  const stack = line && lineAmounts(line).stack;
+  const [depth, setDepth] = useState<HuDepth>(
+    stack === 20 || stack === 50 ? stack : 100,
+  );
+  const [model, setModel] = useState<HuSource>("published");
+  const [revision, retry] = useState(0);
+  return (
+    <DialogPage title={title()} onBack={close} className={s.dialog}>
+      <header className={s.head}>
+        <div>
+          <h2>{title()}</h2>
+          <span>{tr("离线 · 只读", "Offline · read only")}</span>
+        </div>
+        <button
+          type="button"
+          onClick={close}
+          aria-label={tr("关闭 HU 对照", "Close HU comparison")}
+        >
+          {tr("关闭", "Close")} ×
+        </button>
+      </header>
+      <div className={s.body}>
+        <div className={s.bar}>
+          <div
+            className={s.segment}
+            role="group"
+            aria-label={tr("对照来源", "Comparison source")}
+          >
+            <button
+              type="button"
+              aria-pressed={model === "published"}
+              onClick={() => setModel("published")}
+            >
+              {tr("公开表 · ashen", "Public · ashen")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={model === "single"}
+              onClick={() => setModel("single")}
+            >
+              {tr("单尺度模型", "Single-size model")}
+            </button>
+          </div>
+          <div
+            className={s.segment}
+            role="group"
+            aria-label={tr("双方初始筹码", "Starting stacks")}
+          >
+            {([100, 50, 20] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={depth === d}
+                onClick={() => setDepth(d)}
+              >
+                {d} bb
+              </button>
+            ))}
+          </div>
+          <span className={s.terms}>
+            {tr(
+              "单挑 · 0.5 / 1 bb · 无前注、无抽水 · 金额均为加注至 bb",
+              "HU · 0.5 / 1 bb · No ante or rake · Raises to bb",
+            )}
+          </span>
+        </div>
+        <p className={s.scope}>
+          {model === "published"
+            ? tr(
+                "可平跟入池，多尺度，普通 4-bet 后仅弃或跟。",
+                "Limp and multiple sizes allowed. Fold or call after a 4-bet.",
+              )
+            : tr(
+                "独立求解，不可平跟入池，4-bet 后允许全下。",
+                "Independent solution. No limp. The BB may shove over a 4-bet.",
+              )}{" "}
+          {tr(
+            "翻后强制过牌至摊牌，EV 为模型估计，不用于评分。",
+            "Postflop play is a forced checkdown. EV is a model estimate. No grading.",
+          )}
+        </p>
+        {assets[model][depth] ? (
+          <Receipt
+            key={model + depth + "-" + revision}
+            line={line}
+            model={model}
+            depth={depth}
+            retry={() => retry((x) => x + 1)}
+          />
+        ) : (
+          <div className={s.unavailable} role="status">
+            <h3>{tr("50 bb 缺少公开表", "No public 50 bb table")}</h3>
+            <p>
+              {tr(
+                "未用其他深度代替。可查看 50 bb 单尺度模型，行动菜单与公开表不同。",
+                "No other depth was substituted. The 50 bb single-size model uses a different action menu.",
+              )}
+            </p>
+            <button type="button" onClick={() => setModel("single")}>
+              {tr("查看 50 bb 单尺度模型", "View 50 bb single-size model")}
+            </button>
+          </div>
+        )}
+      </div>
+    </DialogPage>
+  );
+}
+function Receipt({
+  line,
+  model,
+  depth,
+  retry,
+}: {
+  line?: StudioData;
+  model: HuSource;
+  depth: HuDepth;
+  retry: () => void;
+}) {
+  const [file, setFile] = useState<HuSnapshot>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    void (async () => {
+      const response = await fetch(assets[model][depth]!, {
+        signal: abort.signal,
+        mode: "same-origin",
+        redirect: "error",
+      });
+      if (!response.ok) throw Error("hu-asset");
+      const snapshot = await decodeHuSnapshot(
+        await response.text(),
+        model,
+        depth,
+      );
+      if (!abort.signal.aborted) setFile(snapshot);
+    })().catch(() => {
+      if (!abort.signal.aborted) setFailed(true);
+    });
+    return () => abort.abort();
+  }, [model, depth]);
+  if (failed)
+    return (
+      <div role="alert" className={s.unavailable}>
+        <p>
+          {tr(
+            "此版本的数据缺失或校验失败，未改用其他来源。",
+            "Missing or unverified comparison data. No other source was loaded.",
+          )}
+        </p>
+        <button type="button" onClick={retry}>
+          {tr("重新校验", "Retry verification")}
+        </button>
+      </div>
+    );
+  if (!file)
+    return (
+      <p role="status">{tr("正在核对内置数据…", "Verifying local data…")}</p>
+    );
+  return <Explorer line={line} file={file} />;
+}
+
+function exampleFor(game: HuGame, depth: HuDepth): StudioData | undefined {
+  if (!game.sizes) return;
+  const { open, three, four } = game.sizes;
+  const sizes = {
+    open: String(open),
+    three: String(three),
+    four: String(four),
+    stack: String(depth),
+  };
+  return {
+    slot: "open",
+    sizes,
+    anchors: {},
+    ranges: profileExample(undefined, sizes),
+  };
+}
+function Explorer({ file, line }: { file: HuSnapshot; line?: StudioData }) {
+  const { depth, model } = file;
+  const targeted = line && matchGame(line, file);
+  const [game, setGame] = useState(
+    targeted ?? file.games.find((g) => g.sizes?.open === 2.5) ?? file.games[0],
+  );
+  const [path, setPath] = useState<HuMove[]>([]);
+  const [move, setMove] = useState<HuMove>(() => defaultMove(game, depth));
+  const [hand, pick] = useState(0);
+  const [demo, setDemo] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const example = useMemo(
+    () => (demo ? exampleFor(game, depth) : undefined),
+    [demo, game, depth],
+  );
+  const comparison = example ?? line;
+  const node = nodeAt(game, path)!;
+  const action = node.actions.find((a) => a.move === move)!;
+  const child = nodeAt(game, [...path, move]);
+  const nextPossible =
+    typeof move === "number" || move === "jam" || move === "limp";
+  const stats = huRate(node, action);
+  const draft = useMemo(
+    () =>
+      comparison
+        ? compareHuDraft(comparison, file, game, node, move)
+        : undefined,
+    [comparison, file, game, node, move],
+  );
+  const focus = line && targeted && studioHuSelection(line);
+  const available =
+    focus &&
+    targeted &&
+    nodeAt(targeted, focus.path)?.actions.some((a) => a.move === focus.move);
+  const caption = word(move, path, depth);
+  const navigate = (next: HuMove[]) => {
+    const entry = nodeAt(game, next);
+    if (!entry) return;
+    setPath(next);
+    setMove(
+      !next.length
+        ? defaultMove(game, depth)
+        : (entry.actions.find((a) => a.move === "call")?.move ??
+            entry.actions[0].move),
+    );
+  };
+  function keys(e: KeyboardEvent<HTMLDivElement>) {
+    const dir: Record<string, number> = {
+      ArrowUp: -13,
+      ArrowDown: 13,
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      Home: -hand,
+      End: 168 - hand,
+    };
+    if (!Object.hasOwn(dir, e.key)) return;
+    e.preventDefault();
+    const next = Math.max(0, Math.min(hand + dir[e.key], 168));
+    pick(next);
+    ref.current
+      ?.querySelectorAll("button")
+      [next]?.focus({ preventScroll: true });
+  }
+  return (
+    <>
+      <div className={s.controls}>
+        {game.sizes && (
+          <label>
+            {tr("开池 / 3-bet / 4-bet 至", "Open / 3-bet / 4-bet to")}
+            <select
+              aria-label={tr("单尺度行动线", "Single-size line")}
+              value={game.sizes.open}
+              onChange={(e) => {
+                const g = file.games.find(
+                  (x) => x.sizes?.open === Number(e.target.value),
+                )!;
+                setGame(g);
+                setPath([]);
+                setMove(defaultMove(g, depth));
+              }}
+            >
+              {file.games.map((g) => (
+                <option key={g.sizes!.open} value={g.sizes!.open}>
+                  {g.sizes!.open} → {g.sizes!.three} → {g.sizes!.four} bb
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {line && (
+          <button
+            type="button"
+            disabled={!available}
+            onClick={() => {
+              if (targeted && focus && available) {
+                setDemo(false);
+                setGame(targeted);
+                setPath(focus.path);
+                setMove(focus.move);
+              }
+            }}
+          >
+            {tr("定位当前草稿动作", "Find draft action")}
+          </button>
+        )}
+        {game.sizes && (
+          <button
+            type="button"
+            aria-pressed={demo}
+            onClick={() => setDemo(!demo)}
+          >
+            {tr("对照同尺度启发式示例", "Compare heuristic example")}
+          </button>
+        )}
+        {model === "published" && (
+          <small>
+            {tr(
+              "2.5 bb 开池未收录。2 和 3 bb 开池可沿树查看到底。",
+              "No 2.5 bb open. All continuations are available for 2 and 3 bb opens.",
+            )}
+          </small>
+        )}
+      </div>
+      <div
+        className={s.trail}
+        role="group"
+        aria-label={tr("已选公开行动", "Selected public actions")}
+      >
+        <button type="button" onClick={() => navigate([])}>
+          {tr("起点", "Start")}
+        </button>
+        {path.map((m, i) => (
+          <button
+            type="button"
+            key={i}
+            onClick={() => navigate(path.slice(0, i + 1))}
+          >
+            {seats[i % 2]} · {word(m, path.slice(0, i), depth)}
+          </button>
+        ))}
+        <strong>
+          {seats[path.length % 2]} {tr("行动", "to act")}
+        </strong>
+        <span>
+          {tr("节点到达", "Node reach")} <b>{reachText(node.reach)}</b>
+        </span>
+      </div>
+      <div
+        className={s.actions}
+        role="group"
+        aria-label={tr("选择矩阵动作", "Matrix action")}
+      >
+        {node.actions.map((a) => (
+          <button
+            type="button"
+            key={a.move}
+            aria-pressed={a === action}
+            onClick={() => setMove(a.move)}
+          >
+            <span>{word(a.move, path, depth)}</span>
+            <strong>{pct(huRate(node, a).joint)}</strong>
+          </button>
+        ))}
+      </div>
+      <section className={s.workspace}>
+        <div className={s.map}>
+          <div className={s.subhead}>
+            <h3>
+              {caption} · {tr("逐手频率", "By hand")}
+            </h3>
+            {child ? (
+              <button
+                type="button"
+                className={s.next}
+                onClick={() => navigate(child.path)}
+              >
+                {tr("查看下一决策", "Next decision")} →
+              </button>
+            ) : (
+              <small>
+                {nextPossible
+                  ? tr("后续未收录", "Continuation not included")
+                  : tr("此动作结束决策", "Terminal action")}
+              </small>
+            )}
+          </div>
+          <div
+            ref={ref}
+            className={s.matrix}
+            onKeyDown={keys}
+            role="group"
+            aria-label={tr("169 类手牌", "169 starting hands")}
+          >
+            {file.hands.map((label, i) => {
+              const frequency = action.probability[i];
+              const alert = node.actions.some(
+                (a) =>
+                  a.second && Math.abs(a.second[i] - a.probability[i]) >= 0.1,
+              );
+              return (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={hand === i}
+                  tabIndex={hand === i ? 0 : -1}
+                  aria-label={
+                    label +
+                    " · " +
+                    caption +
+                    " " +
+                    pct(frequency) +
+                    (alert ? tr(" · 换种子敏感", " · Seed sensitive") : "")
+                  }
+                  style={
+                    {
+                      "--mix": (frequency * 100).toFixed(2) + "%",
+                    } as CSSProperties
+                  }
+                  onClick={() => pick(i)}
+                >
+                  <b>
+                    {label}
+                    {alert && <sup>!</sup>}
+                  </b>
+                  <span>{pct(frequency, 0)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <small>
+            {tr(
+              "颜色越深，该手选择此动作越多。方向键逐格查看。",
+              "Darker cells play the selected action more often. Use the arrow keys.",
+            )}
+            {model === "single" &&
+              tr(
+                " ! 换种子后任一动作相差至少 10 个百分点。",
+                " ! An action changed by at least 10 pp across seeds.",
+              )}
+          </small>
+        </div>
+        <div className={s.detail}>
+          <div className={s.summary}>
+            <span>
+              {tr("节点动作频率", "Conditional frequency")}{" "}
+              <b>{pct(stats.joint)}</b>
+            </span>
+            <span>
+              {tr("仅按本席权重", "Own reach only")} <b>{pct(stats.own)}</b>
+            </span>
+          </div>
+          <div className={s.subhead}>
+            <h3>
+              {file.hands[hand]}{" "}
+              <small>× {handClasses[hand].combos.length}</small>
+            </h3>
+            <span>
+              {tr("本席先前动作", "Own prior")} {reachText(node.own[hand])}
+            </span>
+            <span>
+              {tr("节点内占比", "Node share")} {reachText(node.share[hand])}
+            </span>
+          </div>
+          {node.reach < 1e-4 && (
+            <p role="status" className={s.warn}>
+              {tr(
+                "此节点到达不足 0.01%，局部策略可能很不稳定。",
+                "Below 0.01% node reach. Local policy may be unstable.",
+              )}
+            </p>
+          )}
+          {node.reach >= 1e-4 && node.reach * node.share[hand] < 1e-6 && (
+            <p className={s.warn}>
+              {tr(
+                "此手与节点同时出现的概率不足百万分之一。",
+                "This hand at this node occurs less than once per million deals.",
+              )}
+            </p>
+          )}
+          <ValueTable
+            actions={node.actions}
+            hand={hand}
+            path={path}
+            depth={depth}
+            move={move}
+            select={setMove}
+          />
+          <p className={s.hint}>
+            {tr(
+              "EV 为发盲注前起算的净收益，差值为最高 EV 减该动作 EV。复算固定策略，仅换摊牌权益。",
+              "EV is net from before blinds. Gap = highest EV minus action EV. Recheck keeps strategies fixed and changes showdown equities.",
+            )}
+          </p>
+          {draft && (
+            <DraftPanel
+              demo={!!example}
+              draft={draft}
+              label={file.hands[hand]}
+              hand={hand}
+              caption={caption}
+              probability={action.probability[hand]}
+            />
+          )}
+          <details className={s.sources}>
+            <summary>
+              {tr("来源、假设与误差", "Source, assumptions and error")}
+            </summary>
+            <p>
+              {tr(
+                "这是随应用提供的离线研究表。范围工作室示例按启发式生成，HU 候选树需单独安装。练习使用独立的标准策略，缺包时不会用这里的数据替代。",
+                "These are bundled study tables. Range Studio examples use heuristics. HU candidates require a separate installation. Practice uses its own standard policies and never falls back to these tables.",
+              )}
+            </p>
+            <p>
+              {tr(
+                "动作率按双方此前行动和实体牌阻断加权。仅按本席权重时不计对手。",
+                "Action rates include both players’ previous actions and card removal. Own reach excludes the opponent.",
+              )}
+            </p>
+            <p>
+              {tr("单节点改动收益", "One-decision gain")}{" "}
+              {node.localGainBb.toPrecision(4)} bb ·{" "}
+              {tr("全树 NashConv", "Full-tree NashConv")}{" "}
+              {game.nashConvBb.toPrecision(4)} bb · {tr("复算后", "Rechecked")}{" "}
+              {game.revaluedNashConvBb.toPrecision(4)} bb
+            </p>
+            <p>
+              {tr(
+                "NashConv 是双方分别改用完整最佳反应的收益增量之和，只描述当前受限模型。未验证普通翻后博弈的精度。",
+                "NashConv sums both players’ best-response gains in this restricted model. Accuracy in games with postflop betting is unknown.",
+              )}
+            </p>
+            {model === "published" ? (
+              <>
+                <p>
+                  {tr(
+                    "ashen · 25,000 轮公开策略。动作 EV 由本地复算，原表未提供收敛证明。复算列采用两组实体牌抽样均值。",
+                    "ashen · 25,000 iterations. Locally computed action EV, no convergence certificate supplied. Recheck uses the mean of two physical samples.",
+                  )}
+                </p>
+                <code>
+                  cRITlamb/poker_solver @
+                  f78f1b2bc338dd8cbb5226ecb8398bbdb3635676
+                </code>
+                <code>SHA-256 · {file.reference}</code>
+                <details>
+                  <summary>MIT · © 2026 ashen</summary>
+                  <pre>{license}</pre>
+                </details>
+              </>
+            ) : (
+              <>
+                <p>
+                  {tr(
+                    "每对不同牌类分别抽样 65,536 次。两组独立种子，各求解 4,096 轮 RM+。复算列用第二组权益，换种子列用另一次求解的频率。",
+                    "65,536 samples per distinct matchup, two seeds and 4,096 RM+ steps each. Recheck uses the second equity table. Seed 2 shows the independently solved frequencies.",
+                  )}
+                </p>
+                <code>{file.reference}</code>
+              </>
+            )}
+          </details>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ValueTable({
+  actions,
+  hand,
+  path,
+  depth,
+  move,
+  select,
+}: {
+  actions: HuAction[];
+  hand: number;
+  path: HuMove[];
+  depth: number;
+  move: HuMove;
+  select: (move: HuMove) => void;
+}) {
+  const top = Math.max(...actions.map((a) => a.netBb[hand]));
+  const alt = !!actions[0].second;
+  return (
+    <table
+      className={s.values}
+      aria-label={tr("逐手动作净收益", "Action values for this hand")}
+    >
+      <thead>
+        <tr>
+          <th>{tr("动作", "Action")}</th>
+          <th>{tr("频率", "Freq.")}</th>
+          <th>EV · bb</th>
+          <th>{tr("差值", "Gap")}</th>
+          <th>{tr("复算", "Recheck")}</th>
+          {alt && <th>{tr("换种子", "Seed 2")}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {actions.map((a) => (
+          <tr key={a.move} data-selected={move === a.move}>
+            <td>
+              <button type="button" onClick={() => select(a.move)}>
+                {word(a.move, path, depth)}
+              </button>
+            </td>
+            <td>{pct(a.probability[hand])}</td>
+            <td>{bb(a.netBb[hand])}</td>
+            <td>{bb(top - a.netBb[hand])}</td>
+            <td>{bb(a.revaluedBb[hand])}</td>
+            {a.second && (
+              <td
+                data-alert={
+                  Math.abs(a.second[hand] - a.probability[hand]) >= 0.1
+                }
+              >
+                {pct(a.second[hand])}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+function DraftPanel({
+  draft,
+  demo,
+  label,
+  hand,
+  caption,
+  probability,
+}: {
+  draft: DraftComparison;
+  demo: boolean;
+  label: string;
+  hand: number;
+  caption: string;
+  probability: number;
+}) {
+  const reasons = {
+    table: tr(
+      "仅能核对原生单挑，六人盲位战不适用。",
+      "Native HU only. A six-max blind battle is a different game.",
+    ),
+    empty: tr(
+      "未填写此动作或上游范围，未当作零频率。",
+      "No draft for this action or its parent. No zero inferred.",
+    ),
+    invalid: tr(
+      "草稿权重无效，未比较。",
+      "Invalid draft weights. No comparison.",
+    ),
+    incompatible: tr(
+      "草稿双方没有兼容私牌，条件频率无定义。",
+      "No compatible private cards. Conditional rate undefined.",
+    ),
+    depth: tr(
+      "草稿与当前深度不同，未做近似匹配。",
+      "The draft depth does not match. No nearest-depth fallback.",
+    ),
+    amount: tr(
+      "当前草稿金额或前序行动不匹配。此处只展示独立对照。",
+      "Draft amounts or prior actions differ. Only the reference is shown.",
+    ),
+    uncovered: tr("当前动作未覆盖。", "Action not covered."),
+    other: tr(
+      "草稿未单独保存此动作，未分配部分包含其他选择。",
+      "This action is not separately stored. Unassigned weight can include other options.",
+    ),
+  };
+  const actual = draft.status === "ok" ? draft.byHand[hand] : null;
+  return (
+    <section className={s.draft}>
+      <h4>
+        {demo
+          ? tr("同尺度启发式示例", "Heuristic example")
+          : tr("当前 HU 草稿", "Current HU draft")}{" "}
+        · {caption}
+      </h4>
+      {draft.status !== "ok" ? (
+        <p>{reasons[draft.status]}</p>
+      ) : (
+        <>
+          <div className={s.summary}>
+            <span>
+              {tr("节点到达", "Node reach")} <b>{reachText(draft.reach)}</b>
+            </span>
+            <span>
+              {tr("动作频率", "Action rate")} <b>{pct(draft.frequency)}</b>
+            </span>
+          </div>
+          <p>
+            {label} <b>{pct(actual)}</b> ·{" "}
+            {actual === null
+              ? tr("此手未到达", "Hand not reached")
+              : tr("比对照相差 ", "Absolute difference ") +
+                (Math.abs(actual - probability) * 100).toFixed(2) +
+                tr(" 个百分点", " pp")}
+          </p>
+          <p>
+            {tr(
+              "双方各用自己的上游。此处比较同名动作，不评价对错。",
+              "Each line uses its own prior ranges. Comparing a shared action does not grade it.",
+            )}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
