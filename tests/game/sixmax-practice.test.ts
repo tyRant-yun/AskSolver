@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { GameService } from "../../runtime/game/service.ts";
 import { makeSeating } from "../../runtime/game/seating.ts";
-import { positions, seatContext } from "../../src/modules/play/seating.ts";
+import {
+  seatContext,
+  sixmaxPositions,
+} from "../../src/modules/play/seating.ts";
 import {
   sixmaxFixture,
   deck,
@@ -134,6 +137,24 @@ test("six seats · the street root must already be heads-up, including old notes
     );
     assert.equal(unavailable.status, "unavailable");
     assert.equal(unavailable.weights, undefined);
+    assert.equal(unavailable.heroPosition, "BTN");
+    assert.deepEqual(unavailable.path, [
+      { position: "UTG", kind: "fold" },
+      { position: "HJ", kind: "fold" },
+      { position: "CO", kind: "raise", amount: 267 },
+      { position: "BTN", kind: "call" },
+      { position: "SB", kind: "fold" },
+      { position: "BB", kind: "call" },
+    ]);
+    assert.equal(
+      (await app.raw("game_review_hero_range", { handId, decision: 9 })).ok,
+      false,
+    );
+    assert.deepEqual(await app.execute("game_review_bot_theory", { handId }), {
+      engineId: "unavailable",
+      handId,
+      nodes: [],
+    });
     // Simulate a legacy cached study and a backup which both advertise an invalid HU root.
     const old = await source(8);
     const legacy = {
@@ -372,19 +393,29 @@ test("six-max review accepts the exact public path only and never counts blocked
       handId,
       decision: 10,
     });
-    const names = before.session?.positions ?? positions(6);
+    const names = sixmaxPositions(before.session)!;
     // Synthetic response at the review port only. The pinned native HU core still declines.
     const path = before.events
       .filter((e) => e.street === 0)
       .map((e) => ({
         position: names[e.actor],
         kind: e.kind,
-        amount: e.amount,
-      })) as HeroReferenceRange["path"];
+        ...(e.kind === "raise" ? { amount: e.amount } : {}),
+      }));
     const blocked = before.board[0] + "Kh";
     const sample: HeroReferenceRange = {
       status: "available",
-      source: { name: "fixture", hash: "f".repeat(64), depthBb: 100 },
+      heroPosition: "BTN",
+      source: {
+        name: "fixture",
+        hash: "f".repeat(64),
+        depthBb: 100,
+        practice: {
+          players: 6,
+          purpose: "cash-practice",
+          weightUnit: "combo-reach",
+        },
+      },
       actualDepthBb: 100,
       approximate: false,
       adjustments: [],
@@ -392,8 +423,70 @@ test("six-max review accepts the exact public path only and never counts blocked
       weights: { AsKd: 0.37, [blocked]: 1 },
     };
     assert.deepEqual(sixmaxReference(before, sample)?.weights, { AsKd: 0.37 });
+    const source = sample.source!;
+    const two = { AsKd: 0.87, AcKd: 0.98 };
+    assert.deepEqual(
+      sixmaxReference(before, { ...sample, weights: two })?.weights,
+      two,
+    );
+    const session = seatContext(
+      makeSeating(6, {
+        fixedPosition: 5,
+        positionMode: "fixed",
+        botId: "sixmax-reference/0.2",
+      }),
+    );
+    const same = { ...session, heroSeat: 5, dealerSeat: 5, positions: names };
+    assert.ok(sixmaxReference({ ...before, session: same }, sample));
+    for (const delta of [
+      { stackBb: undefined },
+      { stackBb: 50 },
+      { actor: 4 },
+      { hero: 4 },
+      { players: 2 },
+      { session: { ...same, dealerSeat: 4 } },
+      { session: { ...same, heroSeat: 4 } },
+      { session: { ...same, positions: ["BB", "BTN/SB"] } },
+      {
+        session: { ...same, positions: ["BB", "SB", "UTG", "HJ", "CO", "BTN"] },
+      },
+      { board: Array(4).fill("Ac") },
+      { board: ["Ac"] },
+      { complete: true },
+    ] as Partial<HandView>[])
+      assert.equal(sixmaxReference({ ...before, ...delta }, sample), undefined);
     for (const mutation of [
       { source: undefined },
+      ...["x", "a".repeat(63), "g".repeat(64), "a".repeat(65)].map((hash) => ({
+        source: { ...source, hash },
+      })),
+      { source: { ...source, name: "  " } },
+      { source: { ...source, depthBb: 80 } },
+      { source: { ...source, practice: undefined } },
+      {
+        source: {
+          ...source,
+          practice: { ...source.practice, purpose: "research-only" },
+        },
+      },
+      {
+        source: {
+          ...source,
+          practice: { ...source.practice, weightUnit: "percent" },
+        },
+      },
+      { source: { ...source, practice: { ...source.practice, players: 2 } } },
+      { heroPosition: "BB" },
+      { heroPosition: undefined },
+      { actualDepthBb: undefined },
+      { adjustments: undefined },
+      { adjustments: ["raise-to 2.67BB → template 2.5BB"] },
+      { canUseActionTemplate: true },
+      { path: path.map((a, i) => (i === 3 ? { ...a, amount: 267 } : a)) },
+      {
+        path: path.map((a, i) => (i === 3 ? { ...a, position: "BTN/SB" } : a)),
+      },
+      { path: path.map((a, i) => (i === 2 ? { ...a, amount: 266 } : a)) },
       { approximate: true },
       { actualDepthBb: 80 },
       { path: path.slice(1) },
@@ -402,6 +495,7 @@ test("six-max review accepts the exact public path only and never counts blocked
       { weights: { AsKd: 1, KdAs: 1 } },
       { weights: { AsAs: 1 } },
       { weights: { AsKd: NaN } },
+      ...[-1, 0, 1.00001, 100, Infinity].map((AsKd) => ({ weights: { AsKd } })),
     ] as Partial<HeroReferenceRange>[]) {
       assert.equal(
         sixmaxReference(before, { ...sample, ...mutation }),

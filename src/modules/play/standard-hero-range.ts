@@ -1,5 +1,9 @@
 import type { HeroReferenceRange, ReviewInput } from "./review";
-import { positions as seatNames } from "./seating";
+import {
+  positions as seatNames,
+  sixmaxPositions,
+  type SixmaxPosition,
+} from "./seating";
 import {
   FixedTablePolicyEngine,
   type PolicyContext,
@@ -10,26 +14,79 @@ import {
 export type HeroReferenceOptions = RangeOptions;
 export type HeroReferenceSource = PolicySource;
 
-/** Product adapter: all actual policy/range arithmetic lives in the pinned source core. */
-export function policyContext(input: ReviewInput): PolicyContext {
-  const s = input.snapshot,
-    positions = s.session?.positions ?? seatNames(s.players);
-  return {
-    players: s.players,
-    position: positions[s.hero] as PolicyContext["position"],
+type SixmaxContext = Omit<
+  PolicyContext,
+  "players" | "position" | "path" | "sourceHash"
+> & {
+  players: 6;
+  position: SixmaxPosition;
+  path: (Omit<PolicyContext["path"][number], "position"> & {
+    position: SixmaxPosition;
+  })[];
+};
+type ReviewContext = (PolicyContext & { players: 2 }) | SixmaxContext;
+
+/** Preserve all six physical positions without widening the pinned HU engine's inputs. */
+export function policyContext(input: ReviewInput): ReviewContext {
+  const s = input.snapshot;
+  const publicState = {
     startingStacks:
       s.sng?.startingStacks ?? Array(s.players).fill(100 * (s.stackBb ?? 100)),
     smallBlind: s.sng?.smallBlind ?? (s.sng?.bigBlind ?? 100) / 2,
     bigBlind: s.sng?.bigBlind ?? 100,
     board: s.board ?? [],
-    path: (s.events ?? [])
+  };
+  function history<P extends string>(position: (seat: number) => P) {
+    return (s.events ?? [])
       .slice(0, input.sequence)
       .filter((e) => e.street === 0)
       .map((e) => ({
-        position: positions[e.actor] as PolicyContext["position"],
+        position: position(e.actor),
         kind: e.kind,
         ...(e.kind === "raise" ? { amount: e.amount } : {}),
-      })),
+      }));
+  }
+  if (s.players === 6) {
+    const names = sixmaxPositions(s.session);
+    function position(seat: number) {
+      if (!names || !Number.isInteger(seat) || !names[seat])
+        throw Error("六人桌位置与庄位不符。");
+      return names[seat];
+    }
+    return {
+      ...publicState,
+      players: 6,
+      position: position(s.hero),
+      path: history(position),
+    };
+  }
+  const names = s.session?.positions ?? seatNames(2);
+  function headsUp(seat: number): PolicyContext["position"] {
+    const name = names[seat];
+    if (
+      s.players !== 2 ||
+      names.length !== 2 ||
+      (name !== "BB" && name !== "BTN/SB")
+    )
+      throw Error("单挑位置不符。");
+    return name;
+  }
+  return {
+    ...publicState,
+    players: 2,
+    position: headsUp(s.hero),
+    path: history(headsUp),
+  };
+}
+
+export function noSixmaxReference(context: SixmaxContext): HeroReferenceRange {
+  return {
+    status: "unavailable",
+    approximate: false,
+    adjustments: [],
+    path: context.path,
+    heroPosition: context.position,
+    reason: policyReason("native HU tables cannot cover sixmax"),
   };
 }
 export function policyReason(reason?: string) {
@@ -104,8 +161,10 @@ export function standardHeroRange(
   options: HeroReferenceOptions,
 ): HeroReferenceRange {
   try {
+    const context = policyContext(input);
+    if (context.players === 6) return noSixmaxReference(context);
     return localizeRange(
-      new FixedTablePolicyEngine(sources).range(policyContext(input), options),
+      new FixedTablePolicyEngine(sources).range(context, options),
     );
   } catch (error) {
     return {

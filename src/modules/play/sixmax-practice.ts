@@ -1,6 +1,7 @@
 import type { HandView, LegalAction } from "./domain.ts";
 import { headsUpTableContext } from "./heads-up-context.ts";
-import { positions } from "./seating.ts";
+import { positions, sixmaxPositions, sixmaxRing } from "./seating.ts";
+import { z } from "zod";
 import type { HeroReferenceRange } from "./review.ts";
 
 export const sixmaxBot = "sixmax-reference/0.2";
@@ -24,9 +25,46 @@ export const chips = (n: number) => (n / 100).toFixed(n % 100 ? 2 : 0);
 export const bb = (n: number) => chips(n) + " bb";
 export const signed = (n: number) => (n > 0 ? "+" : "") + bb(n);
 
-/** Only present exact six-seat reach returned by the existing review port.
- * An empty, off-tree, wrong-seat or wholly blocked range cannot explain a decision.
- * Qualification of the underlying pack remains with the policy service.
+const seat = z.enum(sixmaxRing);
+const exactReach = z.strictObject({
+  status: z.literal("available"),
+  approximate: z.literal(false),
+  canUseActionTemplate: z.literal(false).optional(),
+  adjustments: z.tuple([]),
+  actualDepthBb: z.literal(100),
+  heroPosition: seat,
+  source: z.strictObject({
+    name: z.string().trim().min(1).max(200),
+    hash: z.string().regex(/^[0-9a-f]{64}$/),
+    depthBb: z.literal(100),
+    practice: z.strictObject({
+      players: z.literal(6),
+      purpose: z.literal("cash-practice"),
+      weightUnit: z.literal("combo-reach"),
+    }),
+  }),
+  path: z.array(
+    z.union([
+      z.strictObject({
+        position: seat,
+        kind: z.enum(["fold", "check", "call"]),
+      }),
+      z.strictObject({
+        position: seat,
+        kind: z.literal("raise"),
+        amount: z.number().int().positive().max(10000),
+      }),
+    ]),
+  ),
+  weights: z.record(
+    z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/),
+    z.number().min(0).max(1),
+  ),
+});
+
+/** An independent reach probability for each physical pair, never a class
+ * percentage or a normalized distribution. The service, not a data file,
+ * must qualify an exact cash practice source before returning this shape.
  */
 export function sixmaxReference(
   view: HandView,
@@ -35,42 +73,48 @@ export function sixmaxReference(
   if (
     view.players !== 6 ||
     view.actor !== view.hero ||
-    result?.status !== "available" ||
-    result.approximate !== false ||
-    typeof result.source?.hash !== "string" ||
-    !result.source.hash ||
-    typeof result.source.name !== "string" ||
-    result.source.depthBb !== 100 ||
-    (result.actualDepthBb !== undefined && result.actualDepthBb !== 100) ||
-    !Array.isArray(result.path) ||
-    !result.weights ||
-    typeof result.weights !== "object"
+    view.stackBb !== 100 ||
+    view.sng ||
+    view.practice ||
+    view.complete ||
+    view.stopped ||
+    !Number.isInteger(view.hero) ||
+    view.hero < 0 ||
+    view.hero >= 6 ||
+    (view.session && view.session.heroSeat !== view.hero) ||
+    !Array.isArray(view.board) ||
+    view.board.length !== [0, 3, 4, 5][view.street] ||
+    new Set(view.board).size !== view.board.length ||
+    view.board.some((c) => !/^[2-9TJQKA][cdhs]$/.test(c)) ||
+    !Array.isArray(view.events)
   )
     return;
-  const names = view.session?.positions ?? positions(6);
-  const path = view.events.filter((event) => event.street === 0);
+  const names = sixmaxPositions(view.session);
+  const parsed = exactReach.safeParse(result);
   if (
-    path.length !== result.path.length ||
-    path.some((e, i) => {
-      const action = result.path[i];
+    !names ||
+    !parsed.success ||
+    parsed.data.heroPosition !== names[view.hero]
+  )
+    return;
+  const { source, path, weights: raw } = parsed.data;
+  const events = view.events.filter((e) => e.street === 0);
+  if (
+    events.length !== path.length ||
+    events.some((e, i) => {
+      const action = path[i];
       return (
-        !action ||
+        !Number.isInteger(e.actor) ||
         action.position !== names[e.actor] ||
         action.kind !== e.kind ||
-        (e.kind === "raise" && action.amount !== e.amount)
+        (action.kind === "raise" ? action.amount : undefined) !== e.amount
       );
     })
   )
     return;
   const weights: Record<string, number> = {};
   const seen = new Set<string>();
-  for (const [combo, w] of Object.entries(result.weights)) {
-    if (
-      !Number.isFinite(w) ||
-      w < 0 ||
-      !/^(?:[2-9TJQKA][cdhs]){2}$/.test(combo)
-    )
-      return;
+  for (const [combo, w] of Object.entries(raw)) {
     const first = combo.slice(0, 2),
       second = combo.slice(2);
     if (first === second || seen.has(second + first)) return;
@@ -78,7 +122,7 @@ export function sixmaxReference(
     if (w && !view.board.includes(first) && !view.board.includes(second))
       weights[combo] = w;
   }
-  if (Object.keys(weights).length) return { source: result.source, weights };
+  if (Object.keys(weights).length) return { source, weights };
 }
 
 export function raiseTo(value: string, legal: LegalAction) {
