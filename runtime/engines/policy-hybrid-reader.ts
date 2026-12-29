@@ -71,9 +71,26 @@ export function standaloneMetricError(raw:unknown, window:boolean) {
     reason,limitDetail);
 }
 
-export function policyFailureDetail(error: unknown) {
+export function policyFailureDetail(error: unknown): {
+  reason?: ResourceReason | FailureReason;
+  limitDetail?: PolicyLimitDetail;
+} {
   return error instanceof EvaluationError ? {reason: error.reason,
     ...(error.limitDetail?{limitDetail:error.limitDetail}:{})} : {};
+}
+
+// Background receipts report terminal failure as state, not an exception.
+// Apply the same closed set of reasons as a foreground subscription.
+export function rootFailure(state: RootState) {
+  if (state.status === "resource-limit")
+    return new EvaluationError(
+      "POLICY_VALUE_RESOURCE_LIMIT",
+      resourceReason.safeParse(state.error).data ?? "VALUE_RESOURCE_LIMIT",
+      state.limitDetail,
+    );
+  if (state.status === "error")
+    return new EvaluationError("POLICY_VALUE_UNAVAILABLE",
+      state.error === "VALUE_HOST_SAMPLE_FAILED" ? state.error : "VALUE_READ_FAILED");
 }
 
 export function idleRoot(archiveSha256:string):RootState {
@@ -94,8 +111,21 @@ export class HybridReader {
   private root:RootState;
   private rootTail:Promise<unknown>=Promise.resolve();
   private fingerprints=new Map<Lane,string>();
-  constructor(private readonly reader:Pick<StudyReader,"request"|"available">,private readonly digest:string,private readonly deadline:number,private readonly retainPair=false) {
+  private readonly retainPair: boolean;
+  constructor(
+    private readonly reader: Pick<StudyReader, "request" | "available">,
+    private readonly digest: string,
+    private readonly deadline: number,
+    evaluators?: Readonly<Record<"equity" | "values", string>>,
+  ) {
     this.root=idleRoot(digest);
+    this.retainPair = !!evaluators;
+    // The packaged host has already authenticated both evaluator identities.
+    // Check even the first state, before trusting a completion or denial.
+    if (evaluators) {
+      this.fingerprints.set("equity", evaluators.equity);
+      this.fingerprints.set("values", evaluators.values);
+    }
   }
   protectsRoot() {
     return ["queued","running","paused"].includes(this.root.status);
@@ -117,8 +147,12 @@ export class HybridReader {
     return (await this.reader.request(subscribed,{op:"subscribe",path,seat,metric:lane,
       consumer:randomUUID(),priority})).subscription;
   }
-  private async state(subscription:string,path:Path,seat:0|1,lane:Lane) {
-    return this.validate(await this.reader.request(stateSchema,{op:"state",subscription}),path,seat,lane);
+  private async state(subscription:string,path:Path,seat:0|1,lane:Lane,expectedJob?:string|null) {
+    const reply = await this.reader.request(stateSchema,{op:"state",subscription});
+    // A subscription never changes jobs. A matching path and evaluator
+    // alone cannot distinguish a late reply from an earlier attempt.
+    if (expectedJob && reply.jobId !== expectedJob) throw fault("POLICY_VALUE_IDENTITY");
+    return this.validate(reply,path,seat,lane);
   }
   async read<T>(
     schema: z.ZodType<T>,
@@ -154,6 +188,7 @@ export class HybridReader {
   private async projection<T>(schema:z.ZodType<T>,path:Path,seat:0|1,lane:Lane,signal?:AbortSignal,existing?:string) {
     signal?.throwIfAborted();
     const sub=existing??await this.subscribe(path,seat,lane,"foreground");
+    let job = existing ? this.root.jobId : null;
     const start=performance.now();
     // Most cached projections and small river replays finish within a few ms.
     // Keep long bank runs at the original bounded polling cadence.
@@ -164,7 +199,8 @@ export class HybridReader {
       let progressAt=start, completed=0;
       while(true) {
         signal?.throwIfAborted();
-        const s=await this.state(sub,path,seat,lane);
+        const s=await this.state(sub,path,seat,lane,job);
+        job=s.jobId;
         if(s.bankProgress.completed>completed){
           completed=s.bankProgress.completed;
           progressAt=performance.now();
@@ -175,7 +211,11 @@ export class HybridReader {
           const raw=await this.reader.request(result,{op:"result",subscription:sub});
           // A ready view can be evicted between state and result. Never return guessed values.
           if(raw.result===null)throw fault("POLICY_VALUE_EVICTED");
-          const value=schema.parse(raw.result);
+          // A non-null, malformed result contradicts the ready receipt. It
+          // cannot be dismissed as a failure to retain the completed pair.
+          const parsed = schema.safeParse(raw.result);
+          if (!parsed.success) throw fault("POLICY_VALUE_IDENTITY");
+          const value = parsed.data;
           const evidence=(value as {evaluation?:{archiveSha256:string;evaluatorSha256:string}}).evaluation;
           if(!evidence||evidence.archiveSha256!==this.digest||evidence.evaluatorSha256!==s.evaluatorSha256)
             throw fault("POLICY_VALUE_IDENTITY");
@@ -199,7 +239,7 @@ export class HybridReader {
     const run=this.rootTail.then(async()=>{
       const snapshot=()=>policyRootState.parse(structuredClone(this.root));
       if(this.rootToken) {
-        this.root=normalized(await this.state(this.rootToken,[],0,"values"));
+        this.root=normalized(await this.state(this.rootToken,[],0,"values",this.root.jobId));
       }
       if(action==="status")return snapshot();
       if(action==="start-root"){
@@ -231,15 +271,24 @@ export class HybridReader {
           await this.reader.request(ok,{op:"cancel",subscription:this.rootToken});
         }
         else await this.reader.request(ok,{op:action==="pause"?"pause-background":"resume-background"});
-        this.root=normalized(await this.state(this.rootToken,[],0,"values"));
+        this.root=normalized(await this.state(this.rootToken,[],0,"values",this.root.jobId));
       }
       return snapshot();
     });
     this.rootTail=run.catch(()=>{});
     return run;
   }
-  closeSnapshot():RootState {
-    if(this.root.status==="complete")return {...this.root,status:"evicted",readiness:{...initialReadiness}};
-    return ["queued","running","paused"].includes(this.root.status)?{...this.root,status:"cancelled",readiness:{...initialReadiness},error:null}:this.root;
+  closeSnapshot(failed = false):RootState {
+    if (this.root.status === "complete") {
+      if (!failed) return { ...this.root, status: "evicted", readiness: { ...initialReadiness } };
+    } else if (!this.protectsRoot()) return this.root;
+    // A lost or invalid worker has no cancellation receipt. Keep the last
+    // job and progress, clear readiness and require a new explicit start.
+    return {
+      ...this.root,
+      status: failed ? "error" : "cancelled",
+      error: failed ? "VALUE_READ_FAILED" : null,
+      readiness: { ...initialReadiness },
+    };
   }
 }

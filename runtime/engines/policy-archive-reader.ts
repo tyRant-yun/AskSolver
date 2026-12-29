@@ -119,6 +119,21 @@ type Metrics = z.infer<typeof metricSchema>;
 type Node = z.infer<typeof nodeSchema>;
 type ValueReport = Metrics | z.infer<typeof equitySchema>;
 type Pair = { ranges: [ValueReport, ValueReport]; root?: RootState };
+// Bounded per workspace, not per open study. The generation symbol does not
+// retain the reader, its native transports, or another workspace.
+type HotPair = {
+  generation: symbol; key: string; tag: string;
+  ranges: [string, string]; root?: string;
+};
+const hotPairs = new WeakMap<PolicyValueCache, Partial<Record<ValueLane, HotPair>>>();
+const pairSchemas = {
+  values: z.object({
+    ranges: z.tuple([metricSchema, metricSchema]), root: policyRootState.optional(),
+  }).strict(),
+  equity: z.object({
+    ranges: z.tuple([equitySchema, equitySchema]), root: policyRootState.optional(),
+  }).strict(),
+};
 type Flight = { controller: AbortController; waiters: number; task: Promise<Pair> };
 type Pending = { waiters: number; task: Promise<Metrics>; started: boolean };
 const invalid = (): never => {
@@ -127,6 +142,10 @@ const invalid = (): never => {
 let metricTail: Promise<unknown> = Promise.resolve();
 let owner: PolicyArchiveReader | undefined;
 let pendingGlobal = 0;
+const invalidReceipt = (error: unknown) =>
+  error instanceof Error && "code" in error && error.code === "POLICY_VALUE_IDENTITY";
+const invalidProjection = () =>
+  Object.assign(Error("Invalid lazy-policy evidence"), { code: "POLICY_VALUE_IDENTITY" });
 
 // Startup and control requests can fail before a subscription exists. Apply
 // the same classification to root and selected-node requests in that case.
@@ -251,6 +270,7 @@ export class PolicyArchiveReader {
   private strategyIdle?:ReturnType<typeof setTimeout>;
   private originalStamp:string;
   private readonly cache?:PolicyValueCache;
+  private readonly generation = Symbol();
   private readonly identity:string;
   private readonly flights=new Map<string,Flight>();
   private readonly strategyDigests=new Map<string,string>();
@@ -319,6 +339,7 @@ export class PolicyArchiveReader {
     // user before its first await. A paused root owns its own checkpoints.
     if(this.closed)return;
     this.strategyDigests.clear();
+    this.discardPairs();
     if(!this.strategyUsers && this.strategyIdle)void this.releaseStrategy();
     if(this.idle && !this.rootUsers && !this.hybridForeground && !this.pending.size &&
        !this.running && !this.hybrid?.protectsRoot())void this.stopMetrics();
@@ -444,14 +465,24 @@ export class PolicyArchiveReader {
     if(value===undefined)throw Error("Unsupported policy archive operation");
     return schema.parse(value);
   }
-  private async stopMetrics() {
+  private async stopMetrics(next?: ManagedReaders, failure?: "identity") {
+    // Only a deliberate switch between idle managed studies may keep the
+    // interpreter. Foreground cancellation, background checkpoints and
+    // partial pair extraction still terminate the old process.
+    const handoff =
+      next && this.idle && this.hybrid && !this.hybrid.protectsRoot() &&
+      !this.hybridForeground && !this.rootUsers && !this.flights.size;
     this.clearIdle();
     const worker = this.worker;
-    if(this.hybrid)this.rootSnapshot=this.hybrid.closeSnapshot();
+    if (this.hybrid) {
+      const disconnected = this.hybrid.protectsRoot() && !worker?.available();
+      this.rootSnapshot = this.hybrid.closeSnapshot(disconnected || failure === "identity");
+    }
     this.hybrid=undefined;
     this.worker = undefined;
     if (owner === this) owner = undefined;
-    await worker?.close();
+    if (handoff) await worker?.closeForSwitch(next);
+    else await worker?.close();
   }
   supportsHybrid(){return !this.window&&this.host.evaluationProtocol==="fixed-policy-hybrid/1";}
   supportsAttribution(){
@@ -479,8 +510,19 @@ export class PolicyArchiveReader {
     const hybrid = this.hybrid;
     if (!hybrid || this.idle || this.hybridForeground || this.rootUsers) return;
     const timer = this.idle = setTimeout(async () => {
-      const state = await hybrid.rootCommand("status").catch(() => undefined);
-      if(state?.status==="complete"&&this.hybrid===hybrid)await this.saveRoot(hybrid,state);
+      let state: RootState | undefined;
+      try {
+        state = await hybrid.rootCommand("status");
+        if (state.status === "complete" && this.hybrid === hybrid)
+          await this.saveRoot(hybrid, state);
+      } catch (error) {
+        // No caller is awaiting this timer. A mismatched receipt in either
+        // step invalidates only the worker that actually produced it.
+        if (invalidReceipt(error)) {
+          if (this.hybrid === hybrid) await this.stopMetrics(undefined, "identity");
+          return;
+        }
+      }
       if (this.idle !== timer || this.hybrid !== hybrid) return;
       this.idle = undefined;
       if (this.hybridForeground || this.rootUsers) return;
@@ -497,19 +539,28 @@ export class PolicyArchiveReader {
     const acquire=metricTail.then(async()=>{
       this.check();
       signal?.throwIfAborted();
-      if(owner&&owner!==this)await owner.stopMetrics();
+      if (owner && owner !== this) {
+        await owner.stopMetrics(
+          this.host.metricBudgetBytes === undefined ? this.host.readers : undefined,
+        );
+      }
       this.check();
       signal?.throwIfAborted();
       this.clearIdle();
       if(!this.worker?.available()||!this.hybrid){
         await this.stopMetrics();
+        this.check();
+        signal?.throwIfAborted();
         owner=this;
         const worker=new StudyReader(this.host,this.entry,Math.min(this.host.metricDeadlineMs??120_000,30_000),"lazy-hybrid",this.host.metricBudgetBytes);
         this.worker=worker;
         try{
           await worker.start();
           this.check();
-          this.hybrid=new HybridReader(worker,this.entry.manifestSha256,this.host.metricDeadlineMs??120_000,!!this.cache);
+          this.hybrid = new HybridReader(
+            worker, this.entry.manifestSha256, this.host.metricDeadlineMs ?? 120_000,
+            this.cache?.evaluators,
+          );
         }catch(e){await this.stopMetrics();throw e;}
       }
       return this.hybrid;
@@ -553,7 +604,7 @@ export class PolicyArchiveReader {
       signal?.throwIfAborted();
       if (hybrid && hybrid !== this.hybrid)
         throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
-      if ((e as { code?: string }).code === "POLICY_VALUE_IDENTITY") await this.stopMetrics();
+      if (invalidReceipt(e)) await this.stopMetrics(undefined, "identity");
       throw hybridFailure(e);
     } finally {
       this.hybridForeground--;
@@ -616,20 +667,44 @@ export class PolicyArchiveReader {
         invalid();
     } else if (pair.root) invalid();
   }
-  private restore(key: string, path: Path, lane: ValueLane): Pair | undefined {
-    const raw = this.cache!.read(key);
-    if (raw === undefined) return;
+  private discardPairs() {
+    const hot = this.cache && hotPairs.get(this.cache);
+    if (hot) for (const lane of ["equity", "values"] as const)
+      if (hot[lane]?.generation === this.generation) delete hot[lane];
+  }
+  private restore(key: string, path: Path, lane: ValueLane):
+    { range: (seat: 0 | 1) => ValueReport; root?: RootState } | undefined {
+    const cache = this.cache!;
+    const hot = hotPairs.get(cache) ?? {};
+    const last = hot[lane];
+    const same = last?.generation === this.generation && last.key === key;
+    const row = cache.readVerified(key, same ? last.tag : undefined);
+    if (!row) return;
     try {
-      const schema = lane === "values" ? metricSchema : equitySchema;
-      const pair = z
-        .object({ ranges: z.tuple([schema, schema]), root: policyRootState.optional() })
-        .strict()
-        .parse(raw);
+      if (row.unchanged) {
+        this.check();
+        if (!same || this.metricVersions.get(lane) !== cache.evaluators[lane]) return;
+        // Only immutable, previously validated projections reach this branch.
+        // Each caller gets a fresh object even when it selects the same seat.
+        return {
+          range: seat => JSON.parse(last.ranges[seat]),
+          root: last.root ? JSON.parse(last.root) : undefined,
+        };
+      }
+      const pair = pairSchemas[lane].parse(row.value);
       this.validatePair(pair, path, lane);
       this.check();
       for (const report of pair.ranges) report.evaluation.cacheHit = true;
-      this.metricVersions.set(lane, this.cache!.evaluators[lane]);
-      return pair;
+      this.metricVersions.set(lane, cache.evaluators[lane]);
+      if (row.size <= 1024 * 1024) {
+        hot[lane] = {
+          generation: this.generation, key, tag: row.tag,
+          ranges: [JSON.stringify(pair.ranges[0]), JSON.stringify(pair.ranges[1])],
+          root: pair.root && JSON.stringify(pair.root),
+        };
+        hotPairs.set(cache, hot);
+      }
+      return { range: seat => pair.ranges[seat], root: pair.root };
     } catch {
       return;
     }
@@ -656,8 +731,16 @@ export class PolicyArchiveReader {
       throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
     for (const seat of [0, 1] as const) {
       const r = pair.ranges[seat];
-      exactPath(r.node, this.meta, path);
-      checkRange(r, seat, lane === "values" ? "ready" : "equity-ready");
+      // A projection contradicting the active job invalidates a completion
+      // even when it was fetched solely to retain a background result.
+      if (lane === "values" && r.evaluation.method !== "fixed-subtree-native/1")
+        throw invalidProjection();
+      try {
+        exactPath(r.node, this.meta, path);
+        checkRange(r, seat, lane === "values" ? "ready" : "equity-ready");
+      } catch {
+        throw invalidProjection();
+      }
       const version = this.metricVersions.get(lane);
       if (version && version !== r.evaluation.evaluatorSha256)
         throw Object.assign(Error("Policy evaluator changed"), { code: "POLICY_VALUE_IDENTITY" });
@@ -683,7 +766,7 @@ export class PolicyArchiveReader {
         if (!source) return pair;
         expected = this.strategyDigests.get(id) ?? strategyDigest(source);
       }
-      if (strategyDigest(pair.ranges[seat]) !== expected) invalid();
+      if (strategyDigest(pair.ranges[seat]) !== expected) throw invalidProjection();
     }
     this.check();
     if (hybrid === this.hybrid) this.cache!.write(key, pair);
@@ -705,7 +788,7 @@ export class PolicyArchiveReader {
       throw Object.assign(Error("Fixed-policy evaluator busy"), { code: "BUSY" });
     if (!flight || flight.controller.signal.aborted) {
       const hit = this.restore(key, path, lane);
-      if (hit) return hit.ranges[seat];
+      if (hit) return hit.range(seat);
       const controller = new AbortController();
       const run = (hybrid: HybridReader) =>
         this.collectPair(hybrid, key, path, lane, controller.signal, !!completed);
@@ -741,8 +824,13 @@ export class PolicyArchiveReader {
   private async saveRoot(hybrid: HybridReader, state: RootState) {
     if (!this.cache || !state.jobId || state.jobId === this.retainedJob) return;
     // Remain on this worker, even if another study is becoming active.
-    // Failure to retain a completed job never changes its native status.
-    await this.pairedRange([], 0, "values", undefined, hybrid).catch(() => {});
+    // Retention is optional, but a contradictory job receipt invalidates
+    // the observation itself. Do not publish or acknowledge a mixed pair.
+    try {
+      await this.pairedRange([], 0, "values", undefined, hybrid);
+    } catch (error) {
+      if (invalidReceipt(error)) throw error;
+    }
     // Read-only or full disks must not cause repeated result extraction on every status poll.
     this.retainedJob = state.jobId;
   }
@@ -761,8 +849,9 @@ export class PolicyArchiveReader {
     }
     if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
     this.rootUsers++;
+    let hybrid: HybridReader | undefined;
     try {
-      const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
+      hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
       // Status polls observe the cache without extending its lifetime.
       if (action !== "status") this.clearIdle();
       const next = await hybrid.rootCommand(action);
@@ -772,6 +861,8 @@ export class PolicyArchiveReader {
       if (next.status !== "idle" || !this.rootSnapshot) this.rootSnapshot = next;
       return this.rootSnapshot;
     } catch (error) {
+      if (hybrid && hybrid === this.hybrid && invalidReceipt(error))
+        await this.stopMetrics(undefined, "identity");
       throw hybridFailure(error);
     } finally {
       this.rootUsers--;
@@ -880,6 +971,7 @@ export class PolicyArchiveReader {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    this.discardPairs();
     this.unregisterPressure?.();
     for(const flight of this.flights.values())flight.controller.abort();
     await Promise.all([this.releaseStrategy(), this.stopMetrics()]);

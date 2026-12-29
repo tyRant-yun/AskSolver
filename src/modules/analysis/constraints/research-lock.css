@@ -179,6 +179,7 @@
   text-overflow: ellipsis;
 }
 .rl-lock-manual { margin-top: 12px; }
+.rl-lock-manual [data-use-selected-combo] { margin-inline-start: 8px !important; }
 .rl-lock-row {
   margin-block: 10px;
   grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
@@ -263,6 +264,22 @@
 .rl-lock thead th { color: var(--study-muted); }
 .rl-lock th:first-child { text-align: left; }
 .rl-lock td:last-child { font-weight: 600; }
+
+.riverline-study dialog[open]:has(> .rl-lock[data-single-lock]) {
+  height: min(700px, calc(100dvh - 30px));
+}
+.rl-lock[data-single-lock] :is(th, td) { padding-block: 4px; }
+.rl-lock[data-single-lock] .rl-lock-scroll { padding-block: 10px; }
+.rl-lock[data-single-lock] .rl-lock-result .rl-lock-tabs { margin-block: 8px; }
+.rl-lock[data-single-lock] .rl-lock-table table { margin-block: 0; }
+.rl-lock[data-single-lock] .rl-lock-target { margin-top: 9px; }
+.rl-lock-target summary { cursor: pointer; }
+.rl-lock-target summary:hover { color: var(--hu-focus); }
+@media (min-width: 691px) {
+  .rl-lock[data-single-lock] .rl-lock-footer {
+    grid-template-columns: minmax(0, 1fr) 154px 205px;
+  }
+}
 
 @media (max-width: 690px) {
   .rl-lock-scroll { padding: 14px; scrollbar-gutter: auto; }

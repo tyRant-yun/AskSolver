@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { copyCpuInput } from "./cpu-input";
 import { formatEquityRealization, formatStrategyProbability } from "./probability-display";
 import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
 import { useProbabilityUnit, rawProbability } from "./probability-display";
@@ -9,8 +10,10 @@ import { useProductLocale } from "../../i18n/product-locale";
 import { NodeAvailability } from "./NodeAvailability";
 import type { FocusIssue } from "./node-availability";
 import {ResearchLock} from "./constraints/ResearchLock";
+import { OriginalLock } from "./constraints/OriginalLock";
+import { lockPair } from "./constraints/lock-navigation";
 import {trial} from "./compact-api";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type {
   ArchivedStudyView,
   OfflineTurnView,
@@ -157,6 +160,7 @@ function StudyEvidence({
 }
 
 export function ArchiveSource({
+  position,
   issue,
   view,
   error,
@@ -171,6 +175,7 @@ export function ArchiveSource({
   equityLoading,
   restoreValues, equityError,metricLoading,metricError,requestValues,currentPolicyMetrics,requestPolicyEquity,rootEvaluation,
 }: {
+  position?: ReactNode;
   issue: FocusIssue;
   view?: OfflineTurnView;
   error?: string;
@@ -196,6 +201,11 @@ export function ArchiveSource({
   const study = archived?.study;
   const quality = archived?.quality;
   const lock = study?.nodeLock;
+  const original = archived && trial && !local ? lockPair(archived) : undefined;
+  const saved = useLocation().state?.savedCpuInput;
+  const copy = useMemo(() => trial && !local && !presenting
+    ? copyCpuInput(saved, archived?.identity) : undefined,
+  [saved, archived?.identity, local, presenting]);
   const first = archived?.steps[0]?.decision;
   const root: RootMenu | undefined = !lock || !archived ? undefined
     : archived.path.length
@@ -299,7 +309,10 @@ export function ArchiveSource({
           </button>
         )}
         <NodeAvailability issue={issue} />
-        {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
+        {position}
+        {!presenting && (original
+          ? <OriginalLock key={[archived!.identity, archived!.path.join("."), archived!.player].join(":")} pair={original} />
+          : <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />)}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             {t("openStudy")}
@@ -333,11 +346,16 @@ export function ArchiveSource({
         )}
         {!presenting && <Link
           to={trial?"/solver/real?new=1":"/solver/real"}
-          aria-label={t("returnWorkbench")}
+          state={copy}
+          data-copy-input={copy ? "" : undefined}
+          title={copy ? (locale === "en"
+            ? "Edit new inputs. The saved study stays in the library. Check resources again before solving."
+            : "编辑新输入，原解保留在研究库。再次求解前须重新预检。") : undefined}
+          aria-label={copy ? undefined : t("returnWorkbench")}
           className="rl-study-return"
         >
           <Icon name="arrow" size={15} />
-          {t("backStudy")}
+          {copy ? (locale === "en" ? "Edit a copy" : "编辑副本") : t("backStudy")}
         </Link>}
       </div>
       {open && view && (

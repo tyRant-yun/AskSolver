@@ -6,6 +6,9 @@ import type { ArchivedStudyView } from "../../../../contracts/solver/offline-tur
 import { Icon } from "../../../shared/ui";
 import { actionLabel } from "../action-label";
 import { frequency, lockAction } from "../archive-display";
+import { resumeVisit } from "../archive-visit";
+import { comboKey } from "../workbench-data";
+import { selectedLockCombo } from "./lock-navigation";
 import { size } from "../study-file-info";
 import { HelpButton, LockField } from "./LockHelp";
 import { lockRate, shiftedRate } from "./lock-rates";
@@ -95,6 +98,13 @@ export function planFor(view: ArchivedStudyView, draft: Draft) {
   return plan.data;
 }
 
+export function lockContext(view: ArchivedStudyView) {
+  return {
+    actor: view.actor ?? null, potBb: view.potBb, investedBb: view.investedBb ?? [],
+    raiseMenu: view.raiseMenu, bigBlind: 100,
+  };
+}
+
 function ManualRows({ view, rows, change }: {
   view: ArchivedStudyView;
   rows: Draft["manual"];
@@ -106,6 +116,9 @@ function ManualRows({ view, rows, change }: {
       .map(row => [row.combo, row.allocation]),
   ), [view]);
   const options = useMemo(() => Array.from(live.keys(), combo => <option key={combo} value={combo} />), [live]);
+  const source = resumeVisit(view.identity, view.path.join("."));
+  const selected = selectedLockCombo(view, source);
+  const included = selected && rows.some(row => comboKey(row.combo) === comboKey(selected));
   return <div className="rl-lock-manual">
     <p>{studyText("enterFixedFrequenciesUnspecifiedActionsShareTheRemainder")}<HelpButton topic="manual" /></p>
     <datalist id="rl-lock-combos">{options}</datalist>
@@ -118,7 +131,7 @@ function ManualRows({ view, rows, change }: {
             placeholder="AcAd" onChange={e => update({ combo: e.target.value, values })} />
         </label>
         {view.study.actions.map((label, j) => <label key={label}>
-          {lockAction(label, getProductLocale())} %
+          {lockAction(label, getProductLocale(), lockContext(view))} %
           <input type="number" min="0" max="100" step="any" placeholder={current ? studyText("original2") + lockRate(current[j]) : studyText("free")}
             value={values[label] ?? ""} onChange={e => update({ combo, values: { ...values, [label]: e.target.value } })} />
         </label>)}
@@ -127,6 +140,17 @@ function ManualRows({ view, rows, change }: {
       </div>;
     })}
     <button type="button" onClick={() => change([...rows, { combo: "", values: {} }])}>{studyText("addCombo")}</button>
+    {selected && <button type="button" data-use-selected-combo disabled={!!included}
+      onClick={() => {
+        const empty = rows.findIndex(row => !row.combo && Object.values(row.values).every(v => !v));
+        const next = { combo: selected, values: {} };
+        change(empty < 0 ? [...rows, next] : rows.map((row, i) => i === empty ? next : row));
+      }}>
+      {included ? tr("已添加", "Added") : tr("加入所选组合", "Add selected combo")} {source?.combo}
+    </button>}
+    {included && selected !== source?.combo && <p>
+      {tr("按原档顺序填写", "Archive order")} {selected} = {source?.combo}
+    </p>}
   </div>;
 }
 
@@ -187,7 +211,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
         {!manual && <>
           <LockField title={studyText("targetAction")} topic="action">
             <select value={draft.action} onChange={e => change({ action: e.target.value })}>
-              {actions.map(label => <option key={label} value={label}>{lockAction(label, getProductLocale())}</option>)}
+              {actions.map(label => <option key={label} value={label}>{lockAction(label, getProductLocale(), lockContext(view))}</option>)}
             </select>
           </LockField>
           <LockField title={studyText("changePp")} topic="delta">
@@ -218,7 +242,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
         {preview?.referencePolicy === "decoded" && <span className="rl-lock-precision">{studyText("decodedArchiveStrategy")}</span>}
       </h3>
       {!manual && <div className="rl-lock-pair">
-        <div>{studyText("current2")} {lockAction(draft.action, getProductLocale())}<strong>{lockRate(reference, precise)}</strong></div>
+        <div>{studyText("current2")} {lockAction(draft.action, getProductLocale(), lockContext(view))}<strong>{lockRate(reference, precise)}</strong></div>
         <Icon name="arrow" />
         <div>{studyText("targetFrequency")}<strong>{lockRate(target, precise)}</strong></div>
       </div>}

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { StudyReader } from "../../runtime/engines/offline-study-reader.ts";
 
 // Keep the reader's real JSONL queue, validation, and archive stamp checks.
-async function fixture(t: TestContext, watchRead?: (wake?: () => void) => void) {
+async function fixture(t: TestContext, watchRead?: (wake?: () => void) => void, compact?: true) {
   const directory = mkdtempSync(join(tmpdir(), "study-reader-cache-"));
   const archive = join(directory, "sample.rls");
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -36,11 +36,15 @@ async function fixture(t: TestContext, watchRead?: (wake?: () => void) => void) 
     if (!watchRead) stdout.write(JSON.stringify({ reads: ++reads, rows: [1] }) + "\n");
   });
   let reader: StudyReader;
+  let blasThreads: string | undefined;
   try {
-    t.mock.method(childProcess, "spawn", () => child);
+    t.mock.method(childProcess, "spawn", (_file: string, _args: string[], options: childProcess.SpawnOptions) => {
+      blasThreads = options.env?.OPENBLAS_NUM_THREADS;
+      return child;
+    });
     syncBuiltinESMExports();
     reader = new StudyReader(
-      { python: process.execPath, evaluationRoot: directory, transfer: {watchRead} },
+      { python: process.execPath, evaluationRoot: directory, transfer: {watchRead}, compact },
       { label: "test", archive, manifestSha256: "a".repeat(64) },
     );
   } finally {
@@ -50,8 +54,13 @@ async function fixture(t: TestContext, watchRead?: (wake?: () => void) => void) 
   t.after(() => reader.close());
   stdout.write('{"ready":true}\n');
   await reader.start();
-  return { reader, archive, stdout };
+  return { reader, archive, stdout, blasThreads };
 }
+
+test("Compact also bounds BLAS in independent stored-study readers", async (t) => {
+  assert.equal((await fixture(t, undefined, true)).blasThreads, "1");
+  assert.equal((await fixture(t)).blasThreads, undefined);
+});
 
 test("only active verification reads extend the deadline and never acknowledge a stalled reader", async (t) => {
   let pulse: (() => void) | undefined;

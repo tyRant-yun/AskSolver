@@ -44,11 +44,11 @@ export function frequency(value: number | null | undefined) {
 export const cardName = (card: string) =>
   card[0] + ({ c: "♣", d: "♦", h: "♥", s: "♠" }[card[1]] ?? card[1]);
 
-export function lockAction(action: string, locale: ProductLocale = "zh-CN") {
+export function lockAction(action: string, locale: ProductLocale = "zh-CN", context?: ActionSizeContext) {
   const [name, amount] = action.split(":");
   if (name === "bet-to" || name === "raise-to")
     return actionLabel(
-      (name === "bet-to" ? "Bet" : "Raise") + "(" + amount + ")", undefined, locale,
+      (name === "bet-to" ? "Bet" : "Raise") + "(" + amount + ")", context, locale,
     );
   return actionLabel(name.charAt(0).toUpperCase() + name.slice(1), undefined, locale);
 }

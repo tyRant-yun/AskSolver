@@ -10,7 +10,7 @@
 | --- | --- |
 | 下载、校验、升级、回退 | [Windows 指南](https://tyrant-yun.github.io/AskSolver/windows/) · [Install in English](https://tyrant-yun.github.io/AskSolver/en/windows/) |
 | 不安装软件，先看下注尺度如何影响跟注 | [在线互动示例](https://tyrant-yun.github.io/AskSolver/#case) · [64 秒演示](https://tyrant-yun.github.io/AskSolver/#demo) |
-| 第一次输入范围并求解 | [河牌入门](https://tyrant-yun.github.io/AskSolver/quick-start/) · [可复制的范围](../site/examples/river-ranges.txt) |
+| 第一次输入范围并求解 | [河牌建树与范围示例](examples/river-lock.md) |
 | 用自己的 Agent 安装，或使用内置助手 | [安装指令](../INSTALL-AGENT.md) · [内置会话、当前画面与外部授权](research-agent.md) · [研究 Skill](../skills/asksolver-research/SKILL.md) |
 | 按相同参数复现实测结果 | [BB 的 7♠7♥](examples/bb-77.md) · [多弃 10 个百分点的河牌实验](examples/river-lock.md) |
 | 选设备、读 EV、保存和找回研究 | [使用手册与排错](user/README.md) |

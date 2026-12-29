@@ -15,8 +15,9 @@ import { readOpponentReceipt } from "./research/opponent-evidence.ts";
 import { practiceGateway } from "./game/practice-gateway.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
-import {rootActions} from "../contracts/solver/policy-evaluation.ts";
-import { policyFailureDetail } from "./engines/policy-hybrid-reader.ts";
+import {rootActions, type RootAction} from "../contracts/solver/policy-evaluation.ts";
+import { policyFailureDetail, rootFailure } from "./engines/policy-hybrid-reader.ts";
+import { policyReadDiagnostics } from "./analysis/policy-read-diagnostics.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
@@ -99,7 +100,19 @@ export function startRuntime(
     practice.options.studies=scheduledPractice(platform,practice.options.studies);
   service.practice=practice.options;
   const recent=platform && cpu ? desktopRecents(platform,cpu.catalog,practice.allowed) : undefined;
-  const evaluate=platform ? desktopRootTasks(platform,studies.policyEvaluation.bind(studies)) : studies.policyEvaluation.bind(studies);
+  const recordFailure = cpu && !options.toolAllowlist ? policyReadDiagnostics(directory) : undefined;
+  // Include the desktop scheduler's own status polls after HTTP acknowledgement.
+  const readRoot = async (id: string, action: RootAction) => {
+    try {
+      const state = await studies.policyEvaluation(id, action);
+      recordFailure?.("root", rootFailure(state));
+      return state;
+    } catch (error) {
+      recordFailure?.("root", error);
+      throw error;
+    }
+  };
+  const evaluate=platform ? desktopRootTasks(platform,readRoot) : readRoot;
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
@@ -453,7 +466,10 @@ export function startRuntime(
         const state=await evaluate(request.studyId,request.action);
         if (!practice.allowed()) {respond(403,{code:"INFORMATION_RESTRICTED"});return;}
         if (!res.destroyed) respond(200,state);
-      }catch(e){respond(422,{code:(e as {code?:string}).code??"POLICY_VALUE_UNAVAILABLE"});}
+      } catch (e) {
+        recordFailure?.("root", e);
+        respond(422,{code:(e as {code?:string}).code??"POLICY_VALUE_UNAVAILABLE"});
+      }
       return;
     }
     if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn") {
@@ -558,6 +574,10 @@ export function startRuntime(
       } catch (error) {
         if (res.destroyed) return;
         const code=error instanceof Error&&error.name==="AbortError"?"POLICY_VALUE_CANCELLED":(error as {code?:string}).code;
+        if (archived && !q.has("report")) {
+          if (q.get("equity") === "1") recordFailure?.("equity", error);
+          else if (q.get("values") === "1") recordFailure?.("values", error);
+        }
         respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
           code: code??"OFFLINE_ARCHIVE_INVALID",
           ...policyFailureDetail(error),

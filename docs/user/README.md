@@ -1,8 +1,8 @@
 # 从一手牌到一份可重开的研究
 
-[安装与校验](https://tyrant-yun.github.io/AskSolver/windows/) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [回到文档首页](../README.md)
+[安装与校验](https://tyrant-yun.github.io/AskSolver/windows/) · [第一次求解](../examples/0.5-studies.md) · [回到文档首页](../README.md)
 
-已安装 Microsoft Edge WebView2 运行时的电脑可用标准版。没有运行时、需要离线装机时，下载[完整离线版](https://tyrant-yun.github.io/AskSolver/windows/)。两版使用同一个研究库。
+在 Windows 11 x64 上下载一个 AskSolver 安装 EXE 即可。DesktopV1 自带 CEF，无需另装 WebView2。首次安装后，可从 `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe` 重开。
 
 ## 先决定要回答什么
 
@@ -27,7 +27,8 @@
 - **日常复盘**　CPU 翻牌从「精简」开始。对细微频率差异敏感时考虑「标准」或「完整」。体积目标只供估算，实际档案受局面影响。转牌与河牌直接起算走无损路径。
 - **校对策略**　需要对存下来的策略另做检验时，在开始计算前勾选「独立复核存档」。留意额外时间和内存。训练误差不能证明量化后的存档达到同一精度。[查看实测与局限](https://tyrant-yun.github.io/AskSolver/performance/)
 - **重开、导出与找回**　从「打开研究」按名称寻找结果。为重要研究重命名并导出，确认备份可读后再清理。误移到回收站时从回收站恢复。回收站和导出副本都可能继续占用磁盘。
-- **升级**　先备份，升级后从同一个 EXE 启动。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处。升级或回退后找不到研究时先核对工作区，保留原文件。
+- **读取 EV 和 EQ**　只保存策略的研究可以先看行动频率。打开节点后，程序按需计算并复用可用的估值缓存。等待期间不要把空值当作零。切换研究后，先核对牌面、席位、行动线和手牌组合。
+- **升级**　先保存研究并备份。DesktopV1 的工作区在 `%LOCALAPPDATA%\AskSolver\DesktopV1\data`。同通道可在「更多 → 更新与恢复」中检查更新。跨通道请手动安装，保留原工作区，旧版 CpuS3Trial 数据不会自动迁移。回退只能切换程序版本，不能撤销数据修改。
 
 ## 遇到问题
 

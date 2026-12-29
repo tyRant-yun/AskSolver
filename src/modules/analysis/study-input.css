@@ -720,6 +720,33 @@
 }
 
 
+.study-editor-footer .cpu-footer-actions:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  min-width: 0;
+}
+.study-editor-footer .cpu-footer-actions [data-cpu-step] {
+  font-size: 13px;
+  color: var(--study-muted);
+  text-align: right;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.study-editor-footer .cpu-footer-actions button {
+  flex: none;
+  min-inline-size: 142px;
+  white-space: nowrap;
+}
+.study-editor-footer .cpu-footer-actions .cc-primary { font-weight: 600; }
+@media (max-width: 920px) {
+  .study-editor-footer .cpu-footer-actions:not([hidden]) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
 /* Reserve the collapsed coach's corner without changing persisted drag coordinates. */
 .riverline-study.hu-editor-mode .study-editor.input-design > .study-editor-footer {
   padding-inline-end: max(76px, var(--pad)) !important;

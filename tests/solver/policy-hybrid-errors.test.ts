@@ -28,6 +28,7 @@ class ControlStream {
   paused = false;
   cancelled = false;
   subscriptions = 0;
+  lateCancel = false;
   evict: "state" | "result" | undefined;
   failure?: {status: "failed" | "resource-limit"; error: string; limitDetail?: unknown};
   available() { return true; }
@@ -41,7 +42,8 @@ class ControlStream {
         const status = this.cancelled ? "cancelled" : this.paused ? "paused" :
           this.evict === "state" ? "evicted" : this.evict === "result" ? "ready" : "running";
         return schema.parse({
-          jobId: command.subscription, status, error: null, ...this.failure, archiveSha256: digest,
+          jobId: this.cancelled && this.lateCancel ? "b".repeat(32) : command.subscription,
+          status, error: null, ...this.failure, archiveSha256: digest,
           physicalPath: [], seat: 0, requested: "values", evaluatorSha256: "a".repeat(64),
           bankProgress: {completed: 0, total: 49}, attempts: 1, preemptions: 0, shared: false,
           readiness: {equity: "deferred", ev: "deferred", "action-ev": "deferred"},
@@ -57,6 +59,18 @@ class ControlStream {
     return schema.parse({ok: true});
   }
 }
+
+test("a late cancel receipt cannot acknowledge a different job", async () => {
+  const control = new ControlStream();
+  const reader = new HybridReader(control, digest, 1000);
+  const first = await reader.rootCommand("start-root");
+  control.lateCancel = true;
+  await assert.rejects(reader.rootCommand("cancel"), { code: "POLICY_VALUE_IDENTITY" });
+  const snapshot = reader.closeSnapshot(true);
+  assert.equal(snapshot.jobId, first.jobId);
+  assert.equal(snapshot.status, "error");
+  assert.equal(control.subscriptions, 1);
+});
 
 test("an explicit new root after cancellation must not inherit the previous root's pause", async () => {
   const control = new ControlStream();

@@ -72,7 +72,7 @@ import { secretText, sameImmutable } from "./turn-recovery.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import {dealtDefense,defenseRequest,currentNumericPlan,requestedNumeric,storedValueCheck,numericProof} from "./numeric-coach.ts";
+import {dealtDefense,defenseRequest,currentNumericPlan,requestedNumeric,storedValueCheck,unresolvedCurrentHand,verifiedWindowValues,numericProof} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -853,9 +853,16 @@ export function embeddedAgent(
         trace: snapshot(),
       };
     }
+    const currentValuePlan = currentNumericPlan(q, current);
+    const stored = storedValueCheck(q, current);
+    const handConflict = unresolvedCurrentHand(q, current);
+    const direct = currentValuePlan ?? stored;
+    const directCombo = direct?.target.kind === "combo" ? direct.target.combo : undefined;
+    const initialMatches = !handConflict &&
+      (!directCombo || keyOf(directCombo) === keyOf(q.focus?.combo));
     const initialCharts = evidenceCards();
     let initialVerified: string | undefined;
-    if (current && first?.ok) {
+    if (current && first?.ok && initialMatches) {
       const v = z
         .object({
           focus: researchFocus,
@@ -899,9 +906,7 @@ export function embeddedAgent(
     const defense = defenseRequest(q,current);
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
-    const currentValuePlan=currentNumericPlan(q,current);
     const suitTargets=suitNavigation(q);
-    const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
@@ -960,6 +965,29 @@ export function embeddedAgent(
         return failure("This view may show additional values. Use read-only strategy evidence instead.");
       const inspected = verifiedDecisions.get(hash([valueInput.studyId??null,valueInput.path??null]));
       let numericIdentity = currentIdentity;
+      // Even a strategy-only read can carry stored EV on older archives.
+      // Check direct hand reads before rendering charts or caching a receipt.
+      // Explicit comparisons, dealt lines and defense reads have separate scopes.
+      const handRead = name === "combo.inspect" || name === "combo.contributions";
+      const parentRead = name === "node.inspect" || name === "range.report";
+      if (handConflict && (handRead || parentRead || (lane && !bothRanges && !crossComparison)))
+        return failure("Clarify the physical hand and seat before requesting values.");
+      if (handRead && stored?.gap === "NUMERIC_TARGET_BOARD_BLOCKED")
+        return failure("The requested physical hand overlaps a board card.");
+      if (handRead && valueInput.includeValues && stored?.gap === "NUMERIC_ACTION_MENU_UNAVAILABLE" &&
+          stored.identity.actor === stored.identity.seat)
+        return failure("The requested action or size is absent from this menu.");
+      if (direct && (handRead || (stored && parentRead)) && !defense && !suitTargets) {
+        const anchor = direct.identity;
+        if (local.revision !== initialRevision || valueInput.studyId !== anchor.studyId ||
+            hash(valueInput.path) !== hash(anchor.path) ||
+            (valueInput.seat !== undefined && valueInput.seat !== anchor.seat) ||
+            (handRead && directCombo && keyOf(valueInput.combo) !== keyOf(directCombo)))
+          return failure("Use the requested physical hand at the current study, node and seat.");
+      }
+      if (directCombo && name === "node.inspect" && valueInput.includeValues &&
+          !/范围|整体|全局|range|overall/iu.test(q.question))
+        return failure("Read this combination for its EV, not the whole node.");
       if(lane){
         if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
         if(q.resultJobId)return failure("Use only the attached receipt.");
@@ -1152,6 +1180,15 @@ export function embeddedAgent(
       }
       // Validate before collecting visuals or publishing the receipt, including
       // archived values and a strategy-only fallback after a failed evaluation.
+      if (result.ok && stored && name === "combo.inspect" && !defense && !suitTargets) {
+        const id = evidenceIdentity(result.data, valueInput.seat);
+        const node = (result.data as {node?:unknown}).node;
+        if (!id || !sameImmutable(stored.identity, id) ||
+            (id.archiveKind === "policy-explicit-river-window/1" &&
+              (valueInput.includeValues || id.valueAvailability === "fixed-policy-ready") &&
+              !verifiedWindowValues(id,node)))
+          return {ok:false,code:"EVIDENCE_MISMATCH",message:"The current hand or evaluation receipt changed."};
+      }
       if(result.ok && scenario==="defense-line" && name==="combo.inspect"){
         const id=evidenceIdentity(result.data,valueInput.seat);
         if(!inspected || !id || !sameImmutable(inspected,id))
@@ -1776,7 +1813,8 @@ export function embeddedAgent(
         local.revision === initialRevision && budget.receipt().missingEvidence?.some((code) => code.startsWith("NUMERIC_"));
       if (
         !charts.items.length &&
-        (!projectionAttempted || keepStrategy) &&
+        (!projectionAttempted || keepStrategy ||
+          (local.revision === initialRevision && directCombo && stored?.accepts("view.current", current))) &&
         current &&
         !review &&
         !card &&

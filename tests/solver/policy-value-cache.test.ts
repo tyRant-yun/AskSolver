@@ -133,12 +133,20 @@ function fixture(t: TestContext) {
   };
   const control = {
     workers: 0,
+    handoffs: 0,
     subscribers: 0,
     releases: 0,
     cancels: 0,
     waiting: false,
     missing: false,
     mismatch: false,
+    foreignEvaluator: false,
+    wrongSeat: false,
+    wrongMethod: false,
+    malformed: false,
+    job: "1".repeat(32),
+    onState: () => {},
+    disconnect: () => {},
     pressure: () => {},
   };
   const subs = new Map<string, Request>();
@@ -164,10 +172,13 @@ function fixture(t: TestContext) {
     const equity = "metric" in req && req.metric === "equity",
       evaluated = q.op === "result",
       values = evaluated && !equity;
-    const evaluatorSha256 = equity ? evaluators.equity : evaluators.values;
-    if (q.op === "state")
+    const evaluatorSha256 = control.foreignEvaluator
+      ? "b".repeat(64)
+      : equity ? evaluators.equity : evaluators.values;
+    if (q.op === "state") {
+      control.onState();
       return {
-        jobId: "1".repeat(32),
+        jobId: control.job,
         status: control.cancels
           ? "cancelled"
           : control.waiting
@@ -196,6 +207,7 @@ function fixture(t: TestContext) {
         shared: true,
         bankProgress: { completed: 1, total: 1 },
       };
+    }
     const node = {
       gameId: manifestSha256,
       path,
@@ -235,9 +247,11 @@ function fixture(t: TestContext) {
     const range = { node, seat, jointMass: 1, rows: [row], classes: {} };
     if (q.op === "range") return range;
     assert.equal(q.op, "result");
+    if (control.malformed) return { result: {} };
     return {
       result: {
         ...range,
+        seat: control.wrongSeat ? 1 - seat : seat,
         evaluation: {
           cacheHit: false,
           evaluatorSha256,
@@ -245,7 +259,7 @@ function fixture(t: TestContext) {
           estimatedBytes: 10,
           method: equity
             ? "fixed-reached-equity-native/1"
-            : "fixed-subtree-native/1",
+            : control.wrongMethod ? "explicit-river-window-fixed-policy/1" : "fixed-subtree-native/1",
         },
       },
     };
@@ -258,6 +272,11 @@ function fixture(t: TestContext) {
     valueCache: new PolicyValueCache(dir, "host", evaluators),
     readers: {
       prepare() {},
+      releaseHybrid() {
+        // Observe eligibility, decline the transfer and require normal close.
+        control.handoffs++;
+        return false;
+      },
       onPressure(cb) {
         control.pressure = cb;
         return () => {};
@@ -273,6 +292,7 @@ function fixture(t: TestContext) {
             done();
           },
         });
+        if (mode === "hybrid") control.disconnect = () => stream.destroy();
         stream.push(
           JSON.stringify({
             ready: true,
@@ -290,8 +310,273 @@ function fixture(t: TestContext) {
     t.after(() => reader.close());
     return reader;
   }
-  return { open, control, entry, dir, meta };
+  return { open, control, entry, dir, meta, cache: host.valueCache! };
 }
+
+test("hot projections stay isolated and are reauthenticated even after pressure", async (t) => {
+  const { open, control, dir, cache } = fixture(t);
+  const writer = await open();
+  const saved = await writer.rootEvaluation("start-root");
+  await writer.close();
+  const reader = await open();
+  let reused = 0;
+  const lookup = cache.readVerified.bind(cache);
+  cache.readVerified = (key, tag) => {
+    const row = lookup(key, tag);
+    if (row?.unchanged) reused++;
+    return row;
+  };
+  const first = await reader.metricRange([], 0);
+  first.rows[0].actionEv![0] = 500;
+  first.node.path.push(9);
+  const root = await reader.rootEvaluation("status");
+  root.bankProgress.completed = 99;
+  assert.deepEqual(await reader.rootEvaluation("status"), saved);
+  const next = await reader.metricRange([], 0);
+  assert.deepEqual(next.rows[0].actionEv, [0.25, 1.5]);
+  assert.deepEqual(next.node.path, []);
+  next.rows[0].ev = 900;
+  assert.equal((await reader.metricRange([], 0)).rows[0].ev, 1);
+  assert.equal((await reader.metricRange([], 1)).rows[0].actionEv, null);
+  assert.equal(reused, 5);
+  control.pressure();
+  await reader.metricRange([], 0);
+  assert.equal(reused, 5);
+  await reader.metricRange([], 0);
+  assert.equal(reused, 6);
+  assert.equal(control.subscribers, 2);
+  await assert.rejects(reader.metricRange([], 0, AbortSignal.abort()), { name: "AbortError" });
+  assert.equal(reused, 6);
+
+  const secret = join(dir, "policy-values.key");
+  const previous = readFileSync(secret);
+  writeFileSync(secret, randomBytes(32));
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  writeFileSync(secret, previous);
+  assert.deepEqual(await reader.rootEvaluation("status"), saved);
+  const db = new DatabaseSync(join(dir, "policy-values/pairs.sqlite"));
+  const key = db.prepare("SELECT id FROM pairs").get()!.id as string;
+  // Keep the old MAC: comparing just the tag would resurrect the stale root.
+  db.exec("UPDATE pairs SET payload=randomblob(length(payload))");
+  db.close();
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  // A fresh, authentic but invalid replacement must go through schema checks.
+  cache.write(key, { ranges: [], root: saved });
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  assert.equal((await reader.metricRange([], 1)).evaluation.cacheHit, false);
+  assert.equal(control.subscribers, 4);
+});
+
+test("the in-memory limit uses the uncompressed pair size and preserves valid disk hits", async (t) => {
+  const { open, control, dir, cache } = fixture(t);
+  const writer = await open();
+  await writer.rootEvaluation("start-root");
+  await writer.close();
+  const db = new DatabaseSync(join(dir, "policy-values/pairs.sqlite"));
+  const key = db.prepare("SELECT id FROM pairs").get()!.id as string;
+  db.close();
+  // Compressible extra data is stripped by the range schema. The bound
+  // applies to the original bytes before filtering, not the small blob.
+  const pair = cache.read(key) as { ranges: Record<string, unknown>[] };
+  pair.ranges[0].padding = "x".repeat(1024 * 1024);
+  cache.write(key, pair);
+  const lookup = cache.readVerified.bind(cache);
+  let checks = 0;
+  cache.readVerified = (key, tag) => {
+    assert.equal(tag, undefined);
+    const row = lookup(key, tag);
+    assert.ok(row && !row.unchanged && row.size > 1024 * 1024);
+    checks++;
+    return row;
+  };
+  const reader = await open();
+  for (const seat of [0, 1, 0] as const) {
+    const value = await reader.metricRange([], seat);
+    assert.equal(value.evaluation.cacheHit, true);
+    assert.equal("padding" in value, false);
+  }
+  assert.equal(checks, 3);
+  assert.equal(control.workers, 1);
+});
+
+test("a foreign evaluator cannot establish trust on its first receipt", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.foreignEvaluator = true;
+  await assert.rejects(reader.equityRange([], 1), { code: "POLICY_VALUE_IDENTITY" });
+  await assert.rejects(reader.rootEvaluation("start-root"), { code: "POLICY_VALUE_IDENTITY" });
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  control.foreignEvaluator = false;
+  assert.equal((await reader.equityRange([], 1)).evaluation.cacheHit, false);
+  assert.equal((await reader.rootEvaluation("start-root")).status, "complete");
+});
+
+for (const [fault, label] of [
+  ["mismatch", "a different strategy"],
+  ["wrongSeat", "swapped seats"],
+  ["wrongMethod", "a different value method"],
+  ["malformed", "a malformed result"],
+] as const) {
+  test(`a ready job with ${label} cannot acknowledge completion`, async (t) => {
+    const { open, control } = fixture(t);
+    const reader = await open();
+    control[fault] = true;
+    await assert.rejects(reader.rootEvaluation("start-root"), { code: "POLICY_VALUE_IDENTITY" });
+    const failed = await reader.rootEvaluation("status");
+    assert.equal(failed.status, "error");
+    assert.equal(failed.readiness.ev, "deferred");
+    assert.equal(failed.jobId, control.job);
+    control[fault] = false;
+    control.job = "2".repeat(32);
+    const retry = await reader.rootEvaluation("start-root");
+    assert.equal(retry.status, "complete");
+    assert.equal(retry.jobId, control.job);
+    assert.equal((await reader.metricRange([], 0)).evaluation.cacheHit, true);
+  });
+}
+
+test("a stale root receipt on the same archive cannot replace the acknowledged job", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.waiting = true;
+  const first = await reader.rootEvaluation("start-root");
+  control.waiting = false;
+  control.job = "2".repeat(32);
+  await assert.rejects(reader.rootEvaluation("status"), { code: "POLICY_VALUE_IDENTITY" });
+  assert.deepEqual(await reader.rootEvaluation("status"), {
+    ...first, status: "error", error: "VALUE_READ_FAILED",
+  });
+  assert.equal(control.workers, 1);
+  assert.equal(control.subscribers, 2);
+  control.job = "3".repeat(32);
+  const retry = await reader.rootEvaluation("start-root");
+  assert.equal(retry.status, "complete");
+  assert.equal(retry.jobId, control.job);
+  assert.equal(control.workers, 2);
+  assert.equal((await reader.metricRange([], 0)).evaluation.cacheHit, true);
+});
+
+test("the root must still own both projections when extracting a completed pair", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  let states = 0;
+  control.onState = () => {
+    // Both seat subscriptions acknowledged job 1. Both now claim job 2.
+    if (++states === 3) control.job = "2".repeat(32);
+  };
+  await assert.rejects(reader.rootEvaluation("start-root"), { code: "POLICY_VALUE_IDENTITY" });
+  const failed = await reader.rootEvaluation("status");
+  assert.equal(failed.status, "error");
+  assert.equal(failed.jobId, "1".repeat(32));
+  assert.equal(failed.readiness.ev, "deferred");
+  await reader.close();
+  const reopened = await open();
+  assert.equal((await reopened.rootEvaluation("status")).status, "idle");
+  assert.equal((await reopened.metricRange([], 0)).evaluation.cacheHit, false);
+});
+
+test("an idle root still saves a verified completion without resubscribing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.waiting = true;
+  const original = await reader.rootEvaluation("start-root");
+  control.waiting = false;
+  t.mock.timers.tick(20_000);
+  await tick();
+  await reader.close();
+  const reopened = await open();
+  const saved = await reopened.rootEvaluation("status");
+  assert.equal(saved.jobId, original.jobId);
+  assert.equal(saved.status, "complete");
+  assert.equal((await reopened.metricRange([], 1)).evaluation.cacheHit, true);
+  assert.equal(control.workers, 1);
+  assert.equal(control.subscribers, 2);
+});
+
+for (const phase of ["poll", "extraction"] as const) {
+  test(`an idle root rejects a changed job during ${phase} without an HTTP waiter`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { open, control } = fixture(t);
+    const reader = await open();
+    control.waiting = true;
+    const original = await reader.rootEvaluation("start-root");
+    let observed = 0;
+    control.onState = () => {
+      if (++observed === (phase === "poll" ? 1 : 2)) control.job = "2".repeat(32);
+    };
+    control.waiting = false;
+    t.mock.timers.tick(20_000);
+    await tick();
+    assert.ok(observed >= (phase === "poll" ? 1 : 2));
+    assert.deepEqual(await reader.rootEvaluation("status"), {
+      ...original, status: "error", error: "VALUE_READ_FAILED",
+    });
+    assert.equal(control.workers, 1);
+    assert.equal(control.subscribers, 2);
+    assert.equal(control.cancels, 0);
+    await reader.close();
+    const reopened = await open();
+    assert.equal((await reopened.rootEvaluation("status")).status, "idle");
+  });
+}
+
+test("both seats reporting a different job during a poll cannot publish a new pair", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  let states = 0;
+  control.waiting = true;
+  control.onState = () => {
+    if (++states === 3) {
+      control.waiting = false;
+      control.job = "2".repeat(32);
+    }
+  };
+  await assert.rejects(reader.metricRange([], 0), { code: "POLICY_VALUE_IDENTITY" });
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  assert.equal(control.workers, 1);
+  assert.equal((await reader.metricRange([], 0)).evaluation.cacheHit, false);
+  assert.equal(control.workers, 2);
+});
+
+test("a lost background reader reports failure and requires an explicit restart", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.waiting = true;
+  const running = await reader.rootEvaluation("start-root");
+  assert.equal(running.status, "running");
+  control.disconnect();
+  await tick();
+  const failed = { ...running, status: "error", error: "VALUE_READ_FAILED" };
+  assert.deepEqual(await reader.rootEvaluation("status"), failed);
+  assert.deepEqual(await reader.rootEvaluation("resume"), failed);
+  assert.equal(control.subscribers, 2);
+  assert.equal(control.cancels, 0);
+  control.waiting = false;
+  assert.equal((await reader.rootEvaluation("start-root")).status, "complete");
+  assert.equal(control.workers, 2);
+});
+
+test("only a quiet owner can offer its interpreter when the next study needs native work", async (t) => {
+  const { open, control } = fixture(t);
+  const a = await open(),
+    b = await open();
+  await a.equityRange([], 0);
+  // The second reader can serve this authenticated pair without a switch.
+  assert.equal((await b.equityRange([], 1)).evaluation.cacheHit, true);
+  assert.equal(control.handoffs, 0);
+  await b.equityRange([0], 0);
+  assert.equal(control.handoffs, 1);
+  assert.equal(control.workers, 2);
+  control.waiting = true;
+  assert.equal((await b.rootEvaluation("start-root")).status, "running");
+  control.waiting = false;
+  await a.equityRange([1], 1);
+  assert.equal(control.handoffs, 1);
+  assert.equal((await b.rootEvaluation("status")).status, "cancelled");
+  await a.close();
+  assert.equal(control.handoffs, 1);
+});
 
 test("root completion alone persists both seats; pressure and reopen do not resubscribe or upgrade lazy reads", async (t) => {
   const { open, control, entry, dir, meta } = fixture(t);

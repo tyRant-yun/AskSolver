@@ -17,6 +17,7 @@ import { trial, call } from "./compact-api";
 import { useDesktopActivity } from "../../app/DesktopActivity";
 import "./compact-trial.css";
 import { size, url } from "./study-file-info";
+import { resumeVisit } from "./archive-visit";
 type Entry = {
   path?: string;
   title: string;
@@ -676,7 +677,8 @@ export function TrialLibrary({
                 ) : (
                   <>
                     {r.available && r.path && (
-                      <Link to={url(k) + "&offlinePath=" + r.path}>
+                      <Link to={url(k) + "&offlinePath=" + r.path}
+                        state={{ archiveVisit: resumeVisit(k, r.path) }}>
                         {t("resume")}
                       </Link>
                     )}

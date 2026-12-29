@@ -26,6 +26,7 @@ export const currentJourneys = [
   "research-ux",
   "range-studio-production",
   "archive-readiness",
+  "cpu-input",
   "policy-value-ui",
   "policy-value-actual-route",
   "policy-window-ux",

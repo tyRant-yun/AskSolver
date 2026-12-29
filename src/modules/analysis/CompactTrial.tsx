@@ -1,10 +1,12 @@
 import { useProductLocale } from "../../i18n/product-locale";
 import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useDesktopComputeJobs, requestComputeRefresh } from "../../app/ComputeJobs";
 import { gameRules } from "../../../contracts/solver/game-spec";
 import { call } from "./compact-api";
-import { size, url } from "./study-file-info";
+import { size } from "./study-file-info";
+import type { CpuSettings, SavedCpuInput } from "./cpu-input";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-draft";
@@ -16,27 +18,35 @@ export function CompactControls({
   boardSize,
   busy,
   onBusy,
+  initial,
+  onSaved,
+  actionsHost,
 }: {
   draft: StudyDraft;
   boardSize: number;
   busy: boolean;
   onBusy: (busy: boolean) => void;
+  initial?: CpuSettings;
+  onSaved: (input: SavedCpuInput) => void;
+  actionsHost: HTMLDivElement | null;
 }) {
   const {locale}=useProductLocale();
   const globalJobs=useDesktopComputeJobs();
-  const launched=useRef<string|undefined>(undefined);
-  const [byteAudit,setByteAudit]=useState(false),
+  const launched = useRef<{ id: string; draft: StudyDraft; settings: CpuSettings } | null>(null);
+  const [byteAudit,setByteAudit]=useState(initial?.byteAudit ?? false),
     [features, setFeatures] = useState<CpuOptionalFeatures>({}),
-    [preferNative, setPreferNative] = useState(true),
+    [preferNative, setPreferNative] = useState(initial?.preferNative ?? true),
     [storageReady,setStorageReady]=useState(false),
-    [adaptive, setAdaptive] = useState(false),
-    [bits, setBits] = useState(16),
+    [setupAttempt, retrySetup] = useState(0),
+    [adaptive, setAdaptive] = useState(initial?.adaptive ?? false),
+    [bits, setBits] = useState<CpuSettings["bits"]>(initial?.bits ?? 16),
     [threads, setThreads] = useState(0),
     [max, maxThreads] = useState(0),
     [s, set] = useState<State>(),
     [err, error] = useState(""),
     [checked, check] = useState(""),
-    [wait, lock] = useState(false);
+    [pending, setPending] = useState<"plan" | "run">();
+  const wait = !!pending;
   const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
   const storage=productCpuStorage({ready:storageReady,boardSize,bits,features,preferNative,byteAudit});
@@ -58,6 +68,22 @@ export function CompactControls({
     !!s && !["idle", "planned", "saved", "failed"].includes(s.stage);
   const otherLive=globalJobs?.jobs.some(j=>j.engine==="cpu"&&j.status==="running"&&j.id!==s?.id);
   const disabled = busy || active || wait || otherLive;
+  const setupFailed = !storageReady && !!err;
+  const unsupportedCadence = storageReady && adaptive && !features.adaptiveCadence;
+  useEffect(() => {
+    // A reconnected job belongs to the task shelf. Only a run submitted here
+    // can replace this editor, even when a cancel and save finish together.
+    const submitted = launched.current;
+    if (!submitted || s?.stage !== "saved" || submitted.id !== s.id) return;
+    launched.current = null;
+    if (!submitted.id || !s.key || !/^[a-f0-9]{64}$/.test(s.key)) {
+      error(locale === "en"
+        ? "Could not verify the saved study. Check the library before solving again."
+        : "无法核对存档身份。再次求解前请先检查研究库。");
+      return;
+    }
+    onSaved({ studyId: s.key, draft: submitted.draft, settings: submitted.settings });
+  }, [s, onSaved, locale]);
   useEffect(() => {
     onBusy(active || wait);
     return () => onBusy(false);
@@ -68,7 +94,7 @@ export function CompactControls({
       .then(([c, st]) => {
         if (!alive) return;
         maxThreads(c.threads);
-        setThreads(c.threads);
+        setThreads(initial?.threads ?? c.threads);
         setFeatures({
           ...(c.nativeFreeze===nativeFreezeProtocol?{nativeFreeze:nativeFreezeProtocol}:{}),
           ...(c.adaptiveCadence===adaptiveCadenceProtocol?{adaptiveCadence:adaptiveCadenceProtocol}:{}),
@@ -80,11 +106,11 @@ export function CompactControls({
           set(st);
         }
       })
-      .catch((e) => error(String(e)));
+      .catch((e) => { if (alive) error(String(e)); });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [setupAttempt]);
   useEffect(() => {
     if (!active) return;
     let live = true;
@@ -97,7 +123,6 @@ export function CompactControls({
         if (!id || st.id !== id) throw Error(setupLabel("计算作业身份不符，正在重连"));
         error("");
         set(st);
-        if (st.stage === "saved" && st.key && launched.current===st.id) location.assign(url(st.key));
         if (["idle", "planned", "saved", "failed"].includes(st.stage)) return;
       } catch (e) {
         if (!live) return;
@@ -114,8 +139,8 @@ export function CompactControls({
     };
   }, [active, s?.id]);
   async function act(action: "plan" | "run") {
-    if(storage.blocked)return;
-    lock(true);
+    if (storage.blocked || unsupportedCadence || disabled || (action === "run" && !ok)) return;
+    setPending(action);
     error("");
     set(undefined);
     try {
@@ -124,12 +149,17 @@ export function CompactControls({
           nativeExport!==(st.plan?.sourceSpoolEncoding===nativeFreezeProtocol)))
         throw Error(setupLabel("资源预检未确认所选存储路径，请更新求解器。"));
       check(signature);
-      if(action==="run") {launched.current=st.id;requestComputeRefresh();}
+      if (action === "run") {
+        launched.current = {
+          id: st.id, draft, settings: { bits, threads: workers, byteAudit, adaptive, preferNative },
+        };
+        requestComputeRefresh();
+      }
       set(st);
     } catch (e) {
       error(String(e));
     } finally {
-      lock(false);
+      setPending(undefined);
     }
   }
   const p = s?.plan;
@@ -139,16 +169,32 @@ export function CompactControls({
     (s?.stage === "failed"
       ? reasons[s.message!] || s.message
       : stages[s?.stage ?? ""]) || "";
+  const en = locale === "en";
+  const hint = pending === "plan" ? (en ? "Checking resources…" : "正在预检资源…")
+    : pending === "run" ? (en ? "Starting solve…" : "正在提交求解…")
+    : active ? (err ? (en ? "Reconnecting…" : "正在重连…") : setupDiagnostic(status))
+    : otherLive ? (en ? "Another CPU job is running." : "已有 CPU 任务在运行。")
+    : setupFailed ? (en ? "Cannot read CPU status." : "无法读取 CPU 状态。")
+    : err || s?.stage === "failed" ? (en ? "Review the error above." : "请查看上方错误提示。")
+    : busy ? (en ? "Check the study inputs." : "请核对研究输入。")
+    : storage.blocked === "checking" ? (en ? "Checking CPU support…" : "正在核对 CPU 支持…")
+    : storage.blocked || unsupportedCadence || adaptiveInvalid || !(Number.isInteger(workers) && workers >= 1 && workers <= max)
+      ? (en ? "Review CPU settings." : "请核对 CPU 设置。")
+    : checked && checked !== signature ? (en ? "Inputs changed. Check again." : "输入已变更，请重新预检。")
+    : p?.blocked.length ? (en ? "Resource check blocked." : "资源预检未通过。")
+    : ok ? (en ? "Ready to solve." : "已通过预检，可开始求解。")
+    : (en ? "Check resources before solving." : "求解前请先预检资源。");
   return (
     <section className="compact-run">
       {active && <strong>{s?.name}</strong>}
       <div className="cc-options">
         <label>{setupLabel("训练表")}<select
+            aria-label={setupLabel("训练表")}
             disabled={disabled}
             value={bits}
             onChange={(e) => {
-              const value=Number(e.target.value);
-              setBits(value);
+              const value = Number(e.target.value);
+              if (value === 8 || value === 16 || value === 32) setBits(value);
             }}
           >
             <option value={16}>{setupLabel("16 位")}</option>
@@ -173,6 +219,9 @@ export function CompactControls({
       {bits === 8 && <p>{setupLabel("8 位会使小概率行动舍入为零，可能影响收敛。")}</p>}
       {err && <p role="alert">{setupDiagnostic(err)}</p>}
       {adaptiveInvalid && <p role="alert">{setupLabel("自适应精度检查需要正的目标误差")}</p>}
+      {unsupportedCadence && <p role="alert">{en
+        ? "This engine cannot use adaptive checks. Turn off the option to proceed."
+        : "当前引擎不支持自适应精度检查。如需继续，请取消勾选。"}</p>}
       {checked === signature && p && (
         <dl className="resource-plan">
           <dt>{setupLabel("公共节点")}</dt>
@@ -261,7 +310,7 @@ export function CompactControls({
           </label>
         )}
         {!active&&storageReady&&bits!==32&&!storage.nativeAvailable&&<small>{setupLabel("当前引擎不支持原生宽度落盘，将使用无损 FP32 临时策略文件。")}</small>}
-        {!active && features.adaptiveCadence && (
+        {!active && (features.adaptiveCadence || unsupportedCadence) && (
           <label className="cpu-audit" title={setupLabel("实验性调整精度检查间隔，训练精度和目标不变，最终轮仍检查。")}>
             <input type="checkbox" disabled={disabled || (!adaptive && !(Number(draft.targetQuality)>0))}
               checked={adaptive} onChange={(e)=>setAdaptive(e.target.checked)} />{setupLabel("自适应精度检查（实验）")}
@@ -270,6 +319,9 @@ export function CompactControls({
         {!active && target && (
           <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={byteAudit} onChange={e=>setByteAudit(e.target.checked)}/>
             {setupLabel("全存档字节校验（可选）")}</label>)}
+      </div>
+      {actionsHost && createPortal(<>
+        <span role="status" data-cpu-step>{hint}</span>
         {active ? (
           <button
             disabled={s?.cancelRequested}
@@ -282,7 +334,6 @@ export function CompactControls({
                     !["idle", "planned", "saved", "failed"].includes(prev.stage)
                       ? st : prev,
                   );
-                  if (st.stage === "saved" && st.key && launched.current===st.id) location.assign(url(st.key));
                 },
                 (e) => error(String(e)),
               )
@@ -290,24 +341,27 @@ export function CompactControls({
           >{setupLabel("取消计算")}</button>
         ) : (
           <>
-            <button
+            {setupFailed ? <button type="button" disabled={busy} onClick={() => {
+              error("");
+              retrySetup(n => n + 1);
+            }}>{en ? "Retry CPU check" : "重读 CPU 状态"}</button> : <button
               disabled={
                 disabled ||
-                !!storage.blocked || adaptiveInvalid ||
+                !!storage.blocked || unsupportedCadence || adaptiveInvalid ||
                 !Number.isInteger(workers) ||
                 workers < 1 ||
                 workers > max
               }
               onClick={() => void act("plan")}
-            >{setupLabel("预检资源")}</button>
+            >{setupLabel("预检资源")}</button>}
             <button
               className="cc-primary"
-              disabled={!ok || disabled || !!storage.blocked || adaptiveInvalid}
+              disabled={!ok || disabled || !!storage.blocked || unsupportedCadence || adaptiveInvalid}
               onClick={() => void act("run")}
             >{setupLabel("开始分析并保存")}</button>
           </>
         )}
-      </div>
+      </>, actionsHost)}
     </section>
   );
 }
