@@ -26,6 +26,41 @@ type Generation = {
   stop: (reason: Error) => void;
 };
 
+// The pinned runtime distinguishes a capped raise from a safe action. A
+// timeout may not authorize a legal but aggressive wager or arbitrary text.
+function validFallback(result: BotReply, input: BotRequest) {
+  const { fallback, action } = result;
+  if (fallback === null) return true;
+  if (fallback === "size_capped")
+    return (
+      action.kind === "raise" &&
+      action.amount === input.legal.find((m) => m.kind === "raise")?.max
+    );
+  if (
+    ![
+      "size_below_min",
+      "intent_not_legal",
+      "local_deadline",
+      "policy_error",
+    ].includes(fallback) &&
+    !(input.street > 0 && fallback === "unsupported_postflop_menu") &&
+    !(
+      input.street === 0 &&
+      /^unsupported_preflop_(?:rfi|bb_option|limped|vs_reraise|multiway|vs_open)$/.test(
+        fallback,
+      )
+    )
+  )
+    return false;
+  const safe = ["check", "fold", "call", "raise"]
+    .map((kind) => input.legal.find((m) => m.kind === kind))
+    .find((entry) => entry !== undefined);
+  return (
+    safe?.kind === action.kind &&
+    (safe.kind !== "raise" || action.amount === safe.min)
+  );
+}
+
 function validAnswer(frame: unknown, pending: Pending) {
   if (
     !frame ||
@@ -46,12 +81,8 @@ function validAnswer(frame: unknown, pending: Pending) {
     result.handId !== input.handId ||
     result.revision !== input.revision ||
     result.sequence !== input.sequence ||
-    (result.fallback !== null &&
-      !/^(?:size_capped|size_below_min|intent_not_legal|local_deadline|policy_error|unsupported_(?:preflop|postflop)_[a-z0-9_]+)$/.test(
-        result.fallback,
-      )) ||
-    (result.fallback === "size_capped" &&
-      (action.kind !== "raise" || action.amount !== menu?.max)) ||
+    result.elapsedMs > input.budgetMs + 100 ||
+    !validFallback(result, input) ||
     !menu ||
     (action.kind === "raise"
       ? action.amount === undefined ||

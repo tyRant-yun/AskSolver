@@ -1,7 +1,7 @@
 // Exercise the installed service and CLI in a separate synthetic workspace. No external listener.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -45,6 +45,42 @@ function capabilities() {
   assert.ifError(result.error);
   return JSON.parse(result.stdout);
 }
+// Exercise the installed host with the Go parent's minimal environment. The
+// source-tree Python and local development packages must not be needed.
+async function checkSixmax() {
+  async function game(tool, input = {}) {
+    const { workspaceId, revision, token } = await call("/api/analysis/session");
+    const result = await call("/api/analysis/call", {
+      tool, input: { workspaceId, expectedRevision: revision, requestId: randomUUID(), ...input },
+    }, { "X-Riverline-Session": token });
+    assert.equal(result.ok, true, tool + " " + (result.code ?? "failed"));
+    return result.data;
+  }
+  const botId = "sixmax-reference/0.2";
+  const opponent = (await game("game_bot_list")).find(item => item.id === botId);
+  assert(opponent?.desktop && opponent.available && opponent.tableSizes.includes(6));
+  const hand = await game("game_create", {
+    players: 6, stackBb: 100, botId, positionMode: "fixed", fixedPosition: 2,
+  });
+  assert.equal(hand.session.botId, botId);
+  assert.equal(hand.session.positions[hand.hero], "UTG");
+  assert.equal(hand.actor, hand.hero);
+  assert.equal(hand.events.length, 0);
+  assert(!hand.trainingRevealed && !hand.revealed.flat().length);
+  // Folding first leaves the five simulated opponents to complete the hand.
+  const end = await game("game_act", { handId: hand.id, handRevision: hand.revision, kind: "fold" });
+  assert(end.complete && end.botDecisions.length > 0);
+  assert(end.botDecisions.every(d => d.requested === botId && d.executed === botId));
+  assert.equal(end.payoffs.reduce((sum, amount) => sum + amount, 0), 0);
+  const reference = await game("game_review_hero_range", { handId: hand.id, decision: 0 });
+  assert.equal(reference.status, "unavailable");
+  assert.equal(reference.weights, undefined);
+  return { botId, decisions: end.botDecisions.length,
+    fallbacks: end.botDecisions.filter(d => d.fallback && d.fallback !== "size_capped").length,
+    capped: end.botDecisions.filter(d => d.fallback === "size_capped").length,
+    reference: reference.status };
+}
+let sixmax;
 try {
   child.stdin.write(JSON.stringify({pipe: id, key, host, dataDirectory: data}) + "\n");
   const [answer] = await Promise.race([once(child.stdout,"data"),exit]);
@@ -68,6 +104,7 @@ try {
     assert.equal(answer.ok, scope !== "off");
     if (answer.ok) assert.equal(answer.data.permissions, scope);
   }
+  sixmax = await checkSixmax();
   await access({scope:"read"});
 } finally {
   child.stdin.end("shutdown\n");
@@ -76,4 +113,4 @@ try {
   assert.equal(status, 0);
 }
 assert(!existsSync(join(data, "research-v1.json")));
-console.log(JSON.stringify({locale:"en", permissions:["off","read","compute","off"], grantRemovedOnExit:true}));
+console.log(JSON.stringify({locale:"en", permissions:["off","read","compute","off"], grantRemovedOnExit:true, sixmax}));

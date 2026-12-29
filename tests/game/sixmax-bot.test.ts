@@ -140,7 +140,13 @@ test("sixmax rejects invalid metadata, price, sequence, stale and unterminated f
     "reply.sequence++",
     "reply.handId=crypto.randomUUID()",
     "reply.elapsedMs=-1",
+    "reply.elapsedMs=401",
     "reply.fallback='size_capped'",
+    "reply.fallback='local_deadline'",
+    "reply.fallback='policy_error'",
+    "reply.action={kind:'call'};reply.fallback='size_below_min'",
+    "reply.action={kind:'fold'};reply.fallback='unsupported_postflop_menu'",
+    "reply.action={kind:'fold'};reply.fallback='unsupported_preflop_private_text'",
     "reply.fallback='private diagnostics'",
     "return console.log(hello)",
     "return process.stdout.write('x'.repeat(16385))",
@@ -236,7 +242,7 @@ test(
         assert.equal(reply.action.kind, "fold");
         assert(performance.now() - start < 900, mode);
       } finally {
-        registry.close();
+        await registry.close();
       }
     }
     const registry = new BotRegistry();
@@ -244,10 +250,20 @@ test(
       const reply = await registry.decide(sixmaxId, request());
       assert.equal(reply.executed, sixmaxId);
       assert.equal(reply.action.kind, "raise");
+      const timed = await registry.decide(sixmaxId, {
+        ...request(),
+        budgetMs: 1,
+      });
+      assert.equal(timed.executed, sixmaxId);
+      assert.equal(timed.fallback, "local_deadline");
+      assert.deepEqual(timed.action, { kind: "fold" });
+      const fresh = await registry.decide(sixmaxId, request());
+      assert.equal(fresh.executed, sixmaxId);
+      assert.deepEqual(fresh.action, { kind: "raise", amount: 250 });
       const wrong = await registry.decide("hu-v2.2.2-experimental", request());
       assert.equal(wrong.executed, "legal-safe/1");
     } finally {
-      registry.close();
+      await registry.close();
     }
   },
 );
