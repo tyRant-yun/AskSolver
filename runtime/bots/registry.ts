@@ -20,12 +20,9 @@ import {
   referenceCatalog,
   verifyReferencePackage,
 } from "./hu-reference-package.ts";
-import {
-  sixmaxId,
-  sixmaxAdapterDir,
-  sixmaxPackageDir,
-  verifySixmaxPackage,
-} from "./sixmax-package.ts";
+import { sixmaxId, desktopBots, sixmaxInstallation } from "./sixmax-package.ts";
+import { SixmaxWorker } from "./sixmax-worker.ts";
+export { SixmaxWorker };
 const packageDir = resolve(".data/bots/hu-v2.2.2-m1");
 const source = JSON.parse(
   readFileSync(resolve("engines/bot/source.json"), "utf8"),
@@ -41,6 +38,36 @@ const python = () =>
       : ".venv-bot/bin/python",
   );
 export function botCatalog() {
+  const basic = {
+    id: "baseline-heuristic/1",
+    name: "基础对手",
+    version: "1",
+    tableSizes: [2, 6],
+    available: true,
+    status: "heuristic",
+    description: "轻量启发式；没有GTO或强度证明",
+  };
+  const { issue } = sixmaxInstallation();
+  const sixmax = {
+    id: sixmaxId,
+    name: "六人 Bot 0.2",
+    version: "0.2.0",
+    tableSizes: [6],
+    status: "experimental",
+    available: !issue,
+    ...(issue ? { issue } : {}),
+    desktop: desktopBots,
+    description:
+      issue === "missing"
+        ? "本版缺少六人 Bot 组件"
+        : issue === "package"
+          ? "六人 Bot 文件或来源校验失败"
+          : issue === "runtime"
+            ? "六人 Bot 运行环境未就绪"
+            : "100 bb 无抽水，手写开池规则和有限翻后模型，整体强度未验证",
+  };
+  // Desktop never consults local HU packages or a developer interpreter.
+  if (desktopBots) return [basic, sixmax];
   let available = false;
   try {
     const m = JSON.parse(
@@ -56,23 +83,8 @@ export function botCatalog() {
           hash(readFileSync(join(packageDir, p))) === h,
       );
   } catch {}
-  let sixmaxAvailable = false;
-  try {
-    verifySixmaxPackage();
-    sixmaxAvailable = existsSync(python());
-  } catch {
-    /* A damaged bundle is unavailable before any strategy executes. */
-  }
-  const catalog = [
-    {
-      id: "baseline-heuristic/1",
-      name: "基础对手",
-      version: "1",
-      tableSizes: [2, 6],
-      available: true,
-      status: "heuristic",
-      description: "轻量启发式；没有GTO或强度证明",
-    },
+  return [
+    basic,
     {
       id: "hu-v2.2.2-experimental",
       name: "HU Bot 2.2.2",
@@ -116,29 +128,18 @@ export function botCatalog() {
         existsSync(python()) &&
         referenceCatalog(huSngReferenceId).some((s) => s.available),
       status: "experimental",
-      description: "匹配的100BB翻前固定表；深度变化、离树及翻后采用旧启发式，完整SNG策略未完成",
+      description:
+        "匹配的100BB翻前固定表；深度变化、离树及翻后采用旧启发式，完整SNG策略未完成",
       scenarios: referenceCatalog(huSngReferenceId),
     },
-    {
-      id: sixmaxId,
-      name: "六人 Bot 0.2",
-      version: "0.2.0",
-      tableSizes: [6],
-      available: sixmaxAvailable,
-      status: "experimental",
-      description: sixmaxAvailable
-        ? "100BB无抽水；固定基础对手门通过，整体强度未认证"
-        : "六人Bot包或Python运行环境未就绪",
-    },
+    sixmax,
   ];
-  return process.env.RIVERLINE_RELEASE === "1" ? catalog.slice(0, 1) : catalog;
 }
 export class HuWorker {
   constructor(
     private command?: { binary: string; args: string[] },
     private provider:
       | "hu-v2.2.2-experimental"
-      | typeof sixmaxId
       | typeof huReferenceId
       | typeof huLegacySngReferenceId
       | typeof huSngReferenceId = "hu-v2.2.2-experimental",
@@ -169,14 +170,7 @@ export class HuWorker {
               "--manifest-sha256",
               this.reference!.manifestSha256,
             ]
-          : this.provider === sixmaxId
-            ? [
-                "-B",
-                "-u",
-                join(sixmaxAdapterDir, "worker.py"),
-                sixmaxPackageDir,
-              ]
-            : ["-u", "engines/bot/worker.py", packageDir]),
+          : ["-u", "engines/bot/worker.py", packageDir]),
       {
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
@@ -316,17 +310,13 @@ export class HuWorker {
     this.ready = undefined;
   }
 }
-export class SixmaxWorker extends HuWorker {
-  constructor(command?: { binary: string; args: string[] }) {
-    super(command, sixmaxId);
-  }
-}
 export class BotRegistry {
+  private stopped = false;
   private references = new Map<string, HuWorker>();
   constructor(
     private hu: Pick<HuWorker, "start" | "decide" | "close"> = new HuWorker(),
     private sixmax: Pick<
-      HuWorker,
+      SixmaxWorker,
       "start" | "decide" | "close"
     > = new SixmaxWorker(),
   ) {}
@@ -341,11 +331,21 @@ export class BotRegistry {
     return worker;
   }
   async warm(id: string, reference?: ReferenceIdentity) {
+    if (this.stopped) throw Error("对手已关闭");
     if (isReferenceBot(id)) await this.referenceWorker(reference).start();
     if (id === "hu-v2.2.2-experimental") await this.hu.start();
-    if (id === sixmaxId) await this.sixmax.start();
+    if (id === sixmaxId) {
+      if (sixmaxInstallation().issue) {
+        await this.sixmax.close();
+        throw Error(
+          "六人 Bot 原包或运行环境不可用，请恢复原组件后重新同步，或归档本手",
+        );
+      }
+      await this.sixmax.start();
+    }
   }
   async decide(id: string, raw: BotRequest, reference?: ReferenceIdentity) {
+    if (this.stopped) throw Error("对手已关闭");
     const input = botRequestSchema.parse(raw),
       start = performance.now();
     if (id === "baseline-heuristic/1")
@@ -363,6 +363,8 @@ export class BotRegistry {
             input.startingStacks?.some((s) => s !== 10000))) ||
         (id === sixmaxId &&
           (input.originPlayers !== 6 ||
+            input.smallBlind !== 50 ||
+            input.bigBlind !== 100 ||
             input.contract !== "riverline-bot/2" ||
             input.startingStacks?.some((s) => s !== 10000))) ||
         ![
@@ -401,6 +403,8 @@ export class BotRegistry {
       const legal = input.legal.find((a) => a.kind === result.action.kind);
       if (
         !legal ||
+        (result.action.kind !== "raise" &&
+          result.action.amount !== undefined) ||
         (result.action.kind === "raise" &&
           (result.action.amount === undefined ||
             result.action.amount < legal.min! ||
@@ -441,9 +445,10 @@ export class BotRegistry {
     }
   }
   close() {
+    this.stopped = true;
     this.hu.close();
-    this.sixmax.close();
     for (const worker of this.references.values()) worker.close();
     this.references.clear();
+    return this.sixmax.close();
   }
 }

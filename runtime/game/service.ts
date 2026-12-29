@@ -231,8 +231,9 @@ export class GameService {
     this.practical?.close();
     this.practice.close();
     this.rules.close();
-    this.providers.close();
+    const stopped = this.providers.close();
     this.db.close();
+    return stopped;
   }
   restricted() {
     if (this.drills.activeId()) return true;
@@ -1739,6 +1740,10 @@ export class GameService {
               "金额不在合法范围内",
             );
           else demand(arg.amount === undefined, "此行动不需要下注额");
+          // A resumed hand must keep its original opponent. Validate before
+          // applying the hero's action, including direct API / MCP submissions.
+          if (hand.seating?.botId === sixmaxId)
+            await this.providers.warm(sixmaxId);
           if (hand.seating?.botId === huPracticalId) {
             const { observation, session } = this.practicalState(hand);
             this.practical!.observe(

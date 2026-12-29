@@ -152,7 +152,12 @@ export function SixmaxReview({
                 {context.solverSeats[1].position} (IP)
               </span>
             )}
-            {own && <RangeStatus key={sequence} snapshot={snapshot} />}
+            {own && (
+              <RangeStatus
+                key={snapshot.id + "/" + sequence}
+                snapshot={snapshot}
+              />
+            )}
           </div>
           <details key={sequence} className={s.choice}>
             <summary>

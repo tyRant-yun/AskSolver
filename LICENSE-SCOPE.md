@@ -8,6 +8,7 @@ This grant does not relicense material owned by other parties or establish right
 - [PokerKit](engines/rules/THIRD_PARTY.md) is MIT-licensed. JavaScript, Rust, Python, Node, WebView2 and other dependencies retain their respective licenses and notices.
 - George Li's [benchmark data](benchmarks/data/georgeli-2026-11-27/NOTICE.md) remains CC BY 4.0 with its original attribution. [Data sourcing](docs/data-sources.md) documents other research evidence and source constraints; it is not an additional data license.
 - [Component source pins](components.lock.json) retain the canonical source identity; code from AskSolver-Core and AskSolver-Bot is not assigned a new license by changing a product pin. See each repository's current licensing scope.
+- The three original data files for the bundled six-seat practice opponent have specific distribution permission with AskSolver Desktop. See [the source notice](desktop/go/host/SIXMAX-NOTICE.md) or `runtime/SIXMAX-NOTICE.md` in DesktopV1. This does not cover other strategy data.
 - The two separately selectable fan-art PNGs in [public/coach-skins](public/coach-skins/NOTICE.txt) retain CC BY-NC-SA 4.0 and their upstream attribution. That license applies only to those images, not to the AGPL software. The default assistant does not depend on these optional images; commercial software distributions may omit them unless separately authorized.
 - Compiled CUDA kernels originate from AskSolver-Core's own sources. NVIDIA drivers, libraries and toolkit are not relicensed; obtain separately licensed components from their vendor.
 

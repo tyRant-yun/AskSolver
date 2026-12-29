@@ -376,7 +376,17 @@ test("six-max · a synthetic review response shows only exact, board-compatible 
           approximate: false,
           actualDepthBb: 100,
           adjustments: [],
-          source: { name: "test fixture", hash: "f".repeat(64), depthBb: 100 },
+          heroPosition: "BTN",
+          source: {
+            name: "test fixture",
+            hash: "f".repeat(64),
+            depthBb: 100,
+            practice: {
+              players: 6,
+              purpose: "cash-practice",
+              weightUnit: "combo-reach",
+            },
+          },
           path: [
             { position: "UTG", kind: "fold" },
             { position: "HJ", kind: "fold" },

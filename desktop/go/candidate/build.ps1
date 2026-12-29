@@ -92,7 +92,7 @@ Copy-Item -LiteralPath "$goRoot/PATENTS" -Destination "$payload/GO-PATENTS.txt"
 # Only newly compiled images. This precedes the ZIP inventory and ticket hashes.
 & $Node desktop/build-brand-icon.mjs "$payload/window/asksolver.ico" --playwright
 & $Go run -buildvcs=false -tags pack ./desktop/go/launcher brand-host $payload
-foreach ($file in 'research.cjs','runtime/game/practice-rules.py','paired-core/node_lock/__main__.py','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
+foreach ($file in 'research.cjs','runtime/game/practice-rules.py','runtime/bot-sixmax/worker.py','runtime/bot-sixmax/package/manifest.json','runtime/bot-sixmax/package/sixmax_bot/tables/reference-100bb-v1.json','runtime/bot-sixmax/package/sixmax_bot/tables/model-v1.json','runtime/bot-sixmax/package/sixmax_bot/tables/source-v1.json','runtime/SIXMAX-NOTICE.md','paired-core/node_lock/__main__.py','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
   if (!(Get-Item -LiteralPath "$payload/$file").Length) { throw "Missing $file" }
 }
 Assert-Checkout

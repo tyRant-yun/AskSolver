@@ -322,13 +322,14 @@ export class AutoReviewService {
     if (this.game.restricted() || this.store.state.independent)
       throw Error("INFORMATION_RESTRICTED: 完成当前整手或独立题后再查看报告");
     if (name === "game_review_hero_range") {
+      const profile = this.game.reviewProfile(input.handId);
       const selected = (
-        await this.game.reviewInputs(input.handId, "all", input.decision)
+        await this.game.reviewInputs(input.handId, profile.players === 6 ? "hero" : "all", input.decision)
       ).find((i) => i.sequence === input.decision);
       if (!selected) throw Error("原行动不存在");
       selected.snapshot = {
         ...selected.snapshot,
-        hero: this.game.reviewProfile(input.handId).hero,
+        hero: profile.hero,
       };
       return (
         this.strategies?.heroReference(selected, {
@@ -345,6 +346,10 @@ export class AutoReviewService {
       );
     }
     if (name === "game_review_bot_theory") {
+      // No six-seat practice source is installed. Do not expose a simulated
+      // opponent's undisclosed cards to explain an unavailable HU comparison.
+      if (this.game.reviewProfile(input.handId).players === 6)
+        return { engineId: "unavailable", handId: input.handId, nodes: [] };
       const inputs = await this.game.reviewInputs(input.handId, "bot");
       if (this.game.reviewProfile(input.handId).botId === huPracticalId) {
         const nodes = [];
