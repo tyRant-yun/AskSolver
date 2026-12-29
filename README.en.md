@@ -186,12 +186,16 @@ The agent should select evidence queries, range comparisons, study previews or o
 
 Start at the [documentation index](docs/README.md) for usage, architecture and research. Use the [source map](docs/source-map.md) to find implementations. [Release capabilities and evidence](docs/current-status.md) distinguishes stable functionality, Beta, experiments and plans.
 
-## Contributing
+## Build with us
 
-We welcome reproducible issues, range and action-tree research, and improvements to numerical performance, interaction and AI toolchains. We value inspectable evidence and clear applicability over unsupported claims that a version is “faster” or “more accurate.”
+AskSolver is an open-source project exploring the intersection of poker solvers, AI agents and interactive learning. We welcome developers, researchers and poker learners to help shape its future. Propose ideas, reproduce research, contribute experiments, improve the experience or open a PR. You do not need to be a solver expert to get involved.
 
-- [Report an issue](https://github.com/tyRant-yun/AskSolver/issues/new/choose): include product version, hardware, starting street, input ranges/sizes and sanitized reproduction steps. Do not include confidential hands or API keys.
-- [Contributing](CONTRIBUTING.md), [test-impact planning](docs/test-impact-plan.md), and [engineering postmortems](docs/postmortems/README.md): learn what changed, why, and how to validate it.
-- [AGENTS.md](AGENTS.md): engineering and agent collaboration guidance; [license scope](LICENSE-SCOPE.md): first-party software and engineering documentation are AGPL-3.0-or-later, with third-party code, data and brand assets under their own terms.
+**[Roadmap](ROADMAP.md) · [Discussions & contact](https://github.com/tyRant-yun/AskSolver/discussions) · [Contributing](CONTRIBUTING.md) · [Maintainer](https://github.com/tyRant-yun)**
+
+- Choose a development direction: Agent Harness & Infrastructure, Solver Performance, Solver Research, New Features, Platform & Engineering, or Product & Community. These invite exploration, not fixed release promises.
+- [Report a reproducible issue](https://github.com/tyRant-yun/AskSolver/issues/new/choose) with the version, hardware, actual and expected results, and necessary sanitized inputs and steps. Do not include private hands or API keys. See the [security policy](SECURITY.md) for vulnerability disclosure.
+- Small fixes and documentation PRs are welcome; discuss major changes first and explain existing evidence and affected boundaries. See [test-impact planning](docs/test-impact-plan.md), [engineering postmortems](docs/postmortems/README.md), [AGENTS.md](AGENTS.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+
+[License scope](LICENSE-SCOPE.md): first-party software and engineering documentation are AGPL-3.0-or-later; third-party code, data and brand assets retain their own terms.
 
 If AskSolver helps your research, please [star the repository](https://github.com/tyRant-yun/AskSolver) and share reproducible feedback.
