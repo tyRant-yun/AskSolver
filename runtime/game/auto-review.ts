@@ -322,9 +322,9 @@ export class AutoReviewService {
     if (this.game.restricted() || this.store.state.independent)
       throw Error("INFORMATION_RESTRICTED: 完成当前整手或独立题后再查看报告");
     if (name === "game_review_hero_range") {
-      const selected = (await this.game.reviewInputs(input.handId, "all")).find(
-        (i) => i.sequence === input.decision,
-      );
+      const selected = (
+        await this.game.reviewInputs(input.handId, "all", input.decision)
+      ).find((i) => i.sequence === input.decision);
       if (!selected) throw Error("原行动不存在");
       selected.snapshot = {
         ...selected.snapshot,
@@ -332,8 +332,9 @@ export class AutoReviewService {
       };
       return (
         this.strategies?.heroReference(selected, {
-          allowApproximateDepth: true,
-          allowActionTemplate: input.allowActionTemplate,
+          allowApproximateDepth: selected.snapshot.players === 2,
+          allowActionTemplate:
+            selected.snapshot.players === 2 && input.allowActionTemplate,
         }) ?? {
           status: "unavailable",
           approximate: false,
@@ -544,9 +545,9 @@ export class AutoReviewService {
       });
       if (!sourceReply.ok) throw Error(sourceReply.message);
       const source = sourceReply.data as ResearchSource;
-      const chosen = (await this.game.reviewInputs(input.handId, "all")).find(
-        (i) => i.sequence === input.decision,
-      )!;
+      const chosen = (
+        await this.game.reviewInputs(input.handId, "all", input.decision)
+      ).find((i) => i.sequence === input.decision)!;
       const solution = node?.solutionId
         ? this.store.state.real?.solutions[node.solutionId]
         : undefined;
