@@ -91,7 +91,7 @@ function regular(file: string, optional = false) {
  * tree. The trust boundary is the current OS user. Never hold a DB
  * transaction during native work. */
 export class PolicyValueCache {
-  // Authenticated hits only. Readers never write or wait on a writer.
+  // Authenticated hits only. Lookups never write or take a blocking lock.
   // Persist their order with the next successful write in this workspace.
   private readonly hits = new Set<string>();
   private readonly compressing = new Set<{ key: string; stale: boolean }>();
@@ -171,6 +171,21 @@ export class PolicyValueCache {
   }
   read(key: string): unknown {
     return this.readVerified(key)?.value;
+  }
+  // Only dependent EV/EQ lookups yield during the local SQLite transaction.
+  // Compression, navigation, other stores and foreign locks never enter it.
+  readBarrier(signal?: AbortSignal) {
+    const pending = this.writer?.publishing;
+    if (!pending || !signal) return pending;
+    signal.throwIfAborted();
+    return new Promise<void>((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      void pending.then(() => {
+        signal.removeEventListener("abort", abort);
+        resolve();
+      });
+    });
   }
   // A previous tag saves decoding only. Re-open the row and check the
   // current secret and the full payload before considering it unchanged.
@@ -290,6 +305,11 @@ export class PolicyValueCache {
       store.hits.clear();
       for (const id of hits) store.hit(id);
       const payload = deflateRawSync(raw, { level });
+      port.postMessage("begin");
+      if (Atomics.wait(decision, 1, 0, 500) === "timed-out") {
+        port.postMessage(false);
+        return;
+      }
       const saved = store.publish(key, payload, () => {
         port.postMessage("commit");
         // A suspended owner cannot leave the disposable store locked.

@@ -150,6 +150,34 @@ test("shutdown while a dispatched transaction is pending vetoes publication and 
   assert.deepEqual(monitor.stats(), { sent: 1, workers: 1, exited: 1 });
 });
 
+test("only lookups overlapping a local transaction yield and each can abort", async (t) => {
+  const { cache, direct } = fixture(t);
+  const monitor = observe(t);
+  let waiting: Promise<void> | undefined;
+  let cancelled: Promise<void> | undefined;
+  let ready = false;
+  assert.equal(cache.readBarrier(), undefined);
+  await cache.writeAsync("new", "one", () => {
+    if (monitor.stats().sent) {
+      const controller = new AbortController();
+      const pending = cache.readBarrier(controller.signal);
+      if (pending) {
+        cancelled = assert.rejects(pending, { name: "AbortError" });
+        controller.abort();
+      }
+      waiting = cache.readBarrier()?.then(() => {
+        ready = true;
+        assert.equal(direct.read("new"), "one");
+      });
+    }
+    return !ready;
+  });
+  assert(waiting && cancelled);
+  await Promise.all([waiting, cancelled]);
+  assert(ready);
+  assert.equal(cache.readBarrier(), undefined);
+});
+
 test("queued large writes transfer private snapshots and preserve the raw DEFLATE wire", async (t) => {
   const { cache, direct } = fixture(t, 1024 * 1024);
   const monitor = observe(t);

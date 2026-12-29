@@ -791,6 +791,15 @@ export class PolicyArchiveReader {
     signal?.throwIfAborted();
     const key = this.cache!.key(this.identity, path, lane);
     let flight = this.flights.get(key);
+    if (!flight || flight.controller.signal.aborted) {
+      const pending = this.cache!.readBarrier(signal);
+      if (pending) {
+        await pending;
+        signal?.throwIfAborted();
+        this.check();
+        flight = this.flights.get(key);
+      }
+    }
     if (flight && flight.waiters >= 8 && !completed)
       throw Object.assign(Error("Fixed-policy evaluator busy"), { code: "BUSY" });
     if (!flight || flight.controller.signal.aborted) {
@@ -849,6 +858,13 @@ export class PolicyArchiveReader {
   async rootEvaluation(action:RootAction):Promise<RootState>{
     this.check();
     if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
+    if(this.cache&&!this.hybrid?.protectsRoot()){
+      const pending=this.cache.readBarrier();
+      if(pending){
+        await pending;
+        this.check();
+      }
+    }
     if(this.cache&&!this.hybrid?.protectsRoot()){
       const key=this.cache.key(this.identity,[],"values");
       const hit=this.restore(key,[],"values");

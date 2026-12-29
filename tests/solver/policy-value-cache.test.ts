@@ -313,6 +313,31 @@ function fixture(t: TestContext) {
   return { open, control, entry, dir, meta, cache: host.valueCache! };
 }
 
+test("queries released together after cache publication share one evaluation", async (t) => {
+  const { open, control, cache } = fixture(t);
+  const reader = await open();
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  const prior = cache.readBarrier;
+  cache.readBarrier = () => pending;
+  const path = [0, 0, "Ac"];
+  const left = reader.metricRange(path, 0);
+  const right = reader.metricRange(path, 1);
+  const cancel = new AbortController();
+  const third = reader.metricRange(path, 1, cancel.signal);
+  const rejected = assert.rejects(third, { name: "AbortError" });
+  cancel.abort();
+  await tick();
+  assert.equal(control.subscribers, 0);
+  cache.readBarrier = prior;
+  release();
+  await rejected;
+  assert.equal((await left).seat, 0);
+  assert.equal((await right).seat, 1);
+  assert.equal(control.subscribers, 2);
+  await reader.close();
+});
+
 test("hot projections stay isolated and are reauthenticated even after pressure", async (t) => {
   const { open, control, dir, cache } = fixture(t);
   const writer = await open();

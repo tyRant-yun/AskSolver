@@ -20,6 +20,7 @@ export class PolicyCacheWriter {
   private thread?: Worker;
   private idle?: NodeJS.Timeout;
   private retiring?: Promise<number>;
+  publishing?: Promise<void>;
 
   static create() {
     if (typeof __GO_POLICY_WRITER__ === "string")
@@ -36,16 +37,27 @@ export class PolicyCacheWriter {
     if (!current()) return false;
     const thread = (this.thread ??= this.start(config));
     thread.ref();
-    const decision = new Int32Array(new SharedArrayBuffer(4));
+    const decision = new Int32Array(new SharedArrayBuffer(8));
     try {
       return await new Promise<boolean>((resolve) => {
+        let release: (() => void) | undefined;
         const finish = (saved: boolean) => {
           thread.off("message", reply);
           thread.off("exit", failed);
+          this.publishing = undefined;
+          release?.();
           resolve(saved);
         };
         const failed = () => finish(false);
         const reply = (message: unknown) => {
+          if (message === "begin") {
+            // The owner runs lookups synchronously. Once it acknowledges
+            // this message, all earlier lookups have closed their handles.
+            this.publishing = new Promise<void>((done) => (release = done));
+            Atomics.store(decision, 1, 1);
+            Atomics.notify(decision, 1);
+            return;
+          }
           if (message !== "commit") return finish(message === true);
           // The worker is the only side allowed to wait. A cancelled or
           // replaced flight rolls back, including its tentative evictions.
