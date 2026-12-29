@@ -24,6 +24,8 @@ import { turnLatency } from "./turn-latency.ts";
 import { inspectClass, classQuery, checkClass } from "../../src/modules/analysis/coach-class.ts";
 import { physicalBoard } from "../../contracts/research-harness.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
+import { smallModel } from "./local-harness.ts";
+import { position, samePosition, type Position } from "./small-model-position.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import {
@@ -382,6 +384,9 @@ export function embeddedAgent(
       if (!authorized()) throw Object.assign(Error("研究权限已关闭"),{code:"INFORMATION_RESTRICTED"});
     }
     check();
+    // Validate the local endpoint pin before profile resolution or study reads.
+    const small = smallModel(q.config);
+    let questionPosition:Position|undefined;
     const rules = valuePolicy(q.question);
     const limitedOutput = hiddenValues(rules);
     const withoutHistory = noValueHistory(rules);
@@ -425,6 +430,7 @@ export function embeddedAgent(
       () => performance.now(),
       (text) => emit({ type: "progress", text }),
       q.fixedReasoning,
+      !!small,
     );
     lifecycle?.setBudget(budget.receipt());
     let layoutDecision: ResearchTrace["layoutDecision"];
@@ -661,6 +667,19 @@ export function embeddedAgent(
       });
       try {
         bindEvidence(name, input, result.data);
+        if (small && q.focus && !q.resultJobId) {
+          if (!questionPosition && name==="view.current") {
+            questionPosition=position(result.data,rules,q.focus);
+            if (!questionPosition) return invalid();
+          } else if (questionPosition && ["node.inspect","range.report","combo.inspect","view.current"].includes(name)) {
+            const here=questionPosition.id;
+            const target=name==="view.current"?view.focus:input as {studyId?:string;path?:unknown};
+            if (target?.studyId===here.studyId && JSON.stringify(target.path)===JSON.stringify(here.path)) {
+              const fresh=position(result.data,rules);
+              if(!fresh || !samePosition(questionPosition,fresh))return invalid();
+            }
+          }
+        }
         if (
           z.object({ truncated: z.literal(true) }).safeParse(result.data)
             .success
@@ -1416,7 +1435,7 @@ export function embeddedAgent(
           "range.preview",
           "solve.preview",
           "view.show",
-        ].includes(name)
+        ].includes(name) && !(small && scenario==="local-coach" && name==="range.report")
       )
         projectionAttempted = true;
       const projected: Parameters<typeof charts.collect>[] = [];

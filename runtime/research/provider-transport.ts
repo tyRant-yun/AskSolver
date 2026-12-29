@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localHarness } from "./local-harness.ts";
 import { readProviderStream, ProviderStreamError, maxProviderPublicText } from "./provider-stream.ts";
 import {
   agentEndpoint,
@@ -108,6 +109,7 @@ type Tool = {
 };
 
 export function providerEndpoint(config: AgentConfig) {
+  localHarness(config);
   return reasoningTransport(config) === "responses"
     ? "https://api.openai.com/v1/responses"
     : agentEndpoint(config);

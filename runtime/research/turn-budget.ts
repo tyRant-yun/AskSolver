@@ -71,12 +71,14 @@ export function turnBudget(
   clock = () => performance.now(),
   change?: (text: string) => void,
   fixedReasoning = false,
+  small = false,
 ) {
   const start = clock();
   const route = routeResearch(config, question, fixedReasoning);
   const provider = reasoningBudget(route.config);
+  if (small) provider.outputTokens = Math.min(provider.outputTokens, 2048);
   const limit = researchBudgetLimits[route.effective];
-  const maxRequests = config.maxModelRequests ?? limit.requests;
+  const maxRequests = Math.min(config.maxModelRequests ?? limit.requests, small ? 5 : 24);
   const maxToolRounds = Math.min(config.maxToolRounds ?? maxRequests - 1, maxRequests - 1);
   const maxElapsed = Math.min(limit.elapsed, provider.turnMs);
   const maxCompletion = Math.min(294912, provider.outputTokens * maxRequests);
