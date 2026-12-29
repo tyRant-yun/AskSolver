@@ -127,6 +127,11 @@ export class PolicyValueCache {
     }
   }
   read(key: string): unknown {
+    return this.readVerified(key)?.value;
+  }
+  // A previous tag saves decoding only. Re-open the row and check the
+  // current secret and the full payload before considering it unchanged.
+  readVerified(key: string, previous?: string) {
     try {
       return this.access(false, (db) => {
         const row = db
@@ -144,11 +149,13 @@ export class PolicyValueCache {
           .update(row.payload)
           .digest();
         if (!timingSafeEqual(mac, row.mac)) return;
-        return JSON.parse(
-          inflateRawSync(row.payload, { maxOutputLength: maxPair }).toString(
-            "utf8",
-          ),
-        );
+        const tag = mac.toString("hex");
+        if (tag === previous) return { tag, unchanged: true as const };
+        const bytes = inflateRawSync(row.payload, { maxOutputLength: maxPair });
+        return {
+          tag, unchanged: false as const, size: bytes.length,
+          value: JSON.parse(bytes.toString("utf8")) as unknown,
+        };
       });
     } catch {
       return;

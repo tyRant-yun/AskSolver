@@ -119,6 +119,21 @@ type Metrics = z.infer<typeof metricSchema>;
 type Node = z.infer<typeof nodeSchema>;
 type ValueReport = Metrics | z.infer<typeof equitySchema>;
 type Pair = { ranges: [ValueReport, ValueReport]; root?: RootState };
+// Bounded per workspace, not per open study. The generation symbol does not
+// retain the reader, its native transports, or another workspace.
+type HotPair = {
+  generation: symbol; key: string; tag: string;
+  ranges: [string, string]; root?: string;
+};
+const hotPairs = new WeakMap<PolicyValueCache, Partial<Record<ValueLane, HotPair>>>();
+const pairSchemas = {
+  values: z.object({
+    ranges: z.tuple([metricSchema, metricSchema]), root: policyRootState.optional(),
+  }).strict(),
+  equity: z.object({
+    ranges: z.tuple([equitySchema, equitySchema]), root: policyRootState.optional(),
+  }).strict(),
+};
 type Flight = { controller: AbortController; waiters: number; task: Promise<Pair> };
 type Pending = { waiters: number; task: Promise<Metrics>; started: boolean };
 const invalid = (): never => {
@@ -251,6 +266,7 @@ export class PolicyArchiveReader {
   private strategyIdle?:ReturnType<typeof setTimeout>;
   private originalStamp:string;
   private readonly cache?:PolicyValueCache;
+  private readonly generation = Symbol();
   private readonly identity:string;
   private readonly flights=new Map<string,Flight>();
   private readonly strategyDigests=new Map<string,string>();
@@ -319,6 +335,7 @@ export class PolicyArchiveReader {
     // user before its first await. A paused root owns its own checkpoints.
     if(this.closed)return;
     this.strategyDigests.clear();
+    this.discardPairs();
     if(!this.strategyUsers && this.strategyIdle)void this.releaseStrategy();
     if(this.idle && !this.rootUsers && !this.hybridForeground && !this.pending.size &&
        !this.running && !this.hybrid?.protectsRoot())void this.stopMetrics();
@@ -632,20 +649,44 @@ export class PolicyArchiveReader {
         invalid();
     } else if (pair.root) invalid();
   }
-  private restore(key: string, path: Path, lane: ValueLane): Pair | undefined {
-    const raw = this.cache!.read(key);
-    if (raw === undefined) return;
+  private discardPairs() {
+    const hot = this.cache && hotPairs.get(this.cache);
+    if (hot) for (const lane of ["equity", "values"] as const)
+      if (hot[lane]?.generation === this.generation) delete hot[lane];
+  }
+  private restore(key: string, path: Path, lane: ValueLane):
+    { range: (seat: 0 | 1) => ValueReport; root?: RootState } | undefined {
+    const cache = this.cache!;
+    const hot = hotPairs.get(cache) ?? {};
+    const last = hot[lane];
+    const same = last?.generation === this.generation && last.key === key;
+    const row = cache.readVerified(key, same ? last.tag : undefined);
+    if (!row) return;
     try {
-      const schema = lane === "values" ? metricSchema : equitySchema;
-      const pair = z
-        .object({ ranges: z.tuple([schema, schema]), root: policyRootState.optional() })
-        .strict()
-        .parse(raw);
+      if (row.unchanged) {
+        this.check();
+        if (!same || this.metricVersions.get(lane) !== cache.evaluators[lane]) return;
+        // Only immutable, previously validated projections reach this branch.
+        // Each caller gets a fresh object even when it selects the same seat.
+        return {
+          range: seat => JSON.parse(last.ranges[seat]),
+          root: last.root ? JSON.parse(last.root) : undefined,
+        };
+      }
+      const pair = pairSchemas[lane].parse(row.value);
       this.validatePair(pair, path, lane);
       this.check();
       for (const report of pair.ranges) report.evaluation.cacheHit = true;
-      this.metricVersions.set(lane, this.cache!.evaluators[lane]);
-      return pair;
+      this.metricVersions.set(lane, cache.evaluators[lane]);
+      if (row.size <= 1024 * 1024) {
+        hot[lane] = {
+          generation: this.generation, key, tag: row.tag,
+          ranges: [JSON.stringify(pair.ranges[0]), JSON.stringify(pair.ranges[1])],
+          root: pair.root && JSON.stringify(pair.root),
+        };
+        hotPairs.set(cache, hot);
+      }
+      return { range: seat => pair.ranges[seat], root: pair.root };
     } catch {
       return;
     }
@@ -721,7 +762,7 @@ export class PolicyArchiveReader {
       throw Object.assign(Error("Fixed-policy evaluator busy"), { code: "BUSY" });
     if (!flight || flight.controller.signal.aborted) {
       const hit = this.restore(key, path, lane);
-      if (hit) return hit.ranges[seat];
+      if (hit) return hit.range(seat);
       const controller = new AbortController();
       const run = (hybrid: HybridReader) =>
         this.collectPair(hybrid, key, path, lane, controller.signal, !!completed);
@@ -896,6 +937,7 @@ export class PolicyArchiveReader {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    this.discardPairs();
     this.unregisterPressure?.();
     for(const flight of this.flights.values())flight.controller.abort();
     await Promise.all([this.releaseStrategy(), this.stopMetrics()]);

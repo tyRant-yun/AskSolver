@@ -298,8 +298,62 @@ function fixture(t: TestContext) {
     t.after(() => reader.close());
     return reader;
   }
-  return { open, control, entry, dir, meta };
+  return { open, control, entry, dir, meta, cache: host.valueCache! };
 }
+
+test("hot projections stay isolated and are reauthenticated even after pressure", async (t) => {
+  const { open, control, dir, cache } = fixture(t);
+  const writer = await open();
+  const saved = await writer.rootEvaluation("start-root");
+  await writer.close();
+  const reader = await open();
+  let reused = 0;
+  const lookup = cache.readVerified.bind(cache);
+  cache.readVerified = (key, tag) => {
+    const row = lookup(key, tag);
+    if (row?.unchanged) reused++;
+    return row;
+  };
+  const first = await reader.metricRange([], 0);
+  first.rows[0].actionEv![0] = 500;
+  first.node.path.push(9);
+  const root = await reader.rootEvaluation("status");
+  root.bankProgress.completed = 99;
+  assert.deepEqual(await reader.rootEvaluation("status"), saved);
+  const next = await reader.metricRange([], 0);
+  assert.deepEqual(next.rows[0].actionEv, [0.25, 1.5]);
+  assert.deepEqual(next.node.path, []);
+  next.rows[0].ev = 900;
+  assert.equal((await reader.metricRange([], 0)).rows[0].ev, 1);
+  assert.equal((await reader.metricRange([], 1)).rows[0].actionEv, null);
+  assert.equal(reused, 5);
+  control.pressure();
+  await reader.metricRange([], 0);
+  assert.equal(reused, 5);
+  await reader.metricRange([], 0);
+  assert.equal(reused, 6);
+  assert.equal(control.subscribers, 2);
+  await assert.rejects(reader.metricRange([], 0, AbortSignal.abort()), { name: "AbortError" });
+  assert.equal(reused, 6);
+
+  const secret = join(dir, "policy-values.key");
+  const previous = readFileSync(secret);
+  writeFileSync(secret, randomBytes(32));
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  writeFileSync(secret, previous);
+  assert.deepEqual(await reader.rootEvaluation("status"), saved);
+  const db = new DatabaseSync(join(dir, "policy-values/pairs.sqlite"));
+  const key = db.prepare("SELECT id FROM pairs").get()!.id as string;
+  // Keep the old MAC: comparing just the tag would resurrect the stale root.
+  db.exec("UPDATE pairs SET payload=randomblob(length(payload))");
+  db.close();
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  // A fresh, authentic but invalid replacement must go through schema checks.
+  cache.write(key, { ranges: [], root: saved });
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  assert.equal((await reader.metricRange([], 1)).evaluation.cacheHit, false);
+  assert.equal(control.subscribers, 4);
+});
 
 test("a lost background reader reports failure and requires an explicit restart", async (t) => {
   const { open, control } = fixture(t);
