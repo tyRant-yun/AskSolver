@@ -8,6 +8,7 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { volumeSpace } from "../volume-space.ts";
 
 export type ValueLane = "values" | "equity";
 type Evaluators = Record<ValueLane, string>;
@@ -61,6 +62,8 @@ export function packagedValueCache(
 // Max encoded pair published by policy_hybrid. Keep the database and
 // decompression bounded independently of any claims in the stored record.
 const maxPair = 8 * 1024 * 1024;
+const maxRows = 4096;
+const maxBytes = 128 * 1024 * 1024;
 const format = "fixed-policy-pair/1:bb:physical:raw-average-fp32";
 function regular(file: string, optional = false) {
   const stat = lstatSync(file, { throwIfNoEntry: false });
@@ -74,12 +77,34 @@ function regular(file: string, optional = false) {
  * tree. The trust boundary is the current OS user. Never hold a DB
  * transaction during native work. */
 export class PolicyValueCache {
+  // Authenticated hits only. Readers never write or wait on a writer.
+  // Persist their order with the next successful write in this workspace.
+  private readonly hits = new Set<string>();
   constructor(
     private readonly data: string,
     private readonly pin: string,
     readonly evaluators: Evaluators,
-    private readonly budget = 128 * 1024 * 1024,
+    private readonly budget = maxBytes,
+    private readonly fileLimit = maxBytes,
   ) {}
+
+  private hit(key: string) {
+    this.hits.delete(key);
+    this.hits.add(key);
+    if (this.hits.size > maxRows)
+      this.hits.delete(this.hits.values().next().value!);
+  }
+
+  private fits(payloadBytes: number) {
+    const dir = join(this.data, "policy-values");
+    const found = lstatSync(dir, { throwIfNoEntry: false });
+    if (found && !found.isDirectory()) return false;
+    const bytes = regular(join(dir, "pairs.sqlite"), true)?.size ?? 0;
+    // The database already occupies space. Allow a rollback journal of
+    // that size plus the new record, page growth and the recency index.
+    const extra = bytes + 2 * payloadBytes + 2 * 1024 * 1024;
+    return extra <= volumeSpace(found ? dir : this.data).availableBytes;
+  }
 
   key(identity: string, path: (string | number)[], lane: ValueLane) {
     return createHash("sha256")
@@ -150,11 +175,18 @@ export class PolicyValueCache {
           .digest();
         if (!timingSafeEqual(mac, row.mac)) return;
         const tag = mac.toString("hex");
-        if (tag === previous) return { tag, unchanged: true as const };
+        if (tag === previous) {
+          this.hit(key);
+          return { tag, unchanged: true as const };
+        }
         const bytes = inflateRawSync(row.payload, { maxOutputLength: maxPair });
+        const value: unknown = JSON.parse(bytes.toString("utf8"));
+        this.hit(key);
         return {
-          tag, unchanged: false as const, size: bytes.length,
-          value: JSON.parse(bytes.toString("utf8")) as unknown,
+          tag,
+          unchanged: false as const,
+          size: bytes.length,
+          value,
         };
       });
     } catch {
@@ -165,34 +197,94 @@ export class PolicyValueCache {
     try {
       const raw = Buffer.from(JSON.stringify(pair));
       if (raw.length > maxPair) return;
-      const payload = deflateRawSync(raw, { level: 1 });
-      if (payload.length > Math.min(maxPair, this.budget)) return;
+      // Keep the raw DEFLATE wire readable in both directions. Bound the
+      // extra synchronous compression work on very large projections.
+      const level = raw.length >= 65536 && raw.length <= 512 * 1024 ? 5 : 1;
+      const payload = deflateRawSync(raw, { level });
+      if (
+        payload.length > Math.min(maxPair, this.budget, this.fileLimit) ||
+        !this.fits(payload.length)
+      )
+        return;
       this.access(true, (db) => {
+        // A foreign WAL or persistent journal is outside this write budget.
+        // Do not change its mode, or invalidate existing authenticated reads.
+        if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "delete")
+          return;
         const mac = createHmac("sha256", this.secret(true))
           .update(key)
           .update(payload)
           .digest();
-        // Serialized, atomic replacement and FIFO eviction. Reads are
-        // read-only even under pressure. A busy writer just skips this save.
+        // The old pairs table stays intact. Its insertion order breaks
+        // ties for rows written before the recency index existed.
         db.exec(
-          "PRAGMA auto_vacuum=FULL; BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS pairs(id TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, mac BLOB NOT NULL) STRICT;",
+          `PRAGMA auto_vacuum=FULL;
+           BEGIN IMMEDIATE;
+           CREATE TABLE IF NOT EXISTS pairs(id TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, mac BLOB NOT NULL) STRICT;
+           CREATE TABLE IF NOT EXISTS pair_recency(id TEXT PRIMARY KEY) STRICT;`,
         );
+        const touch = db.prepare(
+          "INSERT OR REPLACE INTO pair_recency SELECT id FROM pairs WHERE id=?",
+        );
+        for (const id of this.hits) if (id !== key) touch.run(id);
         db.prepare("INSERT OR REPLACE INTO pairs VALUES(?,?,?)").run(
           key,
           payload,
           mac,
         );
+        touch.run(key);
         db.prepare(
           `DELETE FROM pairs WHERE rowid IN
           (SELECT rowid FROM (
-             SELECT rowid,sum(length(payload)) OVER (ORDER BY rowid DESC) AS bytes,
-               row_number() OVER (ORDER BY rowid DESC) AS ordinal FROM pairs
-           ) WHERE bytes>? OR ordinal>4096)`,
-        ).run(this.budget);
+             SELECT p.rowid AS rowid, sum(length(p.payload)) OVER recent AS bytes,
+               row_number() OVER recent AS ordinal
+             FROM pairs p LEFT JOIN pair_recency r ON p.id=r.id
+             WINDOW recent AS (ORDER BY r.rowid DESC, p.rowid DESC)
+           ) WHERE bytes>? OR ordinal>?)`,
+        ).run(this.budget, maxRows);
+        db.exec(
+          "DELETE FROM pair_recency WHERE id NOT IN (SELECT id FROM pairs)",
+        );
+        this.trimPages(db, key);
         db.exec("COMMIT");
+        this.hits.clear();
       });
     } catch {
       /* Optional: storage errors must not hide a verified native answer. */
     }
+  }
+
+  // Payload bytes alone omit indexes and partially filled SQLite pages.
+  // FULL auto-vacuum releases freelist pages on commit. If even the newest
+  // record cannot fit, closing the uncommitted transaction keeps the old DB.
+  private trimPages(db: DatabaseSync, key: string) {
+    const size = Number(db.prepare("PRAGMA page_size").get()!.page_size);
+    const count = db.prepare("PRAGMA page_count");
+    const limit = Math.floor(this.fileLimit / size);
+    if (Number(count.get()!.page_count) <= limit) return;
+    // SQLite cannot switch an existing NONE database to FULL without
+    // rebuilding it. Skip this save instead of running VACUUM on user data.
+    if (db.prepare("PRAGMA auto_vacuum").get()?.auto_vacuum !== 1)
+      throw Error("Cache cannot shrink");
+    const free = db.prepare("PRAGMA freelist_count");
+    const full = () =>
+      Number(count.get()!.page_count) - Number(free.get()!.freelist_count) >
+      limit;
+    if (!full()) return;
+    const rows = db
+      .prepare(
+        `SELECT p.id FROM pairs p LEFT JOIN pair_recency r ON p.id=r.id
+       WHERE p.id<>? ORDER BY r.rowid, p.rowid LIMIT ?`,
+      )
+      .all(key, maxRows);
+    const discard = db.prepare("DELETE FROM pairs WHERE id=?");
+    const forget = db.prepare("DELETE FROM pair_recency WHERE id=?");
+    for (const { id } of rows) {
+      if (typeof id !== "string") throw Error("Invalid cache record");
+      discard.run(id);
+      forget.run(id);
+      if (!full()) return;
+    }
+    throw Error("Cache page limit");
   }
 }

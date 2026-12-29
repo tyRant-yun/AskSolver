@@ -17,6 +17,8 @@ export function desktopResourceMessage(raw: string, en: boolean) {
       : "无法确认工作区可写空间，请检查目录和权限。";
   if (text === "导入文件未完整写入，请检查可用空间后重试")
     return en ? "Transfer did not finish. Check disk space and retry." : text;
+  if (text === "导出未完成，请检查可用空间后重试")
+    return en ? "Export did not finish. Check disk space and retry." : text;
   if (text === "导入已取消") return en ? "Import cancelled." : text;
   const m = /^RESOURCE_LIMIT ([a-z-]+) (\d{1,16}) (\d{1,16})$/.exec(text);
   if (!m) return;
