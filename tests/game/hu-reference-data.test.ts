@@ -156,3 +156,28 @@ test("Nine single-size models: all five decisions, two training streams and cond
     }
   }
 });
+
+test("paired river example is attached only to the reviewed 100 bb single-size data", async () => {
+  const file = await read("single", 100);
+  const sample = JSON.parse(bytes("river-case.json"));
+  assert.equal(
+    sample.upstream,
+    createHash("sha256")
+      .update(bytes("single-100.json").trimEnd())
+      .digest("hex"),
+  );
+  assert.equal(sample.hand, "42o");
+  const game = file.games.find((g) => g.sizes?.open === 2.5)!;
+  const bb = nodeAt(game, [2.5])!;
+  const action = bb.actions.find((a) => a.move === "call")!;
+  const hand = file.hands.indexOf(sample.hand);
+  near(action.probability[hand], 0.9993624653);
+  near(action.netBb[hand] + 1, 0.072089);
+  assert.equal(sample.samples.length, 2);
+  assert.notEqual(sample.samples[0].seed, sample.samples[1].seed);
+  for (const row of sample.samples) {
+    near(row.option - row.check, row.change, 2e-7);
+    assert(row.change < -0.14 && row.change > -0.17);
+    assert(row.se > 0 && row.se < 0.01);
+  }
+});
