@@ -72,6 +72,40 @@ test("a failed MAC check cannot buy retention and a busy writer does not lose pe
   assert.deepEqual(rows(), ["hot", "new"]);
 });
 
+test("byte eviction keeps a contiguous recent prefix across replacement and legacy rows", (t) => {
+  const { file, fresh, rows } = workspace(t);
+  const text = (n: number) => "0123456789abcdef".repeat(n);
+  const bytes = (s: string) =>
+    deflateRawSync(JSON.stringify(s), { level: 1 }).length;
+  const large = text(3000);
+  const retained = bytes("changed") + bytes("hot") + bytes("last");
+  const seed = fresh();
+  seed.write("old-small", "");
+  seed.write("hot", "hot");
+  seed.write("replace", large);
+  seed.write("big", large);
+  const db = new DatabaseSync(file);
+  try {
+    // Simulate a database partially populated before the recency table.
+    db.exec("DELETE FROM pair_recency WHERE id <> 'big'");
+  } finally {
+    db.close();
+  }
+  const cache = fresh(retained + bytes(large));
+  assert.equal(cache.read("hot"), "hot");
+  cache.write("replace", "changed");
+  assert.deepEqual(rows(), ["big", "hot", "old-small", "replace"]);
+  // The oldest small record would fit if the larger one were skipped.
+  fresh(retained + bytes("")).write("last", "last");
+  assert.deepEqual(rows(), ["hot", "last", "replace"]);
+  fresh(retained).write("last", "last");
+  assert.deepEqual(rows(), ["hot", "last", "replace"]);
+  assert.equal(fresh().read("replace"), "changed");
+  // The next older record exceeds the remaining budget by just one byte.
+  fresh(retained - 1).write("last", "last");
+  assert.deepEqual(rows(), ["last", "replace"]);
+});
+
 test("an existing raw DEFLATE database opens in place and new pairs keep the old wire", (t) => {
   const { dir, file, fresh } = workspace(t);
   fs.mkdirSync(join(dir, "policy-values"));

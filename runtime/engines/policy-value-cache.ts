@@ -233,13 +233,20 @@ export class PolicyValueCache {
           mac,
         );
         touch.run(key);
+        // Materialize only integer metadata before the window sort. Inlining
+        // length(payload) in the window makes SQLite sort the full BLOBs on
+        // every write, even when the entire cache fits and nothing expires.
         db.prepare(
-          `DELETE FROM pairs WHERE rowid IN
-          (SELECT rowid FROM (
-             SELECT p.rowid AS rowid, sum(length(p.payload)) OVER recent AS bytes,
-               row_number() OVER recent AS ordinal
+          `WITH sizes AS MATERIALIZED (
+             SELECT p.rowid AS entry, r.rowid AS touched, length(p.payload) AS size
              FROM pairs p LEFT JOIN pair_recency r ON p.id=r.id
-             WINDOW recent AS (ORDER BY r.rowid DESC, p.rowid DESC)
+           )
+           DELETE FROM pairs WHERE rowid IN
+           (SELECT entry FROM (
+             SELECT entry, sum(size) OVER recent AS bytes,
+               row_number() OVER recent AS ordinal
+             FROM sizes
+             WINDOW recent AS (ORDER BY touched DESC, entry DESC)
            ) WHERE bytes>? OR ordinal>?)`,
         ).run(this.budget, maxRows);
         db.exec(
