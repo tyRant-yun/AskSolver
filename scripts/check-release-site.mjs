@@ -69,7 +69,7 @@ for(const path of ["index.html","en/index.html"]){
   assert(!/case=(bb77|river-lock)/.test(html),path);
 }
 const mediaNames = [
-  "ranges.jpg", "ranges.mp4", "ranges-en.vtt", "ranges-zh.vtt",
+  "film-credits.txt", "ranges.jpg", "ranges.mp4", "ranges-en.vtt", "ranges-zh.vtt",
   "asksolver.svg", "share.png", "share-en.png",
 ];
 for (const name of mediaNames)

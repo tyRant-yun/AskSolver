@@ -97,9 +97,9 @@ test("Desktop and narrow-screen journeys through the published bilingual homepag
         await page.goto(origin+"sandbox/?case=astra");await page.getByRole("alert").waitFor();await page.unroute("**/samples/astra-root.json");await page.getByRole("button",{name:en?"Retry":"重试"}).click();await page.locator(".hu-research-workbench").waitFor();
         assert(!requests.some(r=>r.includes("/api/")||!r.startsWith(root)), "only static site requests");
         await page.goto(origin+"#film");assert.equal(await page.locator("#film-player").getAttribute("src"),null);
-        const media=page.waitForRequest(r=>r.url().endsWith("ranges.mp4"));await page.locator('[data-time="8.5"]').click();await media;
-        await page.waitForFunction(()=>{const e=document.querySelector("#film-player");return e.readyState>=2 && e.currentTime>=8 || !document.querySelector("#play-issue").hidden;});
-        assert(await page.locator("#film-player").evaluate(v=>!v.error && v.readyState>=2 && v.currentTime>=8),"authorized film played requested cue");
+        const media=page.waitForRequest(r=>r.url().endsWith("ranges.mp4"));await page.locator('[data-time="18"]').click();await media;
+        await page.waitForFunction(()=>{const e=document.querySelector("#film-player");return e.readyState>=2 && e.currentTime>=17.9 || !document.querySelector("#play-issue").hidden;});
+        assert(await page.locator("#film-player").evaluate(v=>!v.error && v.readyState>=2 && v.currentTime>=17.9),"authorized film played requested cue");
         assert.deepEqual(errors,[]);
       }finally{await page.close();}
     });

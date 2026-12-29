@@ -28,13 +28,15 @@ const readSpot = key => {
   return sample("astra-"+ref.file+".json",ref.sha256)[key];
 };
 const chapters = [
-  [0, "翻牌与范围", "Flop and ranges"],
-  [8.5, "组合矩阵", "Combo matrix"],
-  [16, "权益曲线", "Equity curves"],
-  [22.8, "49 张转牌", "49 turns"],
-  [28.1, "EV 构成", "EV breakdown"],
-  [33.5, "助手草稿", "Coach draft"],
-  [36.8, "存档练习", "Practice"],
+  [4, "49 张转牌", "49 turns"],
+  [10, "KJ 的花色", "KJ by suit"],
+  [15, "到达率", "Reach"],
+  [18, "权益曲线", "Equity curves"],
+  [21, "EV 构成", "EV breakdown"],
+  [24, "范围与尺度", "Ranges and sizing"],
+  [28, "求解性能", "Performance"],
+  [35.7, "锁定 KJ", "Lock KJ"],
+  [45, "对九跟注", "Calling with 99"],
 ];
 const more = (href, label) =>
   `<a class="text-link" href="${href}">${label} <span aria-hidden="true">→</span></a>`;
@@ -44,16 +46,16 @@ function movie(en, t, media) {
     "See the whole range, one hand at a time",
   );
   return `<section id="film" class="wrap film-block" aria-labelledby="film-title">
-  <div class="film-description"><p class="kicker">${t("产品短片", "Product film")}　/　00:48</p>
+  <div class="film-description"><p class="kicker">${t("产品短片", "Product film")}　/　00:54</p>
   <h2 id="film-title">${title}</h2>
-  <p>${t("从对七出发，跟着行动线看权益、转牌报告与摊牌贡献，再把练习中的决定送回研究台。", "Start with pocket sevens. Follow equity, turn cards and showdown contributions, then bring a practice decision back to the workbench.")}</p>
-  <p class="caption">${t("0.4.0 实机 · 普通话 · 中英字幕", "Recorded on 0.4.0 · Mandarin · EN / 中文 captions")}</p>
-  <details><summary>${t("影片与在线案例的区别", "How the film differs from this study")}</summary>
-  <p>${t("短片展示早期桌面版。当前体验使用另一份 HU 3-bet 解，翻牌底池 20 bb，有效后手 90 bb。","This earlier desktop film uses a different study. The interactive HU 3-bet pot starts with 20 bb and 90 bb behind.")}</p>
-  <p>${t("影片里的转牌报告和 EV 构成读取了 0.3.8 生成的补充数值档。研究助手只展示提问草稿。", "The film reads turn and EV reports from an additional 0.3.8 value archive. The coach scene shows a draft question only.")}</p></details>
+  <p>${t("转牌发出 A♣，同样是 KJ，为什么换个花色就改变了打满池的频率？再把对手河牌的 KJ 锁成一半过牌、一半全下，看看对九还该不该跟。", "The A♣ turns. Why does KJ bet full pot more often in some suits? Then lock every river KJ to check half the time and jam half the time. Can pocket nines call now?")}</p>
+  <p class="caption">${t("普通话 · 中英字幕 · 桌面实录与网页演示", "Mandarin · English and Chinese captions · Desktop and web footage")}</p>
+  <details><summary>${t("影片、在线案例与配乐", "Footage, online study and music")}</summary>
+  <p>${t("同一份 HU 3-bet 解，翻牌底池 20 bb，有效后手 90 bb。网页版可点开翻牌和转牌。河牌、AI 和 Node Lock 实验需要桌面版。","The same heads-up 3-bet pot starts with 20 bb and 90 bb behind. Explore the flop and turn online. River analysis, AI and Node Lock experiments use the desktop app.")}</p>
+  <p>${t("桌面实录来自 #188–191 期间的构建，网页案例导出自 0.5.3。片中性能数字限于所示测试。","Desktop footage spans builds from PRs #188–191. The web sample was exported with 0.5.3. Performance figures apply to the benchmarks shown.")} ${more(media+"film-credits.txt", t("配乐与许可", "Music credits and licenses"))}</p></details>
   ${more("sandbox/?case=astra", t("研究同一翻牌", "Explore this flop"))}</div>
   <div class="cinema">
-  <div class="screen"><a class="poster" id="play-film" href="${media}ranges.mp4" aria-label="${t("播放 48 秒宣传片", "Play the 48-second film")}"><img src="${media}ranges.jpg" width="1920" height="1080" alt="${t("两席范围的权益曲线", "Equity curves for both players")}" loading="lazy">
+  <div class="screen"><a class="poster" id="play-film" href="${media}ranges.mp4" aria-label="${t("播放 54 秒宣传片", "Play the 54-second film")}"><img src="${media}ranges.jpg" width="1920" height="1080" alt="${t("两席范围的权益曲线", "Equity curves for both players")}" loading="lazy">
   <span>${play} ${t("播放短片", "Play film")}</span></a>
   <video id="film-player" controls playsinline preload="none" hidden aria-label="${title}">
   <track kind="captions" src="${media}ranges-en.vtt" srclang="en" label="English"${en ? " default" : ""}>
@@ -175,11 +177,11 @@ export function renderHome(en) {
       "AskSolver · From a hand to the entire range",
     ),
     description: t(
-      "0.4.0 实机，含 0.3.8 生成的补充数值档。",
-      "Recorded on 0.4.0 with an additional 0.3.8 value archive.",
+      "从 KJ 的花色到对九的跟注 EV，跟随一手 HU 3-bet 底池体验 AskSolver。",
+      "Explore KJ by suit and the EV of calling with pocket nines in a heads-up 3-bet pot.",
     ),
     inLanguage: "zh-CN",
-    duration: "PT48S",
+    duration: "PT54S",
     thumbnailUrl: base + "media/ranges.jpg",
     contentUrl: base + "media/ranges.mp4",
   };
