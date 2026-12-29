@@ -111,8 +111,21 @@ export class HybridReader {
   private root:RootState;
   private rootTail:Promise<unknown>=Promise.resolve();
   private fingerprints=new Map<Lane,string>();
-  constructor(private readonly reader:Pick<StudyReader,"request"|"available">,private readonly digest:string,private readonly deadline:number,private readonly retainPair=false) {
+  private readonly retainPair: boolean;
+  constructor(
+    private readonly reader: Pick<StudyReader, "request" | "available">,
+    private readonly digest: string,
+    private readonly deadline: number,
+    evaluators?: Readonly<Record<"equity" | "values", string>>,
+  ) {
     this.root=idleRoot(digest);
+    this.retainPair = !!evaluators;
+    // The packaged host has already authenticated both evaluator identities.
+    // Check even the first state, before trusting a completion or denial.
+    if (evaluators) {
+      this.fingerprints.set("equity", evaluators.equity);
+      this.fingerprints.set("values", evaluators.values);
+    }
   }
   protectsRoot() {
     return ["queued","running","paused"].includes(this.root.status);

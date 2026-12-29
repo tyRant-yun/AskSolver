@@ -144,6 +144,8 @@ let owner: PolicyArchiveReader | undefined;
 let pendingGlobal = 0;
 const invalidReceipt = (error: unknown) =>
   error instanceof Error && "code" in error && error.code === "POLICY_VALUE_IDENTITY";
+const invalidProjection = () =>
+  Object.assign(Error("Invalid lazy-policy evidence"), { code: "POLICY_VALUE_IDENTITY" });
 
 // Startup and control requests can fail before a subscription exists. Apply
 // the same classification to root and selected-node requests in that case.
@@ -555,7 +557,10 @@ export class PolicyArchiveReader {
         try{
           await worker.start();
           this.check();
-          this.hybrid=new HybridReader(worker,this.entry.manifestSha256,this.host.metricDeadlineMs??120_000,!!this.cache);
+          this.hybrid = new HybridReader(
+            worker, this.entry.manifestSha256, this.host.metricDeadlineMs ?? 120_000,
+            this.cache?.evaluators,
+          );
         }catch(e){await this.stopMetrics();throw e;}
       }
       return this.hybrid;
@@ -726,8 +731,16 @@ export class PolicyArchiveReader {
       throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
     for (const seat of [0, 1] as const) {
       const r = pair.ranges[seat];
-      exactPath(r.node, this.meta, path);
-      checkRange(r, seat, lane === "values" ? "ready" : "equity-ready");
+      // A projection contradicting the active job invalidates a completion
+      // even when it was fetched solely to retain a background result.
+      if (lane === "values" && r.evaluation.method !== "fixed-subtree-native/1")
+        throw invalidProjection();
+      try {
+        exactPath(r.node, this.meta, path);
+        checkRange(r, seat, lane === "values" ? "ready" : "equity-ready");
+      } catch {
+        throw invalidProjection();
+      }
       const version = this.metricVersions.get(lane);
       if (version && version !== r.evaluation.evaluatorSha256)
         throw Object.assign(Error("Policy evaluator changed"), { code: "POLICY_VALUE_IDENTITY" });
@@ -753,7 +766,7 @@ export class PolicyArchiveReader {
         if (!source) return pair;
         expected = this.strategyDigests.get(id) ?? strategyDigest(source);
       }
-      if (strategyDigest(pair.ranges[seat]) !== expected) invalid();
+      if (strategyDigest(pair.ranges[seat]) !== expected) throw invalidProjection();
     }
     this.check();
     if (hybrid === this.hybrid) this.cache!.write(key, pair);

@@ -140,6 +140,9 @@ function fixture(t: TestContext) {
     waiting: false,
     missing: false,
     mismatch: false,
+    foreignEvaluator: false,
+    wrongSeat: false,
+    wrongMethod: false,
     job: "1".repeat(32),
     onState: () => {},
     disconnect: () => {},
@@ -168,7 +171,9 @@ function fixture(t: TestContext) {
     const equity = "metric" in req && req.metric === "equity",
       evaluated = q.op === "result",
       values = evaluated && !equity;
-    const evaluatorSha256 = equity ? evaluators.equity : evaluators.values;
+    const evaluatorSha256 = control.foreignEvaluator
+      ? "b".repeat(64)
+      : equity ? evaluators.equity : evaluators.values;
     if (q.op === "state") {
       control.onState();
       return {
@@ -244,6 +249,7 @@ function fixture(t: TestContext) {
     return {
       result: {
         ...range,
+        seat: control.wrongSeat ? 1 - seat : seat,
         evaluation: {
           cacheHit: false,
           evaluatorSha256,
@@ -251,7 +257,7 @@ function fixture(t: TestContext) {
           estimatedBytes: 10,
           method: equity
             ? "fixed-reached-equity-native/1"
-            : "fixed-subtree-native/1",
+            : control.wrongMethod ? "explicit-river-window-fixed-policy/1" : "fixed-subtree-native/1",
         },
       },
     };
@@ -358,6 +364,41 @@ test("hot projections stay isolated and are reauthenticated even after pressure"
   assert.equal((await reader.metricRange([], 1)).evaluation.cacheHit, false);
   assert.equal(control.subscribers, 4);
 });
+
+test("a foreign evaluator cannot establish trust on its first receipt", async (t) => {
+  const { open, control } = fixture(t);
+  const reader = await open();
+  control.foreignEvaluator = true;
+  await assert.rejects(reader.equityRange([], 1), { code: "POLICY_VALUE_IDENTITY" });
+  await assert.rejects(reader.rootEvaluation("start-root"), { code: "POLICY_VALUE_IDENTITY" });
+  assert.equal((await reader.rootEvaluation("status")).status, "idle");
+  control.foreignEvaluator = false;
+  assert.equal((await reader.equityRange([], 1)).evaluation.cacheHit, false);
+  assert.equal((await reader.rootEvaluation("start-root")).status, "complete");
+});
+
+for (const [fault, label] of [
+  ["mismatch", "a different strategy"],
+  ["wrongSeat", "swapped seats"],
+  ["wrongMethod", "a different value method"],
+] as const) {
+  test(`a ready job with ${label} cannot acknowledge completion`, async (t) => {
+    const { open, control } = fixture(t);
+    const reader = await open();
+    control[fault] = true;
+    await assert.rejects(reader.rootEvaluation("start-root"), { code: "POLICY_VALUE_IDENTITY" });
+    const failed = await reader.rootEvaluation("status");
+    assert.equal(failed.status, "error");
+    assert.equal(failed.readiness.ev, "deferred");
+    assert.equal(failed.jobId, control.job);
+    control[fault] = false;
+    control.job = "2".repeat(32);
+    const retry = await reader.rootEvaluation("start-root");
+    assert.equal(retry.status, "complete");
+    assert.equal(retry.jobId, control.job);
+    assert.equal((await reader.metricRange([], 0)).evaluation.cacheHit, true);
+  });
+}
 
 test("a stale root receipt on the same archive cannot replace the acknowledged job", async (t) => {
   const { open, control } = fixture(t);
