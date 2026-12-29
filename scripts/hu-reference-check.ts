@@ -64,13 +64,38 @@ const exact = [0, 1, 2].map((k) =>
   exhaustive(examples.find((row) => variant(row) === k)!),
 );
 const aa = (exact[0] + 4 * exact[1] + exact[2]) / 6;
-assert(aa > 0.81 && aa < 0.83);
+close(aa, 0.8194605046767397);
 console.log(
   "AA vs KK · 3 x 1,712,304 boards · 1/4/1 suit multiplicity",
   exact,
   aa,
   "source",
   equity[1],
+);
+
+// The largest swap discrepancy in the pinned lookup is also the largest
+// discrepancy in the two independent physical samples. Remove sampling error
+// for that pair. With Ks2s, Kh4s and Kh4d represent every legal suit pattern.
+const k2 = labels.indexOf("K2s"),
+  k4 = labels.indexOf("K4o");
+const kings = compatiblePairs(k2, k4);
+const suited = kings.filter((c) => variant(c) === 1);
+const distinct = kings.filter((c) => variant(c) === 0);
+assert.equal(kings.length, 36);
+assert.equal(suited.length, 12);
+assert.equal(distinct.length, 24);
+const kingValues = [exhaustive(suited[0]), exhaustive(distinct[0])];
+const king = (kingValues[0] + 2 * kingValues[1]) / 3;
+const lookup = equity[k2 * 169 + k4],
+  reverse = equity[k4 * 169 + k2];
+close(lookup, 0.50706);
+close(king, 0.49386041653039797);
+assert(king < 0.5 && lookup > 0.5);
+close(Math.abs(lookup + reverse - 1), maxSwapped);
+console.log(
+  "K2s vs K4o · 2 x 1,712,304 boards · 1/2 suit multiplicity",
+  kingValues,
+  { exact: king, lookup, reversed: 1 - reverse, difference: lookup - king },
 );
 
 // Independently re-read all physical hands, excluding collisions before
