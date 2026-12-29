@@ -25,6 +25,7 @@ import {
   defaultActionRates,
   emptyLine,
   profileAllocation,
+  slowplayFor,
   type ProfileContext,
   type ReactionShape,
 } from "./range-studio-profile.ts";
@@ -60,6 +61,7 @@ export type Preset = Positions & {
   targets: Partial<Record<PresetSlot, string>>;
   shape: ReactionShape;
   slowplay: string;
+  stagedSlowplay?: true;
   costs?: CostForm;
   /** Unmarked recipes retain the original price curves on replay. */
   feeResponse?: "ranked/1";
@@ -152,7 +154,8 @@ export function defaultPreset(
     sizes,
     targets: {},
     shape: "polar",
-    slowplay: "20",
+    slowplay: "5",
+    stagedSlowplay: true,
     feeResponse: "ranked/1",
     curveMath: "binary64/1",
   };
@@ -243,7 +246,8 @@ export function readPercent(value: string) {
 
 export function nodeStyle(f: Preset, slot: DecisionNode): NodeStyle {
   return (
-    f.styles?.[slot] ?? { shape: f.shape, slowplay: readPercent(f.slowplay) }
+    f.styles?.[slot] ?? { shape: f.shape, slowplay: f.stagedSlowplay && f.slowplay === "5"
+      ? slowplayFor({slot}) : readPercent(f.slowplay) }
   );
 }
 
@@ -407,6 +411,7 @@ export function generatePreset(f: Preset): PresetResult {
   ) {
     return profileAllocation({
       shape,
+      terminalSeed: f.stagedSlowplay,
       context: { ...base, slot },
       capacity: parent,
       parentMass: weightedCombos(parent),
@@ -517,7 +522,7 @@ export function generatePreset(f: Preset): PresetResult {
   const rates = presetSlots[line]
     .map((k) => names[k] + " " + labelRate(t[k], 4))
     .join(" ");
-  const styleLabel = Object.keys(f.styles ?? {}).length
+  const styleLabel = Object.keys(f.styles ?? {}).length || (f.stagedSlowplay && Object.keys(decisions).length)
     ? Object.keys(decisions)
         .map((key) => {
           const s = nodeStyle(f, key as DecisionNode);

@@ -134,9 +134,10 @@ export function restoreTargets(data: StudioData): StudioData {
       } else {
         const slot = call ? callSlot : slots.raise;
         const target = call ?? raise;
-        if (!target || saved.locks) continue;
+        if (!target || (saved.locks && call?.backCombos === undefined)) continue;
         const result = profileAllocation({
           ...target,
+          parent, locks: saved.locks,
           context: { ...data, slot },
           capacity: capacity(ranges, slot),
           parentMass: weightedCombos(parent),
