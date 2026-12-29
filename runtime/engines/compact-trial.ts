@@ -951,6 +951,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     async close() {
       exporting?.abort();
       cancel();
+      await host.valueCache?.close();
       while (active || reading)
         await new Promise((resolve) => setTimeout(resolve, 100));
     },

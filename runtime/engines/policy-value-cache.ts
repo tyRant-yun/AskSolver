@@ -8,8 +8,10 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
+import type { MessagePort } from "node:worker_threads";
 import { deflateRaw, deflateRawSync, inflateRawSync } from "node:zlib";
 import { volumeSpace } from "../volume-space.ts";
+import { PolicyCacheWriter, type CacheWrite } from "./policy-cache-writer.ts";
 
 export type ValueLane = "values" | "equity";
 type Evaluators = Record<ValueLane, string>;
@@ -67,8 +69,12 @@ const maxRows = 4096;
 const maxBytes = 128 * 1024 * 1024;
 const format = "fixed-policy-pair/1:bb:physical:raw-average-fp32";
 const compress = promisify(deflateRaw);
+const utf8 = new TextEncoder();
 function encode(pair: unknown) {
-  const raw = Buffer.from(JSON.stringify(pair));
+  const text = JSON.stringify(pair);
+  if (!text || text.length > maxPair) return;
+  // A dedicated ArrayBuffer can be handed off without copying a shared pool.
+  const raw = utf8.encode(text);
   if (raw.length > maxPair) return;
   const level = raw.length >= 65536 && raw.length <= 512 * 1024 ? 5 : 1;
   return { raw, level };
@@ -89,6 +95,9 @@ export class PolicyValueCache {
   // Persist their order with the next successful write in this workspace.
   private readonly hits = new Set<string>();
   private readonly compressing = new Set<{ key: string; stale: boolean }>();
+  private readonly writer = PolicyCacheWriter.create();
+  private writing = Promise.resolve();
+  private closed = false;
   constructor(
     private readonly data: string,
     private readonly pin: string,
@@ -207,6 +216,7 @@ export class PolicyValueCache {
   }
   write(key: string, pair: unknown) {
     try {
+      if (this.closed) return;
       const record = encode(pair);
       if (!record) return;
       this.supersede(key);
@@ -215,36 +225,89 @@ export class PolicyValueCache {
       // A failed optional cache write cannot invalidate the native answer.
     }
   }
-  // Snapshot before yielding. No open file, secret or transaction crosses
-  // the await. Limit outstanding buffers even across different studies.
+  // Take a private snapshot before yielding. Never transfer a file handle
+  // or a secret. At most two snapshots can be pending across this store.
   async writeAsync(key: string, pair: unknown, current: () => boolean) {
     const job = { key, stale: false };
     try {
-      if (this.compressing.size >= 2) return;
+      if (this.closed || this.compressing.size >= 2) return;
       const record = encode(pair);
       if (!record) return;
       this.supersede(key);
       this.compressing.add(job);
       const { raw, level } = record;
-      const payload =
-        raw.length < 65536
-          ? deflateRawSync(raw, { level })
-          : await compress(raw, { level, chunkSize: 128 * 1024 });
-      if (!job.stale && current()) this.publish(key, payload);
+      const active = () => !this.closed && !job.stale && current();
+      const writer = this.writer;
+      if (!writer) {
+        const payload =
+          raw.length < 65536
+            ? deflateRawSync(raw, { level })
+            : await compress(raw, { level, chunkSize: 128 * 1024 });
+        if (active()) this.publish(key, payload);
+        return;
+      }
+      // Take hits only when the preceding write is complete. A hit arriving
+      // during the transaction stays pending for the next write.
+      this.writing = this.writing.then(async () => {
+        if (this.closed || job.stale) return;
+        const hits = [...this.hits];
+        this.hits.clear();
+        const saved = await writer
+          .write(
+            [this.data, this.pin, this.evaluators, this.budget, this.fileLimit],
+            { key, raw, level, hits },
+            active,
+          )
+          .catch(() => false);
+        if (!saved) {
+          const newer = [...this.hits];
+          this.hits.clear();
+          for (const id of hits) this.hit(id);
+          for (const id of newer) this.hit(id);
+        }
+      });
+      await this.writing;
     } catch {
       // The caller rechecks cancellation and archive identity independently.
     } finally {
       this.compressing.delete(job);
     }
   }
-  private publish(key: string, payload: Buffer) {
+  async close() {
+    this.closed = true;
+    await this.writing;
+    await this.writer?.close();
+  }
+
+  // Entry point of the bundled worker. Only the owner supplies the directory
+  // and capacity limits. Do not accept either from a record or an archive.
+  static serveWrites(
+    port: MessagePort,
+    config: ConstructorParameters<typeof PolicyValueCache>,
+  ) {
+    const store = new PolicyValueCache(...config);
+    port.on("message", ({ key, raw, level, hits, decision }: CacheWrite) => {
+      store.hits.clear();
+      for (const id of hits) store.hit(id);
+      const payload = deflateRawSync(raw, { level });
+      const saved = store.publish(key, payload, () => {
+        port.postMessage("commit");
+        // A suspended owner cannot leave the disposable store locked.
+        const response = Atomics.wait(decision, 0, 0, 500);
+        return response !== "timed-out" && Atomics.load(decision, 0) === 1;
+      });
+      port.postMessage(saved === true);
+    });
+  }
+
+  private publish(key: string, payload: Uint8Array, approve?: () => boolean) {
     try {
       if (
         payload.length > Math.min(maxPair, this.budget, this.fileLimit) ||
         !this.fits(payload.length)
       )
         return;
-      this.access(true, (db) => {
+      return this.access(true, (db) => {
         // A foreign WAL or persistent journal is outside this write budget.
         // Do not change its mode, or invalidate existing authenticated reads.
         if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "delete")
@@ -291,8 +354,13 @@ export class PolicyValueCache {
           "DELETE FROM pair_recency WHERE id NOT IN (SELECT id FROM pairs)",
         );
         this.trimPages(db, key);
+        if (approve && !approve()) {
+          db.exec("ROLLBACK");
+          return false;
+        }
         db.exec("COMMIT");
         this.hits.clear();
+        return true;
       });
     } catch {
       /* Optional: storage errors must not hide a verified native answer. */
