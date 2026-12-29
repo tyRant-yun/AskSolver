@@ -72,6 +72,40 @@ test("a failed MAC check cannot buy retention and a busy writer does not lose pe
   assert.deepEqual(rows(), ["hot", "new"]);
 });
 
+test("byte eviction keeps a contiguous recent prefix across replacement and legacy rows", (t) => {
+  const { file, fresh, rows } = workspace(t);
+  const text = (n: number) => "0123456789abcdef".repeat(n);
+  const bytes = (s: string) =>
+    deflateRawSync(JSON.stringify(s), { level: 1 }).length;
+  const large = text(3000);
+  const retained = bytes("changed") + bytes("hot") + bytes("last");
+  const seed = fresh();
+  seed.write("old-small", "");
+  seed.write("hot", "hot");
+  seed.write("replace", large);
+  seed.write("big", large);
+  const db = new DatabaseSync(file);
+  try {
+    // Simulate a database partially populated before the recency table.
+    db.exec("DELETE FROM pair_recency WHERE id <> 'big'");
+  } finally {
+    db.close();
+  }
+  const cache = fresh(retained + bytes(large));
+  assert.equal(cache.read("hot"), "hot");
+  cache.write("replace", "changed");
+  assert.deepEqual(rows(), ["big", "hot", "old-small", "replace"]);
+  // The oldest small record would fit if the larger one were skipped.
+  fresh(retained + bytes("")).write("last", "last");
+  assert.deepEqual(rows(), ["hot", "last", "replace"]);
+  fresh(retained).write("last", "last");
+  assert.deepEqual(rows(), ["hot", "last", "replace"]);
+  assert.equal(fresh().read("replace"), "changed");
+  // The next older record exceeds the remaining budget by just one byte.
+  fresh(retained - 1).write("last", "last");
+  assert.deepEqual(rows(), ["last", "replace"]);
+});
+
 test("an existing raw DEFLATE database opens in place and new pairs keep the old wire", (t) => {
   const { dir, file, fresh } = workspace(t);
   fs.mkdirSync(join(dir, "policy-values"));
@@ -222,4 +256,55 @@ test("a foreign persistent WAL is left readable without adding cache records", (
   } finally {
     db.close();
   }
+});
+
+test("large cache writes yield with a snapshot and recheck admission before publishing", async (t) => {
+  const { fresh, file } = workspace(t);
+  const cache = fresh();
+  const pair = { text: "x".repeat(120_000), seat: 0 };
+  let checked = false;
+  const pending = cache.writeAsync("pair", pair, () => {
+    checked = true;
+    return true;
+  });
+  pair.seat = 1;
+  assert.equal(checked, false);
+  assert(!fs.existsSync(file));
+  await pending;
+  assert(checked);
+  assert.deepEqual(fresh().read("pair"), { ...pair, seat: 0 });
+  const before = fs.readFileSync(file);
+  let active = true;
+  const stale = cache.writeAsync("pair", pair, () => active);
+  active = false;
+  await stale;
+  await cache.writeAsync("invalid", pair, () => {
+    throw Error("Source changed");
+  });
+  await cache.writeAsync("large", "x".repeat(8 * 1024 * 1024), () => true);
+  assert.deepEqual(fs.readFileSync(file), before);
+});
+
+test("a busy compressor cannot queue unlimited data or overwrite a newer record", async (t) => {
+  const { fresh, rows } = workspace(t);
+  const cache = fresh();
+  const pair = { ranges: ["x".repeat(700_000)] };
+  const first = cache.writeAsync("same", pair, () => true);
+  const second = cache.writeAsync("other", pair, () => true);
+  let serialized = false;
+  await cache.writeAsync(
+    "busy",
+    { toJSON: () => (serialized = true) },
+    () => true,
+  );
+  assert.equal(serialized, false);
+  cache.write("same", "replacement");
+  await Promise.all([first, second]);
+  assert.deepEqual(rows(), ["other", "same"]);
+  assert.equal(cache.read("same"), "replacement");
+  assert.deepEqual(cache.read("other"), pair);
+  const older = cache.writeAsync("same", pair, () => true);
+  const newer = cache.writeAsync("same", { ...pair, next: 1 }, () => true);
+  await Promise.all([older, newer]);
+  assert.deepEqual(fresh().read("same"), { ...pair, next: 1 });
 });

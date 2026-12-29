@@ -313,6 +313,31 @@ function fixture(t: TestContext) {
   return { open, control, entry, dir, meta, cache: host.valueCache! };
 }
 
+test("queries released together after cache publication share one evaluation", async (t) => {
+  const { open, control, cache } = fixture(t);
+  const reader = await open();
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  const prior = cache.readBarrier;
+  cache.readBarrier = () => pending;
+  const path = [0, 0, "Ac"];
+  const left = reader.metricRange(path, 0);
+  const right = reader.metricRange(path, 1);
+  const cancel = new AbortController();
+  const third = reader.metricRange(path, 1, cancel.signal);
+  const rejected = assert.rejects(third, { name: "AbortError" });
+  cancel.abort();
+  await tick();
+  assert.equal(control.subscribers, 0);
+  cache.readBarrier = prior;
+  release();
+  await rejected;
+  assert.equal((await left).seat, 0);
+  assert.equal((await right).seat, 1);
+  assert.equal(control.subscribers, 2);
+  await reader.close();
+});
+
 test("hot projections stay isolated and are reauthenticated even after pressure", async (t) => {
   const { open, control, dir, cache } = fixture(t);
   const writer = await open();
@@ -642,6 +667,39 @@ test("root completion alone persists both seats; pressure and reopen do not resu
   await assert.rejects(same.metricRange([], 1), /changed/);
   assert.equal((await (await open()).rootEvaluation("status")).status, "idle");
 });
+
+for (const interrupt of ["abort", "close", "replace"] as const) {
+  test(`a reader ${interrupt} during compression cannot publish or return a stale pair`, async (t) => {
+    const { open, cache, entry } = fixture(t);
+    const reader = await open();
+    const write = cache.writeAsync.bind(cache);
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => (started = resolve));
+    let pending!: Promise<void>;
+    let storedKey = "";
+    cache.writeAsync = (key, pair, current) => {
+      storedKey = key;
+      // Exercise the real asynchronous encoder with the tiny reader fixture.
+      pending = write(
+        key,
+        { ...(pair as object), padding: "x".repeat(128 * 1024) },
+        current,
+      );
+      started();
+      return pending;
+    };
+    const controller = new AbortController();
+    const result = reader.metricRange([0, 0, "Ac"], 0, controller.signal);
+    const rejected = assert.rejects(result);
+    await entered;
+    if (interrupt === "abort") controller.abort();
+    if (interrupt === "close") await reader.close();
+    if (interrupt === "replace") writeFileSync(entry.archive, "replaced");
+    await Promise.all([pending, rejected]);
+    assert(storedKey);
+    assert.equal(cache.read(storedKey), undefined);
+  });
+}
 
 test("one cancelled caller cannot cancel the other seat; a lone abort leaves no entry", async (t) => {
   const { open, control } = fixture(t),

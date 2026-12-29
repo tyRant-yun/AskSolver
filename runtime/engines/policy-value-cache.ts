@@ -7,8 +7,11 @@ import {
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { promisify } from "node:util";
+import type { MessagePort } from "node:worker_threads";
+import { deflateRaw, deflateRawSync, inflateRawSync } from "node:zlib";
 import { volumeSpace } from "../volume-space.ts";
+import { PolicyCacheWriter, type CacheWrite } from "./policy-cache-writer.ts";
 
 export type ValueLane = "values" | "equity";
 type Evaluators = Record<ValueLane, string>;
@@ -65,6 +68,17 @@ const maxPair = 8 * 1024 * 1024;
 const maxRows = 4096;
 const maxBytes = 128 * 1024 * 1024;
 const format = "fixed-policy-pair/1:bb:physical:raw-average-fp32";
+const compress = promisify(deflateRaw);
+const utf8 = new TextEncoder();
+function encode(pair: unknown) {
+  const text = JSON.stringify(pair);
+  if (!text || text.length > maxPair) return;
+  // A dedicated ArrayBuffer can be handed off without copying a shared pool.
+  const raw = utf8.encode(text);
+  if (raw.length > maxPair) return;
+  const level = raw.length >= 65536 && raw.length <= 512 * 1024 ? 5 : 1;
+  return { raw, level };
+}
 function regular(file: string, optional = false) {
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat && optional) return;
@@ -77,9 +91,13 @@ function regular(file: string, optional = false) {
  * tree. The trust boundary is the current OS user. Never hold a DB
  * transaction during native work. */
 export class PolicyValueCache {
-  // Authenticated hits only. Readers never write or wait on a writer.
+  // Authenticated hits only. Lookups never write or take a blocking lock.
   // Persist their order with the next successful write in this workspace.
   private readonly hits = new Set<string>();
+  private readonly compressing = new Set<{ key: string; stale: boolean }>();
+  private readonly writer = PolicyCacheWriter.create();
+  private writing = Promise.resolve();
+  private closed = false;
   constructor(
     private readonly data: string,
     private readonly pin: string,
@@ -154,6 +172,21 @@ export class PolicyValueCache {
   read(key: string): unknown {
     return this.readVerified(key)?.value;
   }
+  // Only dependent EV/EQ lookups yield during the local SQLite transaction.
+  // Compression, navigation, other stores and foreign locks never enter it.
+  readBarrier(signal?: AbortSignal) {
+    const pending = this.writer?.publishing;
+    if (!pending || !signal) return pending;
+    signal.throwIfAborted();
+    return new Promise<void>((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      void pending.then(() => {
+        signal.removeEventListener("abort", abort);
+        resolve();
+      });
+    });
+  }
   // A previous tag saves decoding only. Re-open the row and check the
   // current secret and the full payload before considering it unchanged.
   readVerified(key: string, previous?: string) {
@@ -193,20 +226,108 @@ export class PolicyValueCache {
       return;
     }
   }
+  private supersede(key: string) {
+    for (const job of this.compressing) if (job.key === key) job.stale = true;
+  }
   write(key: string, pair: unknown) {
     try {
-      const raw = Buffer.from(JSON.stringify(pair));
-      if (raw.length > maxPair) return;
-      // Keep the raw DEFLATE wire readable in both directions. Bound the
-      // extra synchronous compression work on very large projections.
-      const level = raw.length >= 65536 && raw.length <= 512 * 1024 ? 5 : 1;
+      if (this.closed) return;
+      const record = encode(pair);
+      if (!record) return;
+      this.supersede(key);
+      this.publish(key, deflateRawSync(record.raw, { level: record.level }));
+    } catch {
+      // A failed optional cache write cannot invalidate the native answer.
+    }
+  }
+  // Take a private snapshot before yielding. Never transfer a file handle
+  // or a secret. At most two snapshots can be pending across this store.
+  async writeAsync(key: string, pair: unknown, current: () => boolean) {
+    const job = { key, stale: false };
+    try {
+      if (this.closed || this.compressing.size >= 2) return;
+      const record = encode(pair);
+      if (!record) return;
+      this.supersede(key);
+      this.compressing.add(job);
+      const { raw, level } = record;
+      const active = () => !this.closed && !job.stale && current();
+      const writer = this.writer;
+      if (!writer) {
+        const payload =
+          raw.length < 65536
+            ? deflateRawSync(raw, { level })
+            : await compress(raw, { level, chunkSize: 128 * 1024 });
+        if (active()) this.publish(key, payload);
+        return;
+      }
+      // Take hits only when the preceding write is complete. A hit arriving
+      // during the transaction stays pending for the next write.
+      this.writing = this.writing.then(async () => {
+        if (this.closed || job.stale) return;
+        const hits = [...this.hits];
+        this.hits.clear();
+        const saved = await writer
+          .write(
+            [this.data, this.pin, this.evaluators, this.budget, this.fileLimit],
+            { key, raw, level, hits },
+            active,
+          )
+          .catch(() => false);
+        if (!saved) {
+          const newer = [...this.hits];
+          this.hits.clear();
+          for (const id of hits) this.hit(id);
+          for (const id of newer) this.hit(id);
+        }
+      });
+      await this.writing;
+    } catch {
+      // The caller rechecks cancellation and archive identity independently.
+    } finally {
+      this.compressing.delete(job);
+    }
+  }
+  async close() {
+    this.closed = true;
+    await this.writing;
+    await this.writer?.close();
+  }
+
+  // Entry point of the bundled worker. Only the owner supplies the directory
+  // and capacity limits. Do not accept either from a record or an archive.
+  static serveWrites(
+    port: MessagePort,
+    config: ConstructorParameters<typeof PolicyValueCache>,
+  ) {
+    const store = new PolicyValueCache(...config);
+    port.on("message", ({ key, raw, level, hits, decision }: CacheWrite) => {
+      store.hits.clear();
+      for (const id of hits) store.hit(id);
       const payload = deflateRawSync(raw, { level });
+      port.postMessage("begin");
+      if (Atomics.wait(decision, 1, 0, 500) === "timed-out") {
+        port.postMessage(false);
+        return;
+      }
+      const saved = store.publish(key, payload, () => {
+        port.postMessage("commit");
+        // A suspended owner cannot leave the disposable store locked.
+        const response = Atomics.wait(decision, 0, 0, 500);
+        return response !== "timed-out" && Atomics.load(decision, 0) === 1;
+      });
+      port.postMessage(saved === true);
+    });
+  }
+
+  private publish(key: string, payload: Uint8Array, approve?: () => boolean) {
+    try {
       if (
         payload.length > Math.min(maxPair, this.budget, this.fileLimit) ||
         !this.fits(payload.length)
       )
         return;
-      this.access(true, (db) => {
+      return this.access(true, (db) => {
         // A foreign WAL or persistent journal is outside this write budget.
         // Do not change its mode, or invalidate existing authenticated reads.
         if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "delete")
@@ -233,21 +354,33 @@ export class PolicyValueCache {
           mac,
         );
         touch.run(key);
+        // Materialize only integer metadata before the window sort. Inlining
+        // length(payload) in the window makes SQLite sort the full BLOBs on
+        // every write, even when the entire cache fits and nothing expires.
         db.prepare(
-          `DELETE FROM pairs WHERE rowid IN
-          (SELECT rowid FROM (
-             SELECT p.rowid AS rowid, sum(length(p.payload)) OVER recent AS bytes,
-               row_number() OVER recent AS ordinal
+          `WITH sizes AS MATERIALIZED (
+             SELECT p.rowid AS entry, r.rowid AS touched, length(p.payload) AS size
              FROM pairs p LEFT JOIN pair_recency r ON p.id=r.id
-             WINDOW recent AS (ORDER BY r.rowid DESC, p.rowid DESC)
+           )
+           DELETE FROM pairs WHERE rowid IN
+           (SELECT entry FROM (
+             SELECT entry, sum(size) OVER recent AS bytes,
+               row_number() OVER recent AS ordinal
+             FROM sizes
+             WINDOW recent AS (ORDER BY touched DESC, entry DESC)
            ) WHERE bytes>? OR ordinal>?)`,
         ).run(this.budget, maxRows);
         db.exec(
           "DELETE FROM pair_recency WHERE id NOT IN (SELECT id FROM pairs)",
         );
         this.trimPages(db, key);
+        if (approve && !approve()) {
+          db.exec("ROLLBACK");
+          return false;
+        }
         db.exec("COMMIT");
         this.hits.clear();
+        return true;
       });
     } catch {
       /* Optional: storage errors must not hide a verified native answer. */
