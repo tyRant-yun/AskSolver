@@ -176,9 +176,9 @@ export class StudyReader {
       ],
       {
         windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
-        // Import, publication checks and river windows intentionally bypass the
-        // managed pool. Their read-only strategy process still imports NumPy.
-        ...(managed || protocol.endsWith("-strategy")
+        // Compact also opens legacy stored studies outside the managed pool.
+        // Both the navigation and cancellable value processes import NumPy.
+        ...(("compact" in config && config.compact) || protocol.endsWith("-strategy")
           ? { env: { ...process.env, OPENBLAS_NUM_THREADS: "1" } }
           : {}),
       },
