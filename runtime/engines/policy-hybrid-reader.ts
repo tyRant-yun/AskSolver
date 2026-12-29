@@ -211,7 +211,11 @@ export class HybridReader {
           const raw=await this.reader.request(result,{op:"result",subscription:sub});
           // A ready view can be evicted between state and result. Never return guessed values.
           if(raw.result===null)throw fault("POLICY_VALUE_EVICTED");
-          const value=schema.parse(raw.result);
+          // A non-null, malformed result contradicts the ready receipt. It
+          // cannot be dismissed as a failure to retain the completed pair.
+          const parsed = schema.safeParse(raw.result);
+          if (!parsed.success) throw fault("POLICY_VALUE_IDENTITY");
+          const value = parsed.data;
           const evidence=(value as {evaluation?:{archiveSha256:string;evaluatorSha256:string}}).evaluation;
           if(!evidence||evidence.archiveSha256!==this.digest||evidence.evaluatorSha256!==s.evaluatorSha256)
             throw fault("POLICY_VALUE_IDENTITY");

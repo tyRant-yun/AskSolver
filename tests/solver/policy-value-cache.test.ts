@@ -143,6 +143,7 @@ function fixture(t: TestContext) {
     foreignEvaluator: false,
     wrongSeat: false,
     wrongMethod: false,
+    malformed: false,
     job: "1".repeat(32),
     onState: () => {},
     disconnect: () => {},
@@ -246,6 +247,7 @@ function fixture(t: TestContext) {
     const range = { node, seat, jointMass: 1, rows: [row], classes: {} };
     if (q.op === "range") return range;
     assert.equal(q.op, "result");
+    if (control.malformed) return { result: {} };
     return {
       result: {
         ...range,
@@ -365,6 +367,38 @@ test("hot projections stay isolated and are reauthenticated even after pressure"
   assert.equal(control.subscribers, 4);
 });
 
+test("the in-memory limit uses the uncompressed pair size and preserves valid disk hits", async (t) => {
+  const { open, control, dir, cache } = fixture(t);
+  const writer = await open();
+  await writer.rootEvaluation("start-root");
+  await writer.close();
+  const db = new DatabaseSync(join(dir, "policy-values/pairs.sqlite"));
+  const key = db.prepare("SELECT id FROM pairs").get()!.id as string;
+  db.close();
+  // Compressible extra data is stripped by the range schema. The bound
+  // applies to the original bytes before filtering, not the small blob.
+  const pair = cache.read(key) as { ranges: Record<string, unknown>[] };
+  pair.ranges[0].padding = "x".repeat(1024 * 1024);
+  cache.write(key, pair);
+  const lookup = cache.readVerified.bind(cache);
+  let checks = 0;
+  cache.readVerified = (key, tag) => {
+    assert.equal(tag, undefined);
+    const row = lookup(key, tag);
+    assert.ok(row && !row.unchanged && row.size > 1024 * 1024);
+    checks++;
+    return row;
+  };
+  const reader = await open();
+  for (const seat of [0, 1, 0] as const) {
+    const value = await reader.metricRange([], seat);
+    assert.equal(value.evaluation.cacheHit, true);
+    assert.equal("padding" in value, false);
+  }
+  assert.equal(checks, 3);
+  assert.equal(control.workers, 1);
+});
+
 test("a foreign evaluator cannot establish trust on its first receipt", async (t) => {
   const { open, control } = fixture(t);
   const reader = await open();
@@ -381,6 +415,7 @@ for (const [fault, label] of [
   ["mismatch", "a different strategy"],
   ["wrongSeat", "swapped seats"],
   ["wrongMethod", "a different value method"],
+  ["malformed", "a malformed result"],
 ] as const) {
   test(`a ready job with ${label} cannot acknowledge completion`, async (t) => {
     const { open, control } = fixture(t);
