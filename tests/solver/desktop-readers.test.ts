@@ -1,12 +1,16 @@
 import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { setImmediate as tick } from "node:timers/promises";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { createServer, IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { Duplex } from "node:stream";
+import { z } from "zod";
 import { DesktopReaders } from "../../runtime/go-policy-readers.ts";
+import { StudyReader } from "../../runtime/engines/offline-study-reader.ts";
 
 const host = "127.0.0.1:53719",
   key = "a".repeat(64);
@@ -14,8 +18,8 @@ const data = resolve("test-data");
 const digest = "b".repeat(64);
 const archive = join(data, "research", "library", digest + ".rls");
 
-function setup(version = "asksolver-reader/1") {
-  const pool = new DesktopReaders(data);
+function setup(version = "asksolver-reader/1", directory = data) {
+  const pool = new DesktopReaders(directory);
   const server = createServer();
   pool.attach(server, host, key);
   function reserve(extra: string[] = [], head = Buffer.alloc(0)) {
@@ -175,4 +179,114 @@ test("lost or malformed switch cannot leak one study into another or replay a re
   assert.ok(a.stream.destroyed);
   assert.equal(a.sent.filter((line) => line.startsWith("{")).length, 0);
   assert.deepEqual(b.sent.slice(1), ["prepare\n"]);
+});
+
+const hello =
+  '{"ready":true,"profile":"fixed-policy-lazy/1","mode":"hybrid","protocol":"fixed-policy-hybrid/1"}\n';
+
+function hybridFixture(t: TestContext, version = "asksolver-reader/3") {
+  const directory = mkdtempSync(join(tmpdir(), "desktop-handoff-"));
+  const library = join(directory, "research", "library");
+  mkdirSync(library, { recursive: true });
+  const { pool, reserve } = setup(version, directory);
+  t.after(() => {
+    pool.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const wire = reserve();
+  const other = "c".repeat(64);
+  const file = (id: string) => join(library, id + ".rls");
+  for (const id of [digest, other]) writeFileSync(file(id), id);
+  const open = (id = digest) =>
+    new StudyReader(
+      {
+        python: "unused",
+        evaluationRoot: directory,
+        compact: true,
+        readers: pool,
+      },
+      { archive: file(id), manifestSha256: id, label: "synthetic" },
+      2000,
+      "lazy-hybrid",
+    );
+  return { pool, wire, reserve, open, other, file };
+}
+
+test("v3 hands only the idle hybrid transport to a fresh reader with a new greeting", async (t) => {
+  const { pool, wire, open, other, file, reserve } = hybridFixture(t);
+  const { stream, sent } = wire;
+  assert.equal(pool.releaseHybrid(stream), false);
+  const second = reserve();
+  const closeListeners = stream.listenerCount("close");
+  for (let i = 0; i < 32; i++) {
+    const id = i % 2 === 0 ? digest : other;
+    const owner = open(id);
+    assert.equal(sent.at(-1), "hybrid " + id + "\n");
+    const ready = owner.start();
+    stream.push(hello);
+    await ready;
+    const answer = owner.request(z.object({ reply: z.literal(id) }), {
+      op: "state",
+    });
+    await tick();
+    assert.equal(sent.at(-1), '{"op":"state"}\n');
+    stream.push(JSON.stringify({ reply: id }) + "\n");
+    await answer;
+    await owner.closeForSwitch(pool);
+    assert.equal(owner.available(), false);
+    assert.equal(stream.listenerCount("close"), closeListeners);
+    assert.equal(stream.listenerCount("data"), 0);
+    assert.equal(stream.destroyed, false);
+    await assert.rejects(owner.request(z.any(), { op: "result" }), /closed/);
+  }
+  assert.equal(sent.filter((s) => s === "prepare\n").length, 1);
+  assert.throws(() => pool.take(file(other), digest, "hybrid"));
+  const strategy = pool.take(file(other), other, "strategy")!;
+  assert.ok(strategy);
+  assert.equal(pool.releaseHybrid(second.stream), false);
+  const successor = open();
+  const start = successor.start();
+  stream.push('{"from":"previous study"}\n');
+  await assert.rejects(start);
+  await successor.closeForSwitch(pool);
+  assert.ok(stream.destroyed);
+  assert.ok(!second.stream.destroyed);
+  assert.equal(sent.filter((s) => s.startsWith("{")).length, 32);
+});
+
+test("in-flight, changed, foreign and v2 transports are never handed off", async (t) => {
+  for (const reason of ["in-flight", "changed", "foreign", "v2"]) {
+    const { pool, wire, open, file } = hybridFixture(
+      t,
+      reason === "v2" ? "asksolver-reader/2" : "asksolver-reader/3",
+    );
+    const reader = open();
+    wire.stream.push(hello);
+    await reader.start();
+    if (reason === "changed") writeFileSync(file(digest), "replaced");
+    const pending =
+      reason === "in-flight"
+        ? assert.rejects(reader.request(z.any(), { op: "state" }))
+        : undefined;
+    if (pending) await tick();
+    await reader.closeForSwitch(reason === "foreign" ? setup().pool : pool);
+    await pending;
+    assert.ok(wire.stream.destroyed, reason);
+    assert.equal(pool.take(file(digest), digest, "hybrid"), undefined);
+  }
+});
+
+test("abandoned hybrid handoffs expire on pressure, shutdown or the next turn", async (t) => {
+  for (const reason of ["pressure", "shutdown", "aborted switch"]) {
+    const { pool, wire, open } = hybridFixture(t);
+    const reader = open();
+    wire.stream.push(hello);
+    await reader.start();
+    await reader.closeForSwitch(pool);
+    assert.ok(!wire.stream.destroyed);
+    if (reason === "pressure") pool.discardPrepared();
+    else if (reason === "shutdown") pool.close();
+    else await tick();
+    assert.ok(wire.stream.destroyed, reason);
+  }
 });

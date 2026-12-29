@@ -61,15 +61,16 @@ func (w worker) selection(line []byte) []string {
 	return []string{pythonPath(file), id, string(m[1])}
 }
 
-// frame admits JSON objects and, only on a strategy stream, a new validated
-// study selection. The private NUL prefix can originate only here. Never
-// forward a path, argv array, raw control byte or changed mode from a peer.
+// frame admits JSON objects or an inline strategy selection. Hybrid must
+// instead go through releaseHybrid before resolving the new file. Never
+// forward a path, argv array, control frame or changed mode from a peer.
 func (w worker) frame(mode string, line []byte) []byte {
-	if len(line) == 0 || len(line) > maxCommand || bytes.IndexByte(line, '\n') != len(line)-1 {
+	if len(line) == 0 || len(line) > maxCommand || bytes.IndexByte(line, '\n') != len(line)-1 || bytes.IndexByte(line, 0) >= 0 {
 		return nil
 	}
 	if line[0] == '{' {
-		return line
+		// The input pump resumes reading while the worker answers.
+		return bytes.Clone(line)
 	}
 	if mode != "strategy" || !bytes.HasPrefix(line, []byte("strategy ")) {
 		return nil
@@ -83,6 +84,19 @@ func (w worker) frame(mode string, line []byte) []byte {
 		return nil
 	}
 	return append(append([]byte{0}, b...), '\n')
+}
+
+// Unlike strategy, hybrid owns an evaluator thread. Send no part of the
+// next binding until the old scheduler has joined and the file is closed.
+// EOF, a late JSON reply or a stalled join poisons this entire interpreter.
+func releaseHybrid(cancel context.CancelFunc, stdin io.Writer, replies *bufio.Reader) bool {
+	timer := time.AfterFunc(12*time.Second, cancel)
+	defer timer.Stop()
+	if _, err := io.WriteString(stdin, "\x00\n"); err != nil {
+		return false
+	}
+	ack, err := replies.ReadSlice('\n')
+	return err == nil && string(ack) == "\x00released\n" && replies.Buffered() == 0 && timer.Stop()
 }
 
 // Allow prewarming only if the OS margin and the two interpreters both fit.
@@ -147,21 +161,29 @@ func (w worker) relay(ctx context.Context, cancel context.CancelFunc, cmd *exec.
 		stdin.Close()
 		return
 	}
-	sent := make(chan struct{})
+	type turn struct {
+		data   []byte
+		rebind []byte
+	}
+	commands := make(chan turn)
 	inputDone := make(chan struct{})
 	go func() {
 		defer close(inputDone)
 		defer cancel()
-		defer stdin.Close()
 		if args == nil {
 			args = w.bind(input)
 		}
-		if args == nil || !timer.Stop() || json.NewEncoder(stdin).Encode(args) != nil {
+		if args == nil || !timer.Stop() {
 			return
 		}
+		first, err := json.Marshal(args)
+		if err != nil {
+			return
+		}
+		next := turn{data: append(first, '\n')}
 		for {
 			select {
-			case sent <- struct{}{}:
+			case commands <- next:
 			case <-ctx.Done():
 				return
 			}
@@ -169,13 +191,18 @@ func (w worker) relay(ctx context.Context, cancel context.CancelFunc, cmd *exec.
 			if err != nil {
 				return
 			}
+			if args[2] == "hybrid" && bytes.HasPrefix(line, []byte("hybrid ")) {
+				if !binding.Match(line) {
+					return
+				}
+				next = turn{rebind: bytes.Clone(line)}
+				continue
+			}
 			line = w.frame(args[2], line)
 			if line == nil {
 				return
 			}
-			if _, err := stdin.Write(line); err != nil {
-				return
-			}
+			next = turn{data: line}
 		}
 	}()
 	waited := make(chan struct{})
@@ -192,19 +219,36 @@ func (w worker) relay(ctx context.Context, cancel context.CancelFunc, cmd *exec.
 		<-inputDone
 	}()
 
-	// One greeting, then exactly one reply per command. An unconditional
+	// One owner drives stdin and stdout. The input pump watches for a
+	// disconnect even during a slow reply or a handoff. An unconditional
 	// blocking ReadFile after a reply stalls successive short requests on
 	// Windows. Wait in Go between turns. Large ranges still stream in chunks.
 	replies := bufio.NewReaderSize(stdout, 32<<10)
 	for {
 		select {
-		case <-sent:
+		case next := <-commands:
+			if ctx.Err() != nil {
+				return
+			}
+			if next.rebind != nil {
+				if !releaseHybrid(cancel, stdin, replies) {
+					return
+				}
+				// The join may have taken time. Check the trusted tree now,
+				// not when the new selection first entered the input pump.
+				target := w.selection(next.rebind)
+				if target == nil || ctx.Err() != nil || json.NewEncoder(stdin).Encode(target) != nil {
+					return
+				}
+			} else if _, err := stdin.Write(next.data); err != nil {
+				return
+			}
 		case <-ctx.Done():
 			return
 		}
 		for {
 			chunk, err := replies.ReadSlice('\n')
-			if err != nil && err != bufio.ErrBufferFull {
+			if (err != nil && err != bufio.ErrBufferFull) || bytes.IndexByte(chunk, 0) >= 0 {
 				return
 			}
 			if _, err := output.Write(chunk); err != nil {

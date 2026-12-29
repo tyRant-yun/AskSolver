@@ -133,6 +133,7 @@ function fixture(t: TestContext) {
   };
   const control = {
     workers: 0,
+    handoffs: 0,
     subscribers: 0,
     releases: 0,
     cancels: 0,
@@ -258,6 +259,11 @@ function fixture(t: TestContext) {
     valueCache: new PolicyValueCache(dir, "host", evaluators),
     readers: {
       prepare() {},
+      releaseHybrid() {
+        // Observe eligibility, decline the transfer and require normal close.
+        control.handoffs++;
+        return false;
+      },
       onPressure(cb) {
         control.pressure = cb;
         return () => {};
@@ -292,6 +298,27 @@ function fixture(t: TestContext) {
   }
   return { open, control, entry, dir, meta };
 }
+
+test("only a quiet owner can offer its interpreter when the next study needs native work", async (t) => {
+  const { open, control } = fixture(t);
+  const a = await open(),
+    b = await open();
+  await a.equityRange([], 0);
+  // The second reader can serve this authenticated pair without a switch.
+  assert.equal((await b.equityRange([], 1)).evaluation.cacheHit, true);
+  assert.equal(control.handoffs, 0);
+  await b.equityRange([0], 0);
+  assert.equal(control.handoffs, 1);
+  assert.equal(control.workers, 2);
+  control.waiting = true;
+  assert.equal((await b.rootEvaluation("start-root")).status, "running");
+  control.waiting = false;
+  await a.equityRange([1], 1);
+  assert.equal(control.handoffs, 1);
+  assert.equal((await b.rootEvaluation("status")).status, "cancelled");
+  await a.close();
+  assert.equal(control.handoffs, 1);
+});
 
 test("root completion alone persists both seats; pressure and reopen do not resubscribe or upgrade lazy reads", async (t) => {
   const { open, control, entry, dir, meta } = fixture(t);
