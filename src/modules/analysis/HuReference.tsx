@@ -585,6 +585,9 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
             <span>
               {tr("仅按本席权重", "Own reach only")} <b>{pct(stats.own)}</b>
             </span>
+            <span>
+              {tr("全牌覆盖", "Deck coverage")} <b>{pct(stats.coverage, 3)}</b>
+            </span>
           </div>
           <div className={s.subhead}>
             <h3>
@@ -660,8 +663,8 @@ function Explorer({ file, line, onSeed }: StudyTarget & { file: HuSnapshot }) {
             </p>
             <p>
               {tr(
-                "动作率按双方此前行动和实体牌阻断加权。仅按本席权重时不计对手。",
-                "Action rates include both players’ previous actions and card removal. Own reach excludes the opponent.",
+                "节点动作频率按双方此前行动和实体牌阻断加权。仅按本席权重时分母是该席上游组合数。全牌覆盖用该动作的累计组合数除以 1,326，与工作室左侧口径相同。",
+                "Conditional frequency includes both players’ earlier actions and blockers. Own reach divides by the acting seat’s prior mass. Deck coverage divides the action’s cumulative mass by 1,326, as on the Studio rail.",
               )}
             </p>
             <p>
@@ -865,8 +868,12 @@ function DraftPanel({
             <span>
               {tr("动作频率", "Action rate")} <b>{pct(draft.frequency)}</b>
             </span>
+            <span>
+              {tr("全牌覆盖", "Deck coverage")} <b>{pct(draft.coverage, 3)}</b>
+            </span>
           </div>
           <p>
+            {tr("仅按本席权重", "Own reach only")} <b>{pct(draft.own)}</b> ·{" "}
             {label} <b>{pct(actual)}</b> ·{" "}
             {actual === null
               ? tr("此手未到达", "Hand not reached")

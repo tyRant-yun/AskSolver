@@ -1,5 +1,6 @@
 import { allCombos, handClasses, type RangeWeights } from "../study/domain.ts";
 import { centibb } from "./river-tree-draft.ts";
+import { weightedCombos } from "./range-builder-model.ts";
 import { validateRanges, type Slot } from "./studio-line.ts";
 import type { StudioData } from "./studio-session.ts";
 import type {
@@ -64,6 +65,8 @@ export type DraftComparison =
       slot: Slot;
       reach: number;
       frequency: number;
+      own: number;
+      coverage: number;
       byHand: (number | null)[];
       share: number[];
     }
@@ -180,12 +183,15 @@ function compareWeights(
     byHand.push(w ? picked / w : null);
   }
   if (!(totalMass > 0)) return { status: "incompatible" };
+  const selected = weightedCombos(action);
   return {
     status: "ok",
     slot,
     byHand,
     share: mass.map((x) => x / totalMass),
     frequency: selectedMass / totalMass,
+    own: selected / (own ? weightedCombos(own) : allCombos.length),
+    coverage: selected / allCombos.length,
     reach: totalMass / (allCombos.length * 1225),
   };
 }

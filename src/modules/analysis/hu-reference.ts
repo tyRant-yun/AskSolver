@@ -1,4 +1,4 @@
-import { handClasses } from "../study/domain.ts";
+import { allCombos, handClasses } from "../study/domain.ts";
 import type {
   HuAction,
   HuDecision,
@@ -20,9 +20,11 @@ export function nodeAt(game: HuGame, path: HuMove[]) {
 }
 export function huRate(node: HuDecision, a: HuAction) {
   const mass = node.own.map((x, h) => x * handClasses[h].combos.length);
+  const selected = total(a.probability.map((v, i) => v * mass[i]));
   return {
     joint: total(a.probability.map((v, i) => v * node.share[i])),
-    own: total(a.probability.map((v, i) => v * mass[i])) / total(mass),
+    own: selected / total(mass),
+    coverage: selected / allCombos.length,
   };
 }
 export function validateHuSnapshot(

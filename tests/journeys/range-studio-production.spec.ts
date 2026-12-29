@@ -1823,6 +1823,9 @@ test("HU comparison · a single-size study needs confirmation, keeps mixed weigh
   await button("定位当前草稿动作").click();
   await expect(dialog.getByText(/按共同牌类查看差异/)).toContainText("0.00 个百分点");
   await expect(dialog.getByText("与对照一致",{exact:false})).toBeVisible();
+  await expect(dialog.locator("span").filter({hasText:/^全牌覆盖\s*15\.109%$/})).toHaveCount(2);
+  await expect(dialog.locator("span").filter({hasText:/^节点动作频率\s*70\.66%$/})).toHaveCount(1);
+  await expect(dialog.locator("span").filter({hasText:/^仅按本席权重\s*69\.19%$/})).toHaveCount(1);
   await page.screenshot({path:info.outputPath("copied-4bet.png")});
   await page.keyboard.press("Escape");
   await button(/^新建翻后研究/).click();

@@ -140,7 +140,15 @@ for (const depth of [100, 50, 20] as const) {
           const action = node.actions.find((a) => a.move === move)!;
           const report = compareHuDraft(line, file, game, node, move);
           assert.equal(report.status, "ok");
-          near(report.frequency, huRate(node, action).joint);
+          const stats = huRate(node, action);
+          near(report.frequency, stats.joint);
+          near(report.own, stats.own);
+          near(report.coverage, stats.coverage);
+          if (depth === 100 && open === 2.5 && slot === "last") {
+            near(report.frequency, 0.706593, 1e-5);
+            near(report.own, 0.69191, 1e-5);
+            near(report.coverage, 0.15109, 1e-5);
+          }
           near(report.reach, node.reach);
           for (const [i, h] of handClasses.entries()) {
             for (const c of h.combos) {
