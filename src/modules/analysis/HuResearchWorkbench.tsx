@@ -370,9 +370,10 @@ export function HuResearchWorkbench(e: Props) {
   }, []);
   let [n, r] = k.useState<Tab>(e.presentation?.panel === "lineage" ? "strategy" : e.presentation?.panel ?? "strategy"),
     [i, a] = k.useState<Inspect>(`combos`),
-    [o, s] = k.useState(() =>
+    [inspectedHand, s] = k.useState(() =>
       e.presentation?.combo ? comboHand(e.presentation.combo) : e.presentation?.hand ?? "AA",
     ),
+    o = e.archive?.focus?.hand ?? inspectedHand,
     [orientation, setOrientation] = useStudyPreference(
       "riverline.path.v1",
       ["left", "top"],

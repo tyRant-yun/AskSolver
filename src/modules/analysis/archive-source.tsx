@@ -157,6 +157,7 @@ function StudyEvidence({
 }
 
 export function ArchiveSource({
+  position,
   issue,
   view,
   error,
@@ -171,6 +172,7 @@ export function ArchiveSource({
   equityLoading,
   restoreValues, equityError,metricLoading,metricError,requestValues,currentPolicyMetrics,requestPolicyEquity,rootEvaluation,
 }: {
+  position?: ReactNode;
   issue: FocusIssue;
   view?: OfflineTurnView;
   error?: string;
@@ -299,6 +301,7 @@ export function ArchiveSource({
           </button>
         )}
         <NodeAvailability issue={issue} />
+        {position}
         {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>

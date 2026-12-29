@@ -1,7 +1,9 @@
 import { postflopLineReachFromInputs } from "./postflop-line-reach";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
-import { call as studyCall } from "./compact-api";
+import { useLocation } from "react-router-dom";
+import { ArchivePosition, useArchivePosition } from "./ArchivePosition";
+import { readVisit } from "./archive-visit";
 import { CompactChanceReport, type SavedDealReport } from "./CompactReports";
 import { CompactEvReport } from "./CompactEvReport";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
@@ -111,19 +113,22 @@ export function OfflineTurnWorkbenchSource({
   presentation?: Presentation;
 }) {
   const { locale, t } = useProductLocale();
+  const locationState = useLocation().state;
+  const [initialVisit] = useState(() => !presentation && profile === "solutions"
+    ? readVisit(locationState?.archiveVisit, study, initialPath, initialSeat) : undefined);
   const [pathKey, setPathKey] = useState(initialPath);
-  const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? initialSeat ?? null);
+  const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? initialSeat ?? initialVisit?.seat ?? null);
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
   const [strategyOverlay, setStrategyOverlay]=useState<"ev"|"equity"|null>(null);
   const [filter, setFilter] = useState<{
     id: string;
     value: NonNullable<Props["filters"]>;
   }>();
-  const [selection, setSelection] = useState<Pick<Focus, "hand" | "combo">>(
+  const [picked, setSelection] = useState<Pick<Focus, "hand" | "combo"> | undefined>(
     () =>
       presentation?.combo
         ? { hand: comboHand(presentation.combo), combo: presentation.combo }
-        : presentation?.hand ? {hand:presentation.hand} : {},
+        : presentation?.hand ? {hand:presentation.hand} : undefined,
   );
   const [reportPosition, setReportPosition] = useState<string | null | undefined>(
     presentation?.panel === "report" ? null : undefined,
@@ -298,6 +303,18 @@ export function OfflineTurnWorkbenchSource({
   const filterAt = (path:string|null,seat:number) =>
     identity + ":" + path + ":" + trail.join(".") + ":" + seat;
   const currentFilter = filterAt(pathKey,selected);
+  const managed = !presentation && !localResult && profile === "solutions" &&
+    state.base?.nonterminalEv === "ARCHIVED" && state.base.study.compactPosition
+      ? state.base : undefined;
+  const visits = useArchivePosition(managed, rows, picked, initialVisit, labels.join(" → "));
+  const selection = visits.selection;
+  function revisit(path: string, seat: 0 | 1 | null = null) {
+    setPathKey(path);
+    setPlayer(seat);
+    setSelection(undefined);
+    setMetric("strategy");
+  }
+  const last = visits.entries[0];
   const route = (index: number) => {
     if (localResult && localNode?.actions[index]) {
       setLocalTrail({
@@ -309,10 +326,7 @@ export function OfflineTurnWorkbenchSource({
       return;
     }
     if (view && !localResult && view.menu?.some((m) => m.index === index)) {
-      setSelection({});
-      setPlayer(null);
-      setPathKey([...view.path, index].join("."));
-      setMetric("strategy");
+      revisit([...view.path, index].join("."));
     }
   };
   // view.path uses menu offsets for deals. Study paths carry the physical cards.
@@ -496,20 +510,14 @@ export function OfflineTurnWorkbenchSource({
     </div>
   );
   useEffect(() => {
-    if (presentation || !view || state.loading) return;
+    if (presentation || !view || state.loading || managed) return;
     const next = new URL(location.href);
-    if (view.nonterminalEv === "ARCHIVED" && view.study.compactPosition) {
-      void studyCall("position", {
-        key: view.identity,
-        path: view.path.join("."),
-      }).catch(() => console.warn("未能记住研究位置"));
-    }
     const recordSeat = initialSeat !== undefined && view.player !== undefined;
     if (next.searchParams.get("offlinePath") === view.path.join(".") && (!recordSeat || next.searchParams.get("offlineSeat") === String(view.player))) return;
     if (recordSeat) next.searchParams.set("offlineSeat",String(view.player));
     next.searchParams.set("offlinePath", view.path.join("."));
     history.replaceState(history.state, "", next);
-  }, [presentation, view, state.loading, initialSeat]);
+  }, [presentation, view, state.loading, initialSeat, managed]);
   return (
     <>
       <div className="study-command-row">
@@ -520,6 +528,7 @@ export function OfflineTurnWorkbenchSource({
             setReportPosition(origin.filter); setOrigin(undefined);
           }}>{locale==="en"?"Back to report":"返回公共牌报告"}</button>}
         <ArchiveSource
+          position={managed && <ArchivePosition visits={visits} go={item => revisit(item.path, item.seat)} />}
           issue={state.error ? "read-error" : state.loading || !view ? "loading" : view.nonterminalEv !== "ARCHIVED" || localResult ? "unsupported" : "panel"}
           presenting={!!presentation}
           preparation={!presentation?.finish && profile==="solutions" && !localResult && !state.loading && !state.error &&
@@ -571,6 +580,11 @@ export function OfflineTurnWorkbenchSource({
               <section className="rl-node-error" role="alert">
                 <h2>{t("nodeError")}</h2>
                 <p>{state.error}</p>
+                {last && (last.path !== pathKey || last.seat !== player) && (
+                  <button type="button" data-return-position onClick={() => revisit(last.path, last.seat)}>
+                    {locale === "en" ? "Back to last position" : "返回上一个位置"}
+                  </button>
+                )}
                 <p>
                   {t("nodeHint")}
                 </p>
@@ -603,12 +617,7 @@ export function OfflineTurnWorkbenchSource({
                             !view.steps[depth]?.decision?.actions[index]
                           )
                             return;
-                          setPathKey(
-                            [...view.path.slice(0, depth), index].join("."),
-                          );
-                          setSelection({});
-                          setPlayer(null);
-                          setMetric("strategy");
+                          revisit([...view.path.slice(0, depth), index].join("."));
                         },
                       }
                     : undefined
@@ -771,7 +780,7 @@ export function OfflineTurnWorkbenchSource({
                       view.nonterminalEv === "ARCHIVED") &&
                     p !== view.player
                   ) {
-                    setSelection({});
+                    setSelection(undefined);
                     setPlayer(p);
                   }
                 }}
@@ -793,10 +802,8 @@ export function OfflineTurnWorkbenchSource({
                     setSelection({});
                     setMetric("strategy");
                   } else if (view) {
-                    setPathKey(view.path.slice(0, depth).join("."));
-                    setMetric("strategy");
-                    setPlayer(null);
-                    setSelection({});
+                    const path = view.path.slice(0, depth).join(".");
+                    revisit(path, visits.entries.find(item => item.path === path)?.seat);
                   }
                 }}
                 onRefresh={reload}

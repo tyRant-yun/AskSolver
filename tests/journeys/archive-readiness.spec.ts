@@ -36,6 +36,7 @@ async function open(page: Page, root = false) {
     if (url.pathname === "/api/analysis/session")
       return json({ token: "", workspaceId: profile, revision: 1 });
     if (url.pathname === "/api/compact") {
+      if (body.action === "position") return json({ path: body.path });
       if (body.action === "list")
         return json({
           revision: 1,
@@ -239,6 +240,48 @@ async function open(page: Page, root = false) {
     },
   };
 }
+
+test("remember only the confirmed combo and seat, retry saving without rereading the node", async ({ page }) => {
+  const session = await open(page);
+  const saved = page.locator("[data-position-status]");
+  await expect(saved).toHaveAttribute("data-position-status", "saved");
+  await page.locator(".hu-main-matrix [data-matrix-role=strategy] button").filter({ hasText: "T8s" }).click();
+  const combo = page.locator('article[data-available] button[aria-label*="Ts8s"]');
+  await combo.press("Enter");
+  await expect(combo).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(combo).toHaveAttribute("aria-pressed", "true");
+  await expect(saved).toHaveAttribute("data-position-status", "saved");
+  await page.locator(".hu-players button").nth(1).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("offlineSeat")).toBe("1");
+  await page.reload();
+  await expect(page.locator(".hu-players button").nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(combo).toHaveCount(0);
+  await page.locator(".hu-players button").first().click();
+  await page.locator(".hu-main-matrix [data-matrix-role=strategy] button").filter({ hasText: "T8s" }).click();
+  await combo.click();
+  const writes: string[] = [];
+  await page.route("**/api/compact", route => {
+    const body = route.request().postDataJSON();
+    if (body.action !== "position") return route.fallback();
+    writes.push(body.path);
+    return writes.length === 1 ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { path: body.path } });
+  });
+  await page.locator(".spot-tools button").first().click();
+  await expect(saved).toHaveAttribute("data-position-status", "failed");
+  await expect(page.locator(".hu-research-workbench")).toHaveAttribute("data-policy-eq", "ready");
+  const reads = () => session.calls.filter(q => !/equity=|values=/.test(q)).length;
+  const count = reads();
+  await saved.press("Enter");
+  await page.locator("[data-retry-position]").click();
+  await expect(saved).toHaveAttribute("data-position-status", "saved");
+  expect(writes).toEqual(["", ""]);
+  expect(reads()).toBe(count);
+  await page.locator(".rl-visits li button:enabled").filter({ hasText: "T8s" }).click();
+  await expect(combo).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => new URL(page.url()).searchParams.get("offlinePath")).toBe(targetPath);
+  expect(session.errors).toEqual([]);
+});
 
 test("prepare, retry, show exact EV then full groups without an exemplar or another calculation", async ({
   page,
