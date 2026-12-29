@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionLineReach } from "./action-line-reach";
-import { preflopSourceNames } from "./preflop-study";
+import { preflopSourceNames, samePreflopSource } from "./preflop-study";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
 import { usePreflopStudy } from "./use-preflop-study";
 import { callAnalysis, connectAnalysis } from "./client";
@@ -91,7 +91,7 @@ function PreflopSourceWorkbench({
     ? secondary.value
     : undefined;
   const pair =
-    node && other
+    node && other && samePreflopSource(node.source, other.source)
       ? node.player === 0
         ? [node, other]
         : [other, node]
@@ -122,7 +122,7 @@ function PreflopSourceWorkbench({
       );
       if (
         !matches(data, dataset, prefix, seat) ||
-        data.source.blueprintHash !== node.source.blueprintHash
+        !samePreflopSource(data.source,node.source)
       )
         throw Error("行动线与当前翻前数据不一致");
       return data;
@@ -176,6 +176,9 @@ function PreflopSourceWorkbench({
             : undefined,
         },
       );
+      if (!samePreflopSource(node.source,data.source) ||
+          JSON.stringify(data.path) !== JSON.stringify(path))
+        throw Error("HU 参考在交接前已更新，请重新加载并确认行动线");
       if (ticket === epoch.current) onHandoff(data);
     } catch (e) {
       if (ticket === epoch.current) setError(String(e));
@@ -250,8 +253,8 @@ function PreflopSourceWorkbench({
             </label>
           ),
           sourceNote: candidate
-            ? "研究候选 · 配置未核验 · 不用于评分"
-            : "候选参考 · 零抽水假设",
+            ? "单挑候选 · 深度与抽水未核验 · 不用于评分"
+            : "单挑 100bb · 零抽水假设 · 研究候选，非评分标准",
           nodeTitle:
             node?.status === "flop"
               ? "等待翻牌"
@@ -262,7 +265,7 @@ function PreflopSourceWorkbench({
                   : undefined,
           labelFor: (p) => (p === 0 ? "BB / OOP" : "SB / IP"),
           series,
-          rangeError: secondary.error,
+          rangeError: node && other && !pair ? "两席参考来源不一致，请重新加载" : secondary.error,
           requestRanges: () => setWantBoth(true),
           loadActionLine,
         }}

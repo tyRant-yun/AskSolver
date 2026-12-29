@@ -1,5 +1,6 @@
 import { queryHuV1, handoffHuV1 } from "./hu-preflop-v1.ts";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { studyPreflopPackage } from "../strategy-library/installed-catalog.ts";
@@ -23,6 +24,7 @@ const action = z
   })
   .strict();
 const step = action.extend({ actor: z.enum(["BB", "SB"]) });
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const blueprint = z
   .object({
     contract: z.literal("riverline-hu-blueprint/1"),
@@ -38,9 +40,10 @@ const blueprint = z
     nodes: z.array(
       z
         .object({
+          sourceOffset: z.number().int().min(0).max(536870912),
           actor: z.enum(["BB", "SB"]),
-          path: z.array(step),
-          actions: z.array(action),
+          path: z.array(step).max(16),
+          actions: z.array(action).min(1).max(16),
           policy: z
             .object({
               rows: z.array(z.array(z.number().min(0).max(1))).length(169),
@@ -50,49 +53,156 @@ const blueprint = z
         })
         .passthrough(),
     ),
-    treeHash: z.string(),
-    source: z.object({ sha256: z.string() }).passthrough(),
+    treeHash: digest,
+    source: z
+      .object({ kind: z.literal("cfr-candidate"), sha256: digest })
+      .passthrough(),
     rules: z
       .object({
+        originPlayers: z.literal(2),
         effectiveStack: z.literal(10000),
         smallBlind: z.literal(50),
         bigBlind: z.literal(100),
         ante: z.literal(0),
         rake: z.literal("zero-assumed"),
+        amountUnit: z.literal("centibb"),
+        raiseSemantics: z.literal("raise-to-current-street"),
       })
-      .passthrough(),
+      .strict(),
   })
   .passthrough();
 type Pack = Pick<StrategyPack, "rootRanges" | "nodes"> & {
   source: { originalSha256: string };
 };
+const hashBytes = (bytes: Buffer | string) =>
+  createHash("sha256").update(bytes).digest("hex");
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, v[k]]),
+        )
+      : v,
+  );
+
+// The HU package contract hashes the public tree in source-offset order.
+// Independently replay contributions. An internal node is required after
+// every raise and the initial SB limp, and forbidden after a terminal call.
+function validateTree(raw: z.infer<typeof blueprint>) {
+  const { nodes, contract, rules } = raw;
+  const tree = nodes
+    .slice()
+    .sort((a, b) => a.sourceOffset - b.sourceOffset)
+    .map(({ sourceOffset, path, actor, actions }) => ({
+      sourceOffset,
+      path,
+      actor,
+      actions,
+    }));
+  if (hashBytes(canonical({ contract, rules, nodes: tree })) !== raw.treeHash)
+    throw Error("HU 参考的行动树摘要与实际内容不一致");
+  const physical = new Set<string>();
+  for (const combo of raw.comboOrder) {
+    const cards = [combo.slice(0, 2), combo.slice(2)].sort();
+    if (cards[0] === cards[1] || physical.has(cards.join("")))
+      throw Error("HU 参考包含无效或重复实体组合");
+    physical.add(cards.join(""));
+  }
+  const byPath = new Map(nodes.map((n) => [canonical(n.path), n]));
+  if (
+    new Set(raw.classOrder).size !== 169 ||
+    byPath.size !== nodes.length ||
+    new Set(nodes.map((n) => n.sourceOffset)).size !== nodes.length
+  )
+    throw Error("HU 参考的牌类或行动路径重复");
+  let visited = 0;
+  function walk(
+    path: z.infer<typeof step>[],
+    sb: number,
+    bb: number,
+    increment: number,
+  ) {
+    const node = byPath.get(canonical(path));
+    const actor = path.length % 2 ? "BB" : "SB";
+    if (!node || node.actor !== actor)
+      throw Error("HU 参考未覆盖该行动或位置错误");
+    visited++;
+    const current = Math.max(sb, bb),
+      invested = actor === "BB" ? bb : sb;
+    if (new Set(node.actions.map(canonical)).size !== node.actions.length)
+      throw Error("HU 参考存在重复行动");
+    for (const row of node.policy.rows) {
+      if (
+        row.length !== node.actions.length ||
+        Math.abs(row.reduce((a, b) => a + b, 0) - 1) > 1e-12
+      )
+        throw Error("HU 参考的行动频率不守恒");
+    }
+    for (const move of node.actions) {
+      const { kind, raiseTo: to } = move;
+      if (
+        (kind === "raise") !== (to !== undefined) ||
+        (kind === "check" && invested !== current) ||
+        ((kind === "fold" || kind === "call") && invested === current) ||
+        (to !== undefined &&
+          (to <= current ||
+            to > rules.effectiveStack ||
+            (to < current + increment && to !== rules.effectiveStack)))
+      )
+        throw Error("HU 参考行动与实际投入或最小加注不符");
+      const next = [...path, { ...move, actor } as z.infer<typeof step>];
+      if (to !== undefined)
+        walk(
+          next,
+          actor === "SB" ? to : sb,
+          actor === "BB" ? to : bb,
+          to - current,
+        );
+      else if (!path.length && kind === "call") walk(next, bb, bb, increment);
+    }
+  }
+  walk([], rules.smallBlind, rules.bigBlind, rules.bigBlind);
+  if (visited !== nodes.length) throw Error("HU 参考含有离树节点");
+}
+
 let loaded:
   | {
+      revision: string;
       raw: z.infer<typeof blueprint>;
       pack: Pack;
       identity: PreflopStudyNode["source"];
     }
   | undefined;
 function load() {
-  if (loaded) return loaded;
   const { directory } = studyPreflopPackage();
   let raw: z.infer<typeof blueprint>;
+  let revision: string, bytes: Buffer;
   try {
-    raw = blueprint.parse(
-      JSON.parse(readFileSync(resolve(directory, "blueprint.json"), "utf8")),
-    );
-  } catch (e) {
+    revision = JSON.stringify([
+      directory,
+      ...["blueprint.json", "manifest.json"].map((file) => {
+        const s = statSync(resolve(directory, file), { bigint: true });
+        if (s.size > 16 * 1024 * 1024) throw Error("package too large");
+        return [s.size, s.ino, s.mtimeNs, s.ctimeNs].join("/");
+      }),
+    ]);
+    if (revision === loaded?.revision) return loaded;
+    bytes = readFileSync(resolve(directory, "blueprint.json"));
+    raw = blueprint.parse(JSON.parse(bytes.toString("utf8")));
+  } catch {
     throw Error(
-      `翻前参考不可用，需要 new-no-rake/base/blueprint.json：${String(e)}`,
+      "HU 100BB 翻前参考不可用，请检查本地双人零抽水候选包及其筹码、盲注和加注口径。",
     );
   }
   const manifest = z
     .object({
       blueprint: z.object({
         id: z.literal("new-no-rake"),
-        sha256: z.string(),
-        treeHash: z.string(),
-        sourceSha256: z.string(),
+        sha256: digest,
+        treeHash: digest,
+        sourceSha256: digest,
       }),
     })
     .passthrough()
@@ -100,10 +210,12 @@ function load() {
       JSON.parse(readFileSync(resolve(directory, "manifest.json"), "utf8")),
     );
   if (
+    hashBytes(bytes) !== manifest.blueprint.sha256 ||
     raw.treeHash !== manifest.blueprint.treeHash ||
     raw.source.sha256 !== manifest.blueprint.sourceSha256
   )
     throw Error("翻前参考与既有来源身份不匹配");
+  validateTree(raw);
   const classIndex = new Map(raw.classOrder.map((hand, i) => [hand, i]));
   const convert = (
     a: z.infer<typeof action>,
@@ -136,6 +248,7 @@ function load() {
     })),
   };
   loaded = {
+    revision,
     raw,
     pack,
     identity: {
@@ -150,7 +263,7 @@ function load() {
 }
 function atPath(indices: number[]) {
   const { raw, pack, identity } = load();
-  let nodeIndex = 0;
+  let nodeIndex = pack.nodes.findIndex((n) => n.path.length === 0);
   const path: Pack["nodes"][number]["path"] = [],
     labels: string[] = [];
   const paid = [100, 50];
@@ -192,7 +305,11 @@ const nodeCache = new Map<string, PreflopStudyNode>();
 export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
   if (a.dataset === "hu-v1" || a.dataset === "hu-open-fold")
     return queryHuV1(a);
-  const key = JSON.stringify([a.path, a.player]);
+  if (a.dataset !== undefined && a.dataset !== "existing")
+    throw Error("未知 HU 参考来源");
+  if (a.scenario || a.board)
+    throw Error("翻前查询只使用原树参数，牌面及手填参数仅用于翻牌交接");
+  const key = JSON.stringify([load().identity.blueprintHash, a.path, a.player]);
   const page = (value: PreflopStudyNode) => ({
     ...value,
     items: value.items.slice(a.offset, a.offset + a.limit),
@@ -229,7 +346,7 @@ export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
     hand: comboHand(r.combo),
     conditionalProbability: denominator > 0 ? r.mass / denominator : null,
     allocation:
-      actor === player && r.own > 0 ? c.node.rows[r.combo].frequencies : null,
+      actor === player && r.mass > 0 ? c.node.rows[r.combo].frequencies : null,
     equity: null,
     evBb: null,
     actionEvBb: null,
@@ -286,6 +403,9 @@ export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
 export function handoffPreflopStudy(a: PreflopStudyQuery): PreflopStudyHandoff {
   if (a.dataset === "hu-v1" || a.dataset === "hu-open-fold")
     return handoffHuV1(a);
+  if (a.dataset !== undefined && a.dataset !== "existing")
+    throw Error("未知 HU 参考来源");
+  if (a.scenario) throw Error("HU 100BB 底池与后手由原树决定，不接受另填筹码");
   const c = atPath(a.path);
   if (c.status !== "flop")
     throw Error(

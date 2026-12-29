@@ -77,3 +77,41 @@ export type PreflopStudyHandoff = {
   path: number[];
   note: string;
 };
+
+export function samePreflopSource(
+  a: PreflopStudyNode["source"],
+  b: PreflopStudyNode["source"],
+) {
+  return (
+    a.id === b.id &&
+    a.sourceHash === b.sourceHash &&
+    a.blueprintHash === b.blueprintHash
+  );
+}
+
+// A local package can be replaced between two of the seven paged reads.
+// Never splice rows or an opposing range from a different tree.
+export function appendPreflopPage(
+  first: PreflopStudyNode | undefined,
+  page: PreflopStudyNode,
+) {
+  const count = (first?.items.length ?? 0) + page.items.length;
+  if (
+    page.total !== 1326 ||
+    !page.items.length ||
+    count > page.total ||
+    page.nextOffset !== (count === page.total ? null : count) ||
+    (first &&
+      (!samePreflopSource(first.source, page.source) ||
+        first.actor !== page.actor ||
+        first.player !== page.player ||
+        first.status !== page.status ||
+        JSON.stringify(first.path) !== JSON.stringify(page.path) ||
+        JSON.stringify(first.actions) !== JSON.stringify(page.actions)))
+  )
+    throw Error("HU 参考读取期间来源或行动发生变化，请重新加载");
+  const items = first ? [...first.items, ...page.items] : page.items;
+  if (new Set(items.map((r) => r.combo)).size !== count)
+    throw Error("HU 参考的组合分页重复，请重新加载");
+  return { ...page, items };
+}

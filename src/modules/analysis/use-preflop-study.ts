@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { PreflopStudyNode, PreflopStudySource } from "./preflop-study";
+import { appendPreflopPage } from "./preflop-study";
 import { callAnalysis, connectAnalysis } from "./client";
 
 export function usePreflopStudy(
@@ -33,9 +34,7 @@ export function usePreflopStudy(
             { path, player, dataset, offset, limit: 200 },
           )
         ).data;
-        result = result
-          ? { ...page, items: [...result.items, ...page.items] }
-          : page;
+        result = appendPreflopPage(result, page);
         offset = page.nextOffset;
       }
       if (active) setValue(result);
