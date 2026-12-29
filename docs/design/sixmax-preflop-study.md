@@ -60,3 +60,27 @@ node --import tsx --test tests/game/sixmax-study.test.ts
 [参数和种子](../../src/modules/analysis/sixmax-study-model.ts) 随版本固定。每节点独立回放 2,097,152 次提议。前一半用来按牌类选择单节点替代动作，后一半估算相对于原策略的收益差和标准误。正差指存在可改进的迹象，负差也不能证明最优。[独立审计](../../scripts/audit-sixmax-study.ts) 用另一随机数流均匀发六手实体牌，以路径概率加权复算节点到达率和动作频率。
 
 [参考包校验器](../../src/modules/analysis/sixmax-study.ts) 固定的是 UTF-8 编码的紧凑 JSON 摘要，省略文件末尾换行。程序只接受当前版本顺序与序列化格式，未知数据不能通过改写文件中的自声明摘要获得信任。
+
+## 研究附录 · 独立复算 BTN 开池的动作价值
+
+BTN 此前没有投入。翻前前三席弃牌后，开池相对弃牌的价值需要包括 SB 跟注和 3-bet。只筛出 SB 已弃牌的样本，会把后续事件提前当成已知信息。五节点包没有存储 SB 的两个非弃牌分支。
+
+[重建脚本](../../scripts/sixmax-reconstruct.ts) 接受原始包或按上述命令生成的已知换种子包，按原设置重放六席训练。在每个牌类核对前三席弃牌、BTN 开池和 SB 弃牌，共 845 项。通过后才保存原始训练在 BTN 开池之后的子树及开池轨迹。它不改写受信任包，输出也不能导入产品。
+
+[单手审计](../../scripts/sixmax-open-audit.ts) 固定一组与目标牌类花色等价的实体手牌，从剩余 50 张中均匀发出其余五席。先前三席按各自弃牌概率加权。在同一手牌上，分别遍历原始子树和替换四个细化节点的子树。完整开池净值包含 SB 继续和多人底池。每手平均四个互斥牌面，标准误按整手计算。主结果固定后续选择。另在强制过牌模型中评估BTN 在三条公开历史中的后续计划，不能解释为六人均衡或普通现金桌建议。
+
+在仓库根目录使用 Node 24，输出均选择新文件。重建开销接近原始六人训练，已有匹配的子树可直接重新审计。换种子时要同时更换研究包和子树。
+
+```sh
+node scripts/sixmax-reconstruct.ts src/modules/analysis/sixmax-100-checkdown-v1.json ../first.training.json
+node scripts/sixmax-reconstruct.ts ../six-replica.json ../second.training.json
+node scripts/sixmax-reconstruct.ts src/modules/analysis/sixmax-100-checkdown-v1.json ../first.tree.json --structure
+node scripts/sixmax-open-audit.ts src/modules/analysis/sixmax-100-checkdown-v1.json ../first.training.json J9s 1048576 1149109 ../direct-J9s.json
+node --test --test-isolation=none tests/game/sixmax-reconstruct.test.ts
+```
+
+读输出时看 `original.mean` 和 `refined.mean`，单位是持有该类且已见三弃牌时每手的 bb，弃牌为 0。`pairedShift` 只换细化策略。`sbFoldOnly` 额外假设 SB 已弃牌，仅用来检查选择偏差。AskSolver Core 的 `benchmarks/btn_continuation` 可另行把 BB 单加注跟注后的强制过牌替换为有限翻牌博弈，比较反事实收益和局部重调。该研究不进入界面、练习或 Bot。
+
+可选的 `--structure` 导出不含预解权重的树结构，附 16 批 × 256 手短回放的全树策略摘要。Core 的 `trace_study.py` 先按该摘要核对独立实现，再比较每个历次记录的开池率和重建子树。训练时逐轮改变的对手与最终平均策略应分别评估。
+
+另读 `selectedPlans`。在前三席弃牌且 BTN 开池的条件下，分别考虑 SB 弃牌 BB 3-bet、SB 3-bet BB 弃牌、SB 3-bet BB 冷跟三条公开历史。前两条可弃牌、跟注、4-bet 后遇全下弃牌或跟注，最后一条只可弃牌或跟注。先在前四分之一的完整发牌上分别选计划，再在剩余四分之三发牌上统一评估。`gainPerOpen` 是以开池为条件的改进值，`selectedNet` 是采用这些替代行动后相对弃牌的净值。结果只保证策略可执行，不保证选到真实最佳回应。
