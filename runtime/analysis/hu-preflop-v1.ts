@@ -27,7 +27,7 @@ const actionSchema = z
     id: z.string().min(1),
     kind: z.enum(["check", "call", "raise", "all-in", "fold"]),
     raiseToBb: z.number().positive().nullable().optional(),
-    next: z.string().optional(),
+    next: z.string().min(1).optional(),
     outcome: z.enum(["flop", "all-in-runout", "fold"]).optional(),
     weights,
   })
@@ -141,6 +141,8 @@ function load(id: CandidateId) {
     ranges: [Range, Range],
     actor: 0 | 1,
     previous?: z.infer<typeof actionSchema>,
+    currentCbb = 100,
+    incrementCbb = 100,
   ) {
     const n = data.nodes[key];
     if (
@@ -177,17 +179,20 @@ function load(id: CandidateId) {
     for (const a of n.actions) {
       const limp = a.id === "limp";
       const freeCheck = previous?.id === "limp";
-      // The source gives no starting stack. Check the actual menu and
-      // increasing raise-to amounts without assigning a fictitious 100bb.
+      const to =
+        a.raiseToBb == null ? undefined : Math.round(a.raiseToBb * 100);
+      // A big blind is 100 centibb regardless of stack. Only an explicit
+      // all-in may be short. Its amount is unknown in this source.
       if (
         Boolean(a.next) === Boolean(a.outcome) ||
         (limp && (previous || a.kind !== "call" || !a.next)) ||
         (a.kind !== "raise" && a.raiseToBb != null) ||
         (a.kind === "raise" &&
           (!a.next ||
-            !a.raiseToBb ||
-            Math.round(a.raiseToBb * 100) / 100 !== a.raiseToBb ||
-            a.raiseToBb <= (previous?.raiseToBb ?? 0))) ||
+            to === undefined ||
+            !Number.isSafeInteger(to) ||
+            to / 100 !== a.raiseToBb ||
+            to < currentCbb + incrementCbb)) ||
         (a.kind === "check" && (!freeCheck || a.outcome !== "flop")) ||
         (a.kind === "call" &&
           !limp &&
@@ -200,7 +205,14 @@ function load(id: CandidateId) {
       if (a.next) {
         const next = [...ranges] as [Range, Range];
         next[actor] = a.weights;
-        walk(a.next, next, actor === 0 ? 1 : 0, a);
+        walk(
+          a.next,
+          next,
+          actor === 0 ? 1 : 0,
+          a,
+          to ?? currentCbb,
+          to === undefined ? incrementCbb : to - currentCbb,
+        );
       }
     }
   }
@@ -279,11 +291,12 @@ export function queryHuV1(a: PreflopStudyQuery): PreflopStudyNode {
     a.player,
   ]);
   const cached = nodeCache.get(key);
-  const page = (n: PreflopStudyNode) => ({
-    ...n,
-    items: n.items.slice(a.offset, a.offset + a.limit),
-    nextOffset: a.offset + a.limit < n.total ? a.offset + a.limit : null,
-  });
+  const page = (n: PreflopStudyNode) =>
+    structuredClone({
+      ...n,
+      items: n.items.slice(a.offset, a.offset + a.limit),
+      nextOffset: a.offset + a.limit < n.total ? a.offset + a.limit : null,
+    });
   if (cached) return page(cached);
   const c = locate(a.path, id),
     actor = c.status === "decision" ? i(c.node.player) : null,
@@ -317,7 +330,7 @@ export function queryHuV1(a: PreflopStudyQuery): PreflopStudyNode {
     );
   const result: PreflopStudyNode = {
     source: c.identity,
-    path: a.path,
+    path: [...a.path],
     labels: c.labels,
     actor,
     player,
@@ -381,8 +394,8 @@ export function handoffHuV1(a: PreflopStudyQuery): PreflopStudyHandoff {
     pot: Math.round(a.scenario.potBb * 100),
     stack: Math.round(a.scenario.stackBb * 100),
     ranges,
-    source: c.identity,
-    path: a.path,
+    source: { ...c.identity },
+    path: [...a.path],
     note:
       c.identity.name +
       "：整理候选范围；底池和有效后手由用户填写，源配置未核验。翻后使用双方范围独立求解。",

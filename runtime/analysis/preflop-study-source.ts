@@ -310,11 +310,14 @@ export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
   if (a.scenario || a.board)
     throw Error("翻前查询只使用原树参数，牌面及手填参数仅用于翻牌交接");
   const key = JSON.stringify([load().identity.blueprintHash, a.path, a.player]);
-  const page = (value: PreflopStudyNode) => ({
-    ...value,
-    items: value.items.slice(a.offset, a.offset + a.limit),
-    nextOffset: a.offset + a.limit < value.total ? a.offset + a.limit : null,
-  });
+  // Programmatic callers may reuse the query or edit the returned rows.
+  // Never expose the verified source arrays or the shared cache by reference.
+  const page = (value: PreflopStudyNode) =>
+    structuredClone({
+      ...value,
+      items: value.items.slice(a.offset, a.offset + a.limit),
+      nextOffset: a.offset + a.limit < value.total ? a.offset + a.limit : null,
+    });
   const cached = nodeCache.get(key);
   if (cached) return page(cached);
   const c = atPath(a.path);
@@ -359,7 +362,7 @@ export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
   }));
   const result: PreflopStudyNode = {
     source: c.identity,
-    path: a.path,
+    path: [...a.path],
     labels: c.labels,
     actor,
     player,
@@ -431,8 +434,8 @@ export function handoffPreflopStudy(a: PreflopStudyQuery): PreflopStudyHandoff {
           .map(([c, v]) => [c, v * 10000]),
       ),
     ],
-    source: c.identity,
-    path: a.path,
+    source: { ...c.identity },
+    path: [...a.path],
     note: "翻前来源候选条件范围；翻后为给定范围独立局部求解，非原CFR完整后续策略。无抽水假设。",
   };
 }

@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { allCombos, handClasses } from "../../src/modules/study/domain.ts";
 import {
   appendPreflopPage,
+  type PreflopStudyNode,
+  type PreflopStudyHandoff,
   type PreflopStudyQuery,
 } from "../../src/modules/analysis/preflop-study.ts";
 import {
@@ -28,7 +30,7 @@ const query = (
   path: number[],
   dataset: PreflopStudyQuery["dataset"] = "existing",
 ): PreflopStudyQuery => ({ path, dataset, offset: 0, limit: 200 });
-function fixture(run: (dir: string) => void) {
+async function fixture(run: (dir: string) => void | Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "hu-study-fixture-"));
   const id = { id: "new-no-rake", version: "isolated-fixture" };
   const before = [
@@ -48,7 +50,7 @@ function fixture(run: (dir: string) => void) {
         ],
       }),
     );
-    run(dir);
+    await run(dir);
   } finally {
     for (const [i, key] of [
       "ASKSOLVER_STRATEGY_CATALOG",
@@ -261,6 +263,85 @@ test("100bb HU candidate: independently enumerate blockers, actors, raise-to led
     install(dir, example(), true);
     assert.throws(() => queryPreflopStudy(query([])), /身份/);
   }));
+test("HU pages and handoffs cannot mutate cached policy, source identity or path", () =>
+  fixture((dir) => {
+    install(dir);
+    writeFileSync(
+      join(dir, "hu-preflop-open-fold.json"),
+      JSON.stringify(openFold()),
+    );
+    for (const dataset of ["existing", "hu-open-fold"] as const) {
+      const q = query([0], dataset);
+      const first = queryPreflopStudy(q);
+      const before = structuredClone(first);
+      q.path.push(0);
+      first.actions[0] = "bad";
+      first.source.blueprintHash = "bad";
+      first.items.find((r) => r.allocation)!.allocation![0] = 0;
+      const out = handoffPreflopStudy({
+        ...q,
+        board,
+        scenario:
+          dataset === "existing" ? undefined : { potBb: 5, stackBb: 97.5 },
+      });
+      out.source.id = "changed";
+      assert.deepEqual(queryPreflopStudy(query([0], dataset)), before);
+    }
+  }));
+test("HU business tools distinguish source ledgers for a page and an ordinary flop handoff", () =>
+  fixture(async (dir) => {
+    install(dir);
+    writeFileSync(
+      join(dir, "hu-preflop-open-fold.json"),
+      JSON.stringify(openFold()),
+    );
+    const { AnalysisService } = await import("../../runtime/service.ts");
+    const { DiskStore } = await import("../../runtime/store.ts");
+    const service = new AnalysisService(
+      new DiskStore(join(dir, "store"), "local"),
+    );
+    const wire = (name: string, params: Record<string, unknown>) =>
+      service.executeAsync(name, { workspaceId: "local", ...params });
+    try {
+      const q = { dataset: "existing", path: [0, 1, 0] };
+      const r = await wire("real_preflop_query", q);
+      assert.ok(r.ok, JSON.stringify(r));
+      const node = r.data as PreflopStudyNode;
+      assert.equal(node.status, "flop");
+      assert.deepEqual(
+        [node.potBb, node.stackBb, node.nextOffset],
+        [20, 90, 200],
+      );
+      const h = await wire("real_preflop_handoff", { ...q, board });
+      assert.ok(h.ok, JSON.stringify(h));
+      const out = h.data as PreflopStudyHandoff;
+      assert.deepEqual(out.source, node.source);
+      assert.deepEqual([out.pot, out.stack], [2000, 9000]);
+      close(out.ranges[0]["6c6d"] / 10000, 0.25);
+      close(out.ranges[1][a] / 10000, 0.6);
+      const other = { dataset: "hu-open-fold", path: [0, 0], board };
+      const scenario = { potBb: 5, stackBb: 97.5 };
+      assert.equal((await wire("real_preflop_handoff", other)).ok, false);
+      assert.equal(
+        (await wire("real_preflop_handoff", { ...q, board, scenario })).ok,
+        false,
+      );
+      assert.equal(
+        (await wire("real_preflop_handoff", { ...other, scenario })).ok,
+        true,
+      );
+      assert.equal(
+        (await wire("real_preflop_query", { dataset: "6max", path: [] })).ok,
+        false,
+      );
+      assert.equal(
+        (await wire("real_preflop_query", { dataset: "hu-v1", path: [] })).ok,
+        false,
+      );
+    } finally {
+      service.close();
+    }
+  }));
 test("HU rejects altered tree digests, actors, depths, units, accidental six-max, duplicate physical hands, illegal menus and invalid mass", () =>
   fixture((dir) => {
     install(dir, example(), false, true);
@@ -376,6 +457,111 @@ function openFold() {
     },
   };
 }
+function limpTree() {
+  const doc = openFold();
+  const all = (weight: number) =>
+    Object.fromEntries(combos.map((c) => [c, weight]));
+  const node = (player: string, amount: number, actions: unknown[]) => ({
+    player,
+    parentActorWeights: all(amount),
+    actions,
+  });
+  const call = (weight: number, outcome = "flop") => ({
+    id: "call",
+    kind: "call",
+    outcome,
+    weights: all(weight),
+  });
+  const fold = (weight: number) => ({
+    id: "fold",
+    kind: "fold",
+    outcome: "fold",
+    weights: all(weight),
+  });
+  const attack = (weight: number, next: string, raiseToBb?: number) => ({
+    id: next,
+    kind: raiseToBb ? "raise" : "all-in",
+    raiseToBb,
+    next,
+    weights: all(weight),
+  });
+  const jamResponse = (player: string, amount: number) =>
+    node(player, amount, [call(amount / 2, "all-in-runout"), fold(amount / 2)]);
+  const root = node("SB", 10000, [
+    { id: "limp", kind: "call", next: "limped", weights: all(1600) },
+    doc.nodes.root.actions[0],
+    { ...fold(8400), weights: { ...all(8400), [a]: 400 } },
+  ]);
+  // Known public action topology with deliberately invented, integer suit weights.
+  const bump = attack(1000, "to29", 29);
+  const limped = node("BB", 10000, [
+    { id: "check", kind: "check", outcome: "flop", weights: all(6000) },
+    attack(4000, "to6", 6),
+  ]);
+  return {
+    ...doc,
+    sourceSha256: sha("test limp tree"),
+    nodes: {
+      ...doc.nodes,
+      root,
+      limped,
+      to6: node("SB", 1600, [call(400), attack(800, "to16", 16), fold(400)]),
+      to16: node("BB", 4000, [
+        call(1000),
+        bump,
+        attack(1000, "jam16"),
+        fold(1000),
+      ]),
+      to29: node("SB", 800, [call(400), attack(200, "jam29"), fold(200)]),
+      jam16: jamResponse("SB", 800),
+      jam29: jamResponse("BB", 1000),
+    },
+    bump,
+  };
+}
+test("11-decision HU fixture follows a limp through both all-in branches and rejects short non-all-in re-raises", () =>
+  fixture((dir) => {
+    const { bump, ...doc } = limpTree();
+    const install = () =>
+      writeFileSync(join(dir, "hu-preflop-v1.json"), JSON.stringify(doc));
+    install();
+    const node = (path: number[]) =>
+      queryPreflopStudy({ ...query(path, "hu-v1"), limit: 1 });
+    const counts = { decision: 0, flop: 0, "all-in": 0, fold: 0 };
+    function visit(path: number[]) {
+      const n = node(path);
+      counts[n.status]++;
+      if (n.status === "decision")
+        assert.equal(n.actor, path.length % 2 ? 0 : 1);
+      assert.equal(n.potBb, null);
+      assert.equal(n.stackBb, null);
+      n.actions.forEach((_, i) => visit([...path, i]));
+    }
+    visit([]);
+    assert.deepEqual(counts, { decision: 11, flop: 7, "all-in": 3, fold: 10 });
+    assert.deepEqual(node([]).actions, ["Limp", "Raise(250)", "Fold"]);
+    assert.deepEqual(node([0]).actions, ["Check", "Raise(600)"]);
+    assert.deepEqual(node([1]).actions, ["Call", "Raise(1000)", "Fold"]);
+    for (const path of [
+      [1, 1, 1, 1],
+      [0, 1, 1, 1, 1],
+      [0, 1, 1, 2],
+    ]) {
+      assert.deepEqual(node(path).actions, ["Call", "Fold"]);
+      assert.equal(node([...path, 0]).status, "all-in");
+    }
+    const flat = handoffPreflopStudy({
+      ...query([0, 0], "hu-v1"),
+      board,
+      scenario: { potBb: 2, stackBb: 39 },
+    });
+    assert.deepEqual([flat.pot, flat.stack], [200, 3900]);
+    assert.equal(flat.ranges[0]["6c6d"], 6000);
+    assert.equal(flat.ranges[1]["6c6d"], 1600);
+    bump.raiseToBb = 16.01;
+    install();
+    assert.throws(() => node([]), /行动与终点/);
+  }));
 test("unknown-stack HU stays separate, ignores no blockers and refuses inconsistent outcomes and mismatched root identity", () =>
   fixture((dir) => {
     const doc = openFold();
