@@ -80,6 +80,10 @@ export function suitNavigation(q: Pick<z.infer<typeof askAgent>,"question"|"sele
   if (!combos.every(c=>family(c)===family(primary))) return;
   return {primary,combos};
 }
+// A pointer to a physical hand must never fall through to a whole-range
+// value. "Selected range" or "selected study" alone is not a hand cue.
+export const pointsToHand =
+  /这手|这张|选中(?:的)?(?:这)?(?:手牌|组合|牌)|(?:this|selected)\s+(?:hand|combo|cards?)\b/iu;
 export function specifiedTarget(
   q: z.infer<typeof askAgent>,
 ): ActionResponseQuery["target"] | undefined {
@@ -97,7 +101,7 @@ export function specifiedTarget(
     return;
   }
   // Deictic hand request is only grounded in the verified current selection.
-  if (/(?:这手|这张|this hand|selected hand)/iu.test(q.question)) {
+  if (pointsToHand.test(q.question)) {
     if (q.focus?.combo) return { kind: "combo", combo: q.focus.combo };
     if (q.focus?.hand && handClass.safeParse(q.focus.hand).success)
       return { kind: "hand", hand: q.focus.hand };
