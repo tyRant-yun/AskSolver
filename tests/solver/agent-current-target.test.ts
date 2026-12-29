@@ -227,6 +227,62 @@ test("changing suits can establish a blocked or unreachable hand without adoptin
   ])
     assert.ok(!other.zeroReach("combo.inspect", { ...absent, ...change }));
 });
+test("a requested opening size must exist on the cbb grid for stored and deferred EV", () => {
+  const { q, view } = ask("当前 OOP 的 7d7h 下注 60% 底池 EV 是多少？", "7d7h");
+  const lazy = {
+    ...view,
+    node: {
+      ...node,
+      harnessIdentity: {
+        ...id,
+        archiveKind: "policy-lossless-1",
+        valueAvailability: "deferred",
+      },
+    },
+  };
+  for (const [size, missing] of [
+    ["下注 33% 底池", false],
+    ["下注 75% 底池", false],
+    ["下注 33.02% 和 75.02% 底池", false],
+    ["下注 60% 底池", true],
+    ["下注 33% 和 60% 底池", true],
+    ["下注 75.1% 底池", true],
+    ["打 60％ 底池", true],
+    ["bet 60% of the pot", true],
+    ["bet 75% pot", false],
+    ["下注 60% 的频率", false],
+  ] as const) {
+    const question = {
+      ...q,
+      question: "当前 OOP 7d7h " + size + " 的 EV 多少？",
+    };
+    const stored = storedValueCheck(question, view);
+    assert.ok(stored);
+    assert.equal(stored.accepts("combo.inspect", row), !missing, size);
+    assert.equal(
+      currentNumericPlan(question, lazy)?.menuMissing,
+      missing,
+      size,
+    );
+  }
+  const faced = { ...id, actions: ["fold", "call", "raise-to:8900"] };
+  const current = {
+    ...view,
+    node: { ...node, potBb: 39.38, harnessIdentity: faced },
+  };
+  const reply = {
+    ...row,
+    node: {
+      ...ready,
+      harnessIdentity: { ...faced, valueAvailability: "archived-ready" },
+    },
+  };
+  const prompt = {
+    ...q,
+    question: "面对下注 75% 底池，当前 7d7h 跟注和弃牌的 EV 各是多少？",
+  };
+  assert.ok(storedValueCheck(prompt, current)?.accepts("combo.inspect", reply));
+});
 test("verified bet sizes carry pot fractions and never treat a raise-to total as a fresh bet", () => {
   const text = comboMetrics(row);
   assert.ok(text?.includes("33.02%") && text.includes("75.02%"));

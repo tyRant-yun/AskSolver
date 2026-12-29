@@ -974,6 +974,9 @@ export function embeddedAgent(
         return failure("Clarify the physical hand and seat before requesting values.");
       if (handRead && stored?.gap === "NUMERIC_TARGET_BOARD_BLOCKED")
         return failure("The requested physical hand overlaps a board card.");
+      if (handRead && valueInput.includeValues && stored?.gap === "NUMERIC_ACTION_MENU_UNAVAILABLE" &&
+          stored.identity.actor === stored.identity.seat)
+        return failure("The requested action or size is absent from this menu.");
       if (direct && (handRead || (stored && parentRead)) && !defense && !suitTargets) {
         const anchor = direct.identity;
         if (local.revision !== initialRevision || valueInput.studyId !== anchor.studyId ||

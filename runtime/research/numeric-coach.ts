@@ -49,7 +49,7 @@ export function requestedNumeric(question: string) {
     ? {
         metric: "ev" as const,
         needsEq: eq,
-        needsActions: actionCue.test(question),
+        needsActions: actionCue.test(question) || /打\s*\d+(?:\.\d+)?\s*[%％]\s*底池/u.test(question),
         needsComparison: compareCue.test(question),
       }
     : eq
@@ -204,9 +204,25 @@ const actionNames = [
   [/\bcall\b|跟注/iu, "call"],
   [/\braise\b|加注/iu, "raise"],
 ] as const;
-function unavailableMenu(text: string, i: HarnessNodeIdentity, want: NonNullable<ReturnType<typeof requestedNumeric>>) {
+function unavailableMenu(text: string, i: HarnessNodeIdentity,
+  want: NonNullable<ReturnType<typeof requestedNumeric>>, raw: unknown) {
   if (!want.needsActions) return false;
   if (i.actor !== i.seat) return true;
+  // A percentage is a size only when tied to the pot. On a facing-bet
+  // menu the quoted bet is historical, not an action for this player.
+  if (i.actions.includes("check")) {
+    const sizes = /(?:下注|打|\bbet(?:ting)?\b)\s*((?:\d+(?:\.\d+)?\s*%\s*(?:底池\s*)?(?:和|或|与|、|\/|and|or|vs\.?)\s*)*\d+(?:\.\d+)?\s*%)\s*(?:底池|(?:of\s+(?:the\s+)?)?pot\b)/giu;
+    for (const [,list] of text.normalize("NFKC").matchAll(sizes)) {
+      const pot = z.object({node:z.object({potBb:z.number().positive()})}).safeParse(raw).data?.node.potBb;
+      if (!pot) return true;
+      for (const [,pct] of list.matchAll(/(\d+(?:\.\d+)?)\s*%/gu)) {
+        // Round once to the archive's cbb grid, never to a nearby menu
+        // entry. E.g. 33% of 22.5 bb is 742.5 cbb, recorded as 743.
+        const amount = Math.round(Number(pct) * pot + 1e-9);
+        if (!Number.isSafeInteger(amount) || !i.actions.includes("bet-to:" + amount)) return true;
+      }
+    }
+  }
   // A named pair can be a comparison without an explicit "compare" verb.
   // Ignore earlier actions in e.g. "OOP checked. My call or fold EV?".
   const pair = /(?:过牌|下注|加注|跟注|弃牌|\b(?:check|bet|raise|call|fold)\b)\s*(?:还是|与|和|或|、|and|or|vs\.?)\s*(?:过牌|下注|加注|跟注|弃牌|\b(?:check|bet|raise|call|fold)\b)/iu.exec(text);
@@ -244,7 +260,7 @@ export function storedValueCheck(q: Question, raw: unknown) {
   const combo = target?.combo;
   const seat = q.selection?.seat ?? q.focus?.seat;
   const at = q.focus;
-  const menuMissing = unavailableMenu(q.question, i, want);
+  const menuMissing = unavailableMenu(q.question, i, want, raw);
   const boardBlocked = combo?.match(/../g)?.some(card => i.board.includes(card));
   const accepts = (operation: ResearchOperation, data: unknown) => {
     const id = evidenceIdentity(data);
@@ -393,7 +409,7 @@ export function currentNumericPlan(q: Question, raw: unknown) {
   if (!target && (namedHand(q.question) || pointsToHand.test(q.question))) return;
   const t = target ?? { kind: "range" as const };
   const base = { studyId: i.studyId, path: i.path, seat: i.seat };
-  const menuMissing = unavailableMenu(q.question, i, want);
+  const menuMissing = unavailableMenu(q.question, i, want, raw);
   const request: { name: ResearchOperation; input: unknown } =
     t.kind==="classes" || t.kind==="combos"
       ? {name:"range.analyze",input:rangeAnalyzeQuery.parse({
@@ -671,8 +687,8 @@ export function numericGapText(code: string | undefined, locale?: string,
           : "待比较的数值对象或席位无法唯一定位，请明确物理手牌或范围"
         : code === "NUMERIC_ACTION_MENU_UNAVAILABLE"
           ? en
-            ? "the requested comparison is not present in the recorded legal action menu"
-            : "原档合法行动菜单不包含所请求的比较"
+            ? "the requested action or size is unavailable for this seat. Check who acts and which sizes were saved"
+            : "当前席位没有所问的动作或尺度，请先核对行动方和原档可用尺度"
           : code === "NUMERIC_WAIT_EXPIRED"
             ? en
               ? "the answer stopped waiting for the shared value evaluation; a separate UI subscriber may still be waiting"
