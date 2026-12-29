@@ -8,6 +8,14 @@
 
 Node 仍接受 `/1` 和 `/2` 读者，这两版没有估值交接。回退时一起重建旧宿主和业务包，保留原研究库。可在本目录运行 `go test ./reader`，在产品根运行 `node --import tsx --test tests/solver/desktop-readers.test.ts tests/solver/policy-value-cache.test.ts`。再用隔离宿主连续打开不同策略档，分开核对策略、权益、EV 与重开后的命中情况。
 
+### 排查策略档的 EV/EQ 读取失败
+
+在正常的 Compact 工作区，[Node 诊断](../../../runtime/analysis/policy-read-diagnostics.ts)在数据目录写入 `last-policy-failure.json`。DesktopV1 默认目录为 `%LOCALAPPDATA%\AskSolver\DesktopV1\data`。优先核对时间、通道和原因。根作业用 `root`，研究页的 `equity=1`、`values=1` 分别用 `equity`、`values`。每次运行每个通道只保留首次可识别故障，成功重试不会覆盖。下次启动后出现新故障时才替换整份记录。主动取消不写入，工作区不可写时可能没有新记录。
+
+- `scheduler` 记录桌面准入所需和可用的额度。`limit` 给出原生读者返回的阶段、单位、所需和上限。`physicalFreeBytesAtReport` 是记录时的物理可用内存，不能用它反推准入时的提交余量。主机余量恢复后可重试。固定工作区限制不会因重试而上调。
+- 根作业运行或暂停时失去读者，保留最后确认的作业号和进度，报告 `error / VALUE_READ_FAILED`。先确认组件与原档仍可用，再显式开始根估值。`status` 或 `resume` 不会重建丢失的作业。估值使用原档策略，无需重算策略。
+- 同一订阅更换作业号或估值结果与已确认身份冲突时，丢弃该读者，拒绝将冲突结果写入双席缓存。正常缓存命中仍需核对档案代次、当前本机密钥和完整记录。每工作区仅对 EQ、EV 各保留一份不超过 1 MiB 原文的已验双席结果供快速读取，压力回收时清除。
+
 ## 独立实验
 
 独立模块 `asksolver.local/jobs`，Go 1.24 语言级别，标准库。当前验证平台为 Windows amd64。供单个 Go 宿主中的多个工作区共用，未注册路由、未改正式写权或发行载荷。测试只模拟 GPU。真实适配支持隔离副本的 Compact CPU Full 校验，以及 CPU 原生策略档的只读决策节点查询。
