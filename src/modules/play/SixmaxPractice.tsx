@@ -24,7 +24,39 @@ import {
 import hu from "./HuPlay.module.css";
 import s from "./Sixmax.module.css";
 
-type Provider = { id: string; available: boolean; tableSizes: number[] };
+type Provider = {
+  id: string;
+  available: boolean;
+  tableSizes: number[];
+  desktop?: boolean;
+  issue?: "missing" | "package" | "runtime";
+};
+
+function opponentIssue(provider: Provider | null, en: boolean) {
+  if (!provider || provider.issue === "missing")
+    return en
+      ? "This installation does not include Six-max Bot 0.2. "
+      : "当前安装中缺少六人 Bot 0.2。";
+  if (provider.desktop) {
+    const reason =
+      provider.issue === "runtime"
+        ? en
+          ? "The built-in runtime is unavailable. "
+          : "六人 Bot 的内置运行环境不可用。"
+        : en
+          ? "The Six-max Bot 0.2 files did not pass verification. "
+          : "六人 Bot 0.2 文件或来源校验失败。";
+    return (
+      reason +
+      (en
+        ? "Repair the app using its official installer, then reopen it. "
+        : "请用官方安装包修复应用并重开。")
+    );
+  }
+  return en
+    ? "Six-max Bot 0.2 is unavailable. Check its package and Python environment. "
+    : "六人 Bot 0.2 不可用，请检查固定包与 Python 环境。";
+}
 const live = (hand?: HandView | HandSummary) =>
   !!hand && !hand.complete && !hand.stopped;
 const modeOf = (h?: HandView) =>
@@ -430,25 +462,27 @@ export function SixmaxPractice() {
       ) : (
         <>
           {!loading && listed !== undefined && !available && (
-            <p className={hu.notice} role="status">
-              {listed === null
-                ? en
-                  ? "This build does not offer Six-max Bot 0.2. "
-                  : "当前版本未提供六人 Bot 0.2。"
-                : en
-                  ? "Six-max Bot 0.2 is unavailable. Check its package and Python environment. "
-                  : "六人 Bot 0.2 不可用，请检查固定包与 Python 环境。"}
+            <p
+              className={hu.notice}
+              role="status"
+              data-opponent-issue={listed?.issue ?? "missing"}
+            >
+              {opponentIssue(listed, en)}
               {live(hand) && bot === sixmaxBot
-                ? listed === null
+                ? listed?.desktop && listed.issue !== "missing"
                   ? en
-                    ? "Reopen in a compatible build, or archive this hand without a result."
-                    : "请在支持原对手的版本中续玩，或归档本手，不计胜负。"
-                  : en
-                    ? "Restore it and sync, or archive this hand without a result."
-                    : "请恢复环境后重新同步，或归档本手，不计胜负。"
+                    ? "This hand is paused. Your actions and marks are saved."
+                    : "本手已暂停，行动和标记均已保存。"
+                  : !listed || listed.issue === "missing"
+                    ? en
+                      ? "Reopen in a compatible build, or archive this hand without a result."
+                      : "请在支持原对手的版本中续玩，或归档本手，不计胜负。"
+                    : en
+                      ? "Restore it and sync, or archive this hand without a result."
+                      : "请恢复环境后重新同步，或归档本手，不计胜负。"
                 : en
-                  ? "Select Basic for heuristic play."
-                  : "可选择基础对手进行启发式练习。"}
+                  ? "Select Basic for a new hand."
+                  : "可选择基础对手另开新手牌。"}
               <button disabled={busy} onClick={() => setRefresh((n) => n + 1)}>
                 {en ? "Recheck" : "重新检查"}
               </button>
@@ -725,9 +759,13 @@ export function SixmaxPractice() {
                           : "练习规则"}
                     </strong>
                     <p>
-                      {en
-                        ? "Heuristic opponents. No six-max equilibrium or EV grades. Review your decisions after settlement."
-                        : "对手使用启发式策略。复盘时核对六人参考表，缺表仅展示行动，不做 EV 评分。"}
+                      {(view?.session?.botId ?? bot) === sixmaxBot
+                        ? en
+                          ? "Bot 0.2 uses hand-written openings and a limited continuation model. Its rules do not grade your play."
+                          : "六人 Bot 0.2 使用手写开池规则和有限的后续行动模型。它的打法不用于评分。"
+                        : en
+                          ? "Basic uses heuristic play. No six-max equilibrium or EV grades."
+                          : "基础对手使用启发式策略。复盘缺少六人参考表时仅展示行动，不做 EV 评分。"}
                     </p>
                     <p>
                       {en

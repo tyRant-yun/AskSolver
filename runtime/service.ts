@@ -2746,9 +2746,9 @@ export class AnalysisService {
     if (this.closing) return this.closing;
     this.autoReview?.close();
     this.strategies?.close();
-    this.game?.close();
+    const gameClosed = this.game?.close();
     this.stopped = true;
-    this.closing = this.real.close();
+    this.closing = Promise.all([this.real.close(), gameClosed]).then(() => {});
     for (const worker of this.workers.values()) worker.kill();
     this.store.close();
     return this.closing;

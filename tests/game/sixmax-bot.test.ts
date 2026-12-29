@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
 import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
   mkdtempSync,
   rmSync,
   cpSync,
@@ -18,6 +23,9 @@ import {
 } from "../../runtime/bots/registry.ts";
 import {
   verifySixmaxPackage,
+  desktopAdapter,
+  desktopNotice,
+  sixmaxInstallation,
   sixmaxAdapterDir,
   sixmaxId,
 } from "../../runtime/bots/sixmax-package.ts";
@@ -80,6 +88,123 @@ test("sixmax bundle rejects altered bytes, unexpected modules and adapter byteco
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Desktop selects only the verified installed opponent, including its data notice", () => {
+  const root = mkdtempSync(join(tmpdir(), "desktop-sixmax-"));
+  const adapter = join(root, desktopAdapter),
+    notice = join(root, desktopNotice);
+  const issue = () => sixmaxInstallation(root, true).issue;
+  try {
+    assert.equal(issue(), "missing");
+    cpSync(sixmaxAdapterDir, adapter, { recursive: true });
+    assert.equal(issue(), "package", "missing permission notice");
+    cpSync("desktop/go/host/SIXMAX-NOTICE.md", notice);
+    // A working local development Python cannot satisfy a Desktop installation.
+    assert.equal(issue(), "runtime");
+    appendFileSync(notice, "changed");
+    assert.equal(issue(), "package");
+    cpSync("desktop/go/host/SIXMAX-NOTICE.md", notice);
+    const module = join(adapter, "package/sixmax_bot/runtime.py");
+    appendFileSync(module, "\n# invalid\n");
+    const source = JSON.parse(
+      readFileSync(join(adapter, "source.json"), "utf8"),
+    );
+    source.files["sixmax_bot/runtime.py"] = createHash("sha256")
+      .update(readFileSync(module))
+      .digest("hex");
+    for (const path of ["source.json", "package/manifest.json"])
+      writeFileSync(join(adapter, path), JSON.stringify(source));
+    assert.equal(
+      issue(),
+      "package",
+      "consistent edited manifests must not grant trust",
+    );
+    assert.throws(() => verifySixmaxPackage(join(adapter, "package"), adapter));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("sixmax rejects invalid metadata, price, sequence, stale and unterminated frames", async () => {
+  const hello = JSON.stringify({
+    ready: true,
+    contract: "riverline-bot/2",
+    source: sixmaxId,
+  });
+  for (const mutation of [
+    "reply.action.amount=10001",
+    "reply.action.amount=250.5",
+    "reply.action.kind='fold'",
+    "reply.sequence++",
+    "reply.handId=crypto.randomUUID()",
+    "reply.elapsedMs=-1",
+    "reply.fallback='size_capped'",
+    "reply.fallback='private diagnostics'",
+    "return console.log(hello)",
+    "return process.stdout.write('x'.repeat(16385))",
+  ]) {
+    const script = `
+      const hello=${JSON.stringify(hello)};console.log(hello);
+      require("readline").createInterface({input:process.stdin}).on("line",line=>{
+        const {handId,requestId,sequence,revision}=JSON.parse(line)
+        const reply={handId,requestId,sequence,revision,source:"${sixmaxId}",elapsedMs:1,fallback:null,
+          action:{kind:"raise",amount:250}}
+        ${mutation};
+        console.log(JSON.stringify({ok:true,reply}))
+      })`;
+    const registry = new BotRegistry(
+      undefined,
+      new SixmaxWorker({ binary: process.execPath, args: ["-e", script] }),
+    );
+    try {
+      const result = await registry.decide(sixmaxId, request());
+      assert.equal(result.executed, "legal-safe/1", mutation);
+      assert.deepEqual(result.action, { kind: "fold" });
+      assert(!result.fallback?.includes("private diagnostics"));
+    } finally {
+      await registry.close();
+    }
+  }
+});
+
+test("sixmax close joins a child during handshake and cannot expire a later generation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sixmax-stop-")),
+    marker = join(dir, "ready");
+  const script = `
+    const fs=require("fs")
+    const file=process.argv[1]
+    if(!fs.existsSync(file)){
+      fs.writeFileSync(file,String(process.pid))
+      setTimeout(()=>process.exit(),10000)
+    }else{
+      console.log(JSON.stringify({ready:true,contract:"riverline-bot/2",source:"${sixmaxId}"}))
+      require("readline").createInterface({input:process.stdin}).on("line",line=>{
+        const {handId,requestId,sequence,revision}=JSON.parse(line)
+        console.log(JSON.stringify({ok:true,reply:{handId,requestId,sequence,revision,
+          source:"${sixmaxId}",elapsedMs:1,fallback:null,action:{kind:"raise",amount:267}}}))
+      })
+    }`;
+  const worker = new SixmaxWorker({
+    binary: process.execPath,
+    args: ["-e", script, marker],
+  });
+  try {
+    const started = worker.start();
+    const rejected = assert.rejects(started, /已关闭/);
+    for (let i = 0; !existsSync(marker) && i < 150; i++) await wait(10);
+    const pid = Number(readFileSync(marker, "utf8"));
+    assert(pid > 0);
+    await worker.close();
+    await rejected;
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    await worker.start();
+    const next = await worker.decide(request());
+    assert.deepEqual(next.action, { kind: "raise", amount: 267 });
+  } finally {
+    await worker.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -171,6 +296,69 @@ test("sixmax parent recovers in a new process when an old child never drains a l
   } finally {
     registry.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sixmax missing opponent pauses direct writes and preserves the same marked hand", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "sixmax-repair-"));
+  const app = new AnalysisService(new DiskStore(directory, "local"));
+  const run = (tool: string, input: Record<string, unknown>) =>
+    app.executeAsync(tool, {
+      workspaceId: "local",
+      expectedRevision: app.state.revision,
+      requestId: crypto.randomUUID(),
+      ...input,
+    });
+  const old = process.env.ASKSOLVER_BOT_PYTHON;
+  const restore = () => {
+    if (old === undefined) delete process.env.ASKSOLVER_BOT_PYTHON;
+    else process.env.ASKSOLVER_BOT_PYTHON = old;
+  };
+  try {
+    const dealt = await run("game_create", {
+      players: 6,
+      botId: sixmaxId,
+      positionMode: "fixed",
+      fixedPosition: 2,
+    });
+    assert(dealt.ok);
+    const handId = (dealt.data as HandView).id;
+    const mark = await run("game_mark", { handId, decision: 0 });
+    assert(mark.ok);
+    const hand = mark.data as HandView;
+    const action = {
+      handId,
+      handRevision: hand.revision,
+      kind: "raise",
+      amount: 267,
+    };
+    process.env.ASKSOLVER_BOT_PYTHON = join(directory, "missing.exe");
+    assert(!botCatalog().find((b) => b.id === sixmaxId)?.available);
+    const refused = await run("game_act", action);
+    assert(!refused.ok);
+    assert.match(refused.message, /原包/);
+    const latest = await run("game_get", { handId });
+    assert(latest.ok);
+    const persisted = latest.data as HandView;
+    assert.deepEqual(persisted.marks, [0]);
+    assert.equal(persisted.revision, hand.revision);
+    assert.deepEqual(persisted.events, hand.events);
+    assert.deepEqual(persisted.heroCards, hand.heroCards);
+    restore();
+    const resumed = await run("game_act", action);
+    assert(resumed.ok);
+    const h = resumed.data as HandView;
+    assert.equal(h.id, handId);
+    assert.equal(h.events[0].amount, 267);
+    assert.equal(h.session?.botId, sixmaxId);
+    assert(
+      h.botDecisions?.length &&
+        h.botDecisions.every((d) => d.executed === sixmaxId),
+    );
+  } finally {
+    restore();
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
