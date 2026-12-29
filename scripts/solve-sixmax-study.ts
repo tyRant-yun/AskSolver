@@ -314,7 +314,7 @@ export function auditPayoffs(cards: Uint8Array) {
   });
 }
 
-function train(
+export function train(
   tree: ReturnType<typeof buildSixTree>,
   run: SamplingRun,
   progress?: (done: number) => void,
