@@ -7,7 +7,8 @@ import {
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflateRaw, deflateRawSync, inflateRawSync } from "node:zlib";
 import { volumeSpace } from "../volume-space.ts";
 
 export type ValueLane = "values" | "equity";
@@ -65,6 +66,13 @@ const maxPair = 8 * 1024 * 1024;
 const maxRows = 4096;
 const maxBytes = 128 * 1024 * 1024;
 const format = "fixed-policy-pair/1:bb:physical:raw-average-fp32";
+const compress = promisify(deflateRaw);
+function encode(pair: unknown) {
+  const raw = Buffer.from(JSON.stringify(pair));
+  if (raw.length > maxPair) return;
+  const level = raw.length >= 65536 && raw.length <= 512 * 1024 ? 5 : 1;
+  return { raw, level };
+}
 function regular(file: string, optional = false) {
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat && optional) return;
@@ -80,6 +88,7 @@ export class PolicyValueCache {
   // Authenticated hits only. Readers never write or wait on a writer.
   // Persist their order with the next successful write in this workspace.
   private readonly hits = new Set<string>();
+  private readonly compressing = new Set<{ key: string; stale: boolean }>();
   constructor(
     private readonly data: string,
     private readonly pin: string,
@@ -193,14 +202,43 @@ export class PolicyValueCache {
       return;
     }
   }
+  private supersede(key: string) {
+    for (const job of this.compressing) if (job.key === key) job.stale = true;
+  }
   write(key: string, pair: unknown) {
     try {
-      const raw = Buffer.from(JSON.stringify(pair));
-      if (raw.length > maxPair) return;
-      // Keep the raw DEFLATE wire readable in both directions. Bound the
-      // extra synchronous compression work on very large projections.
-      const level = raw.length >= 65536 && raw.length <= 512 * 1024 ? 5 : 1;
-      const payload = deflateRawSync(raw, { level });
+      const record = encode(pair);
+      if (!record) return;
+      this.supersede(key);
+      this.publish(key, deflateRawSync(record.raw, { level: record.level }));
+    } catch {
+      // A failed optional cache write cannot invalidate the native answer.
+    }
+  }
+  // Snapshot before yielding. No open file, secret or transaction crosses
+  // the await. Limit outstanding buffers even across different studies.
+  async writeAsync(key: string, pair: unknown, current: () => boolean) {
+    const job = { key, stale: false };
+    try {
+      if (this.compressing.size >= 2) return;
+      const record = encode(pair);
+      if (!record) return;
+      this.supersede(key);
+      this.compressing.add(job);
+      const { raw, level } = record;
+      const payload =
+        raw.length < 65536
+          ? deflateRawSync(raw, { level })
+          : await compress(raw, { level, chunkSize: 128 * 1024 });
+      if (!job.stale && current()) this.publish(key, payload);
+    } catch {
+      // The caller rechecks cancellation and archive identity independently.
+    } finally {
+      this.compressing.delete(job);
+    }
+  }
+  private publish(key: string, payload: Buffer) {
+    try {
       if (
         payload.length > Math.min(maxPair, this.budget, this.fileLimit) ||
         !this.fits(payload.length)

@@ -725,10 +725,14 @@ export class PolicyArchiveReader {
       signal,
       background,
     );
-    signal.throwIfAborted();
-    this.check();
-    if (hybrid !== this.hybrid)
-      throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
+    const checkCurrent = () => {
+      signal.throwIfAborted();
+      this.check();
+      if (hybrid !== this.hybrid)
+        throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
+      return true;
+    };
+    checkCurrent();
     for (const seat of [0, 1] as const) {
       const r = pair.ranges[seat];
       // A projection contradicting the active job invalidates a completion
@@ -768,8 +772,11 @@ export class PolicyArchiveReader {
       }
       if (strategyDigest(pair.ranges[seat]) !== expected) throw invalidProjection();
     }
-    this.check();
-    if (hybrid === this.hybrid) this.cache!.write(key, pair);
+    // Compression yields to other requests. Validate this exact flight again
+    // before publication and before returning, including on storage failure.
+    checkCurrent();
+    await this.cache!.writeAsync(key, pair, checkCurrent);
+    checkCurrent();
     return pair;
   }
 
