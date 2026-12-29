@@ -59,6 +59,7 @@ import {
   type PracticeOrigin,
 } from "./study-library";
 import { practiceReplayUrl, practiceSeed } from "./practice-origin";
+import { sixmaxUrl } from "../play/sixmax-practice";
 import { PracticeOriginStrip } from "./PracticeOriginStrip";
 import {
   usesNativeFile,
@@ -2206,6 +2207,7 @@ function ResearchPage() {
     replaceStudyLocation(null, "", "/solver/real?new=1");
   }
   const isPracticeOrigin = directPractice.current || !!linkedPractice;
+  const sixPlayerSource = practiceSource?.snapshot.players === 6;
   const practiceBack = practiceSource
     ? practiceReplayUrl(practiceSource.handId, practiceSource.sequence)
     : "/play";
@@ -2477,9 +2479,9 @@ function ResearchPage() {
           <header className="hu-compact-bar" aria-label={studyText("navHUStudyTools")}>
             <div className="hu-compact-identity">
               <b>
-                {phase === "postflop" &&
+                {sixPlayerSource || (phase === "postflop" &&
                 readPreflopTableContext(draft.preflopTableContext)?.table ===
-                  "6max"
+                  "6max")
                   ? studyText("nav6MaxHeadsUpPostflop")
                   : "HU"}
               </b>
@@ -2617,6 +2619,7 @@ function ResearchPage() {
             {practiceSource && !research && !isPracticeOrigin && (
               <a
                 href={
+                  sixPlayerSource ? sixmaxUrl(practiceSource.handId, practiceSource.sequence) :
                   "/hands?hand=" +
                   encodeURIComponent(practiceSource.handId) +
                   "&decision=" +
@@ -2983,7 +2986,9 @@ function ResearchPage() {
         )}
         {practiceSource && !research && !isPracticeOrigin && (
           <p className={s.warning}>
-            旧入口未固定报告版本；返回原手后可从指定报告重新进入。
+            {sixPlayerSource
+              ? studyText("sixPlayerLocalStudy")
+              : "旧入口未固定报告版本；返回原手后可从指定报告重新进入。"}
           </p>
         )}
         {isPracticeOrigin && practiceError && (

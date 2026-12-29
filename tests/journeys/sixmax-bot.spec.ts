@@ -325,7 +325,13 @@ test("six-max · a three-way flop stays replay-only. Transfer a valid turn and r
   });
   expect(source.snapshot.events).toHaveLength(10);
   expect(source.snapshot.trainingRevealed).toBeUndefined();
-  await page.goBack();
+  await expect(page.getByText("6-max · 两人翻后", {exact:true})).toBeVisible();
+  await expect(page.getByText(/模型忽略其手牌阻断/)).toBeVisible();
+  await expect(page.getByText(/旧入口未固定报告版本/)).toHaveCount(0);
+  await page.getByRole("link", {name:"返回原手牌", exact:true}).click();
+  await page.waitForURL(url => url.pathname === "/play" &&
+    url.searchParams.get("table") === "6" && url.searchParams.get("hand") === handId &&
+    url.searchParams.get("decision") === "10");
   await expect(study).toBeEnabled();
   await expect(
     page.getByLabel("公共牌", { exact: true }).locator("[data-suit]"),

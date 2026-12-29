@@ -29,7 +29,7 @@ pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD
 
 用合成的 Windows 本地目录安装，至少让 `compact/solver/target/study/stream-*.sha256` 的完整路径超过 260 个字符。宿主必须从版本目录使用随包的求值 DLL。进入研究后打开入门解库，读取根节点和下注后节点，再沿过牌线发转牌和河牌。检查只读限制。目录能列出教学档只证明元数据可用。
 
-在同一安装中用 2 线程、4 轮 CPU 建立一份小河牌研究，先查策略，再从工作台和随包 MCP 读取双方 EV、EQ 和行动 EV。检查加注至 2.5× 的实际金额。退出并从稳定入口重开，复核同档读数。对照完整 ZIP 核实安装载荷的文件名、长度和摘要无变化，特别检查求值 DLL 的目录没有新文件。见 [Windows 桌面读取复盘](../../../docs/postmortems/2026-12-26-installed-readers.md)。
+在同一安装中通过工作台建立一份小河牌研究，使用 CPU 河牌固定的 1 线程，迭代上限设为 4 轮并记录实际轮数，先查策略，再从工作台和随包 MCP 读取双方 EV、EQ 和行动 EV。检查加注至 2.5× 的实际金额。退出并从稳定入口重开，复核同档读数。对照完整 ZIP 核实安装载荷的文件名、长度和摘要无变化，特别检查求值 DLL 的目录没有新文件。见 [Windows 桌面读取复盘](../../../docs/postmortems/2026-12-26-installed-readers.md)。
 
 ## 正式签发分界
 
