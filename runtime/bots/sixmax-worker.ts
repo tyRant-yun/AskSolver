@@ -14,13 +14,13 @@ import {
 type Pending = {
   request: BotRequest;
   deadline: number;
-  timer: ReturnType<typeof setTimeout>;
   resolve: (reply: BotReply) => void;
   reject: (reason: Error) => void;
 };
 
 type Generation = {
   ready: Promise<void>;
+  reserved?: boolean;
   pending?: Pending;
   send: (line: string) => void;
   stop: (reason: Error) => void;
@@ -142,7 +142,6 @@ export class SixmaxWorker {
         clearTimeout(startup);
         if (!started) reject(error);
         if (worker.pending) {
-          clearTimeout(worker.pending.timer);
           worker.pending.reject(error);
           worker.pending = undefined;
         }
@@ -196,7 +195,6 @@ export class SixmaxWorker {
               worker.stop(Error("六人 Bot 本地截止超时"));
               return;
             }
-            clearTimeout(p.timer);
             worker.pending = undefined;
             p.resolve(reply);
           }
@@ -213,22 +211,34 @@ export class SixmaxWorker {
   }
 
   async decide(request: BotRequest) {
-    const worker = this.open();
-    await worker.ready;
-    if (this.current !== worker) throw Error("六人 Bot 进程已关闭");
-    if (worker.pending) throw Error("六人 Bot 决策槽繁忙");
+    // Explicit pre-deal warmup has its own window. A replacement generation
+    // started *during* a decision gets only the remainder of that decision.
+    const deadline = performance.now() + request.budgetMs + 100;
     const line = JSON.stringify(request) + "\n";
     if (Buffer.byteLength(line) > 65536) throw Error("六人 Bot 观察超限");
-    const ms = request.budgetMs + 100;
-    return new Promise<BotReply>((resolve, reject) => {
-      const deadline = performance.now() + ms;
-      const timer = setTimeout(
-        () => worker.stop(Error("六人 Bot 本地截止超时")),
-        ms,
-      );
-      worker.pending = { request, deadline, timer, resolve, reject };
-      worker.send(line);
-    });
+    const worker = this.open();
+    if (worker.reserved) throw Error("六人 Bot 决策槽繁忙");
+    worker.reserved = true;
+    const expired = Error("六人 Bot 本地截止超时");
+    const timer = setTimeout(
+      () => worker.stop(expired),
+      Math.max(0, deadline - performance.now()),
+    );
+    try {
+      await worker.ready;
+      if (this.current !== worker) throw Error("六人 Bot 进程已关闭");
+      if (performance.now() >= deadline) {
+        worker.stop(expired);
+        throw expired;
+      }
+      return await new Promise<BotReply>((resolve, reject) => {
+        worker.pending = { request, deadline, resolve, reject };
+        worker.send(line);
+      });
+    } finally {
+      clearTimeout(timer);
+      worker.reserved = false;
+    }
   }
   async close() {
     this.current?.stop(Error("六人 Bot 已关闭"));

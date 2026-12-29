@@ -175,6 +175,26 @@ test("sixmax rejects invalid metadata, price, sequence, stale and unterminated f
   }
 });
 
+test("sixmax decision bounds a stalled replacement handshake and rejects concurrent requests", async () => {
+  const worker = new SixmaxWorker({
+    binary: process.execPath,
+    args: ["-e", "setTimeout(()=>process.exit(0),3000)"],
+  });
+  try {
+    const start = performance.now();
+    const stalled = assert.rejects(
+      worker.decide({ ...request(), budgetMs: 50 }),
+      /本地截止超时/,
+    );
+    await assert.rejects(worker.decide(request()), /繁忙/);
+    await stalled;
+    await worker.close();
+    assert(performance.now() - start < 1000);
+  } finally {
+    await worker.close();
+  }
+});
+
 test("sixmax close joins a child during handshake and cannot expire a later generation", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sixmax-stop-")),
     marker = join(dir, "ready");
