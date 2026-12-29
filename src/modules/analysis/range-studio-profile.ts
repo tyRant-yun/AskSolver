@@ -82,8 +82,13 @@ const blocker: Record<string, number> = {
   "64s": 11.2,
   "53s": 12.6,
 };
-function position(p: RingSeat | undefined, table?: TableFormat) {
-  if (!p) return 4;
+function ringPosition(pair: ProfileContext["pair"], table?: TableFormat) {
+  if (!pair) {
+    if (table && table !== "hu") throw Error("range-model-context");
+    return undefined;
+  }
+  if (table === "hu") throw Error("range-model-context");
+  const [p] = pair;
   const seats:readonly RingSeat[]=table==="9max"?tableSeats["9max"]:tableSeats["6max"];
   const index=seats.indexOf(p);
   if(index<0||p==="BB") throw Error("range-model-context");
@@ -115,7 +120,7 @@ export function profileEntries(
   overrides: ProfileOverrides = {},
 ): Entry[] {
   // With no history, use only the base hand curves. No position or sizing adjustments.
-  const earlier = position(context?.pair?.[0],context?.table);
+  const earlier = ringPosition(context?.pair, context?.table);
   const responder = context?.pair?.[1];
   const stack = finite(context?.sizes.stack ?? "", 100);
   const open = finite(context?.sizes.open ?? "", 2.5);
@@ -129,7 +134,7 @@ export function profileEntries(
         : context.slot === "last"
           ? four / three / 2.4
           : 1;
-  const early = context?.pair ? (4 - earlier) / 4 : 0;
+  const early = earlier === undefined ? 0 : (4 - earlier) / 4;
   const tight = clamp((pressure - 1) * 1.4 + early * 1.2, -0.6, 2);
   return orderedHandClasses.map((hand) => {
     const i = rank.get(hand.label)!;
@@ -572,21 +577,18 @@ export function defaultActionRates({
   sizes,
   table,
 }: Omit<ProfileContext, "slot">): Record<Slot, number> {
-  const early = position(pair?.[0], table);
+  // Keep the historical HU example reproducible. These editor starting
+  // values do not come from any ring position, candidate or comparison table.
+  const early = ringPosition(pair, table);
   const openPct =
+    early === undefined ? 58 :
     table === "9max" && pair
       ? [11, 13, 15, 17, 21, 30, 46, 58][tableSeats["9max"].indexOf(pair[0])]
       : [16, 21, 30, 46, 58][early];
   const openAmount = finite(sizes.open, 2.5);
-  const respond = pair?.[1] ?? "BB";
-  const callPct = Math.min(
-    100,
-    Math.max(
-      6,
-      (respond === "BB" ? 25 : 8) + early * 3 - (openAmount - 2.5) * 3,
-    ),
-  );
-  const threePct = 6 + early * 1.2;
+  const baseCall = early === undefined ? 37 : (pair?.[1] === "BB" ? 25 : 8) + early * 3;
+  const callPct = clamp(baseCall - (openAmount - 2.5) * 3, 6, 100);
+  const threePct = early === undefined ? 10.8 : 6 + early * 1.2;
   const threeRatio = finite(sizes.three, 10) / openAmount;
   const fourRatio = finite(sizes.four, 24) / finite(sizes.three, 10);
   const defendPct = clamp(37 - (threeRatio - 4) * 6, 15, 55);

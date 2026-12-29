@@ -20,6 +20,7 @@ import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import type { StudioRangeSetup } from "./RangeStudio";
+import { HuReferenceButton } from "./HuReference";
 import { PreflopStudy } from "./PreflopStudy";
 import {
   preflopStudySource,
@@ -2732,7 +2733,7 @@ function ResearchPage() {
           }}
           sources={
             <>
-              {" "}
+              <HuReferenceButton />
               {(
                 [
                   ["hu-v1", "HU 翻前参考 V1"],

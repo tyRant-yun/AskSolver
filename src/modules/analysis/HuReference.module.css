@@ -1,0 +1,531 @@
+dialog.dialog:not([open]) {
+  display: none;
+}
+.dialog:is([open], [data-dialog-page]) {
+  container-type: inline-size;
+  --ink: var(--study-text);
+  --muted: var(--study-muted);
+  --accent: var(--workspace-accent);
+  --rule: var(--hu-soft-line);
+  --signal: color-mix(in srgb, var(--mix-call) 80%, #00836f);
+  --soft: color-mix(in srgb, var(--ink) 4%, var(--study-panel));
+  --tint: color-mix(in srgb, var(--accent) 10%, var(--study-panel));
+  --warn: color-mix(in srgb, var(--ink) 48%, #e68e14);
+  --pad: clamp(12px, 1.45vw, 22px);
+  margin: auto;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--study-panel);
+  color: var(--ink);
+  width: min(1160px, calc(100dvw - 28px));
+  height: min(886px, calc(100dvh - 28px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  box-shadow: 0 24px 92px #0b1d3444;
+  font:
+    clamp(12px, 1vw, 14px) / 1.42 "Segoe UI Variable",
+    "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color-scheme: inherit;
+}
+.dialog::backdrop {
+  background: #08162388;
+}
+.dialog * {
+  min-width: 0;
+  box-sizing: border-box;
+}
+.dialog :is(p, h2, h3, h4, pre) {
+  margin: 0;
+}
+.dialog button,
+.dialog select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--study-panel);
+  padding: 5px 10px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.dialog button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.dialog button:hover:enabled {
+  border-color: var(--accent);
+}
+.dialog :is(button, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  z-index: 2;
+}
+.dialog button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.dialog small,
+.hint,
+.scope,
+.terms,
+.sources p,
+.draft p {
+  font-size: 0.93em;
+  color: var(--muted);
+}
+.dialog summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.head,
+.head > div,
+.bar,
+.segment,
+.controls,
+.controls label,
+.trail,
+.subhead,
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.head {
+  justify-content: space-between;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--rule);
+}
+.head > div > span {
+  background: var(--tint);
+  color: var(--accent);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.91em;
+}
+.head h2 {
+  font-size: 1.36em;
+}
+.body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px var(--pad) var(--pad);
+}
+.bar,
+.controls,
+.trail,
+.subhead,
+.summary {
+  flex-wrap: wrap;
+}
+.segment {
+  background: var(--soft);
+  border-radius: 9px;
+  gap: 2px;
+  padding: 3px;
+}
+.segment button {
+  background: none;
+  border: 1px solid transparent;
+  padding: 4px 10px;
+  font-weight: 600;
+}
+.segment button[aria-pressed="true"] {
+  background: var(--study-panel);
+  border-color: var(--rule);
+  box-shadow: 0 1px 3px #12274016;
+}
+.terms {
+  margin-left: auto;
+}
+.scope {
+  padding: 7px 0;
+}
+.controls {
+  padding-bottom: 8px;
+  gap: 6px 12px;
+}
+.controls label {
+  color: var(--muted);
+}
+.controls select {
+  color: var(--ink);
+}
+.trail {
+  border-top: 1px solid var(--rule);
+  padding-top: 9px;
+  gap: 6px;
+}
+.trail strong {
+  padding: 0 4px;
+}
+.trail span {
+  margin-left: auto;
+  color: var(--muted);
+}
+.trail span b {
+  color: var(--ink);
+  padding-left: 0.3em;
+}
+.actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.actions button {
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.actions strong {
+  font-size: 1.08em;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(405px, 1fr);
+  gap: var(--pad);
+}
+.subhead {
+  justify-content: space-between;
+  min-height: 34px;
+  gap: 6px;
+}
+.subhead h3 {
+  font-size: 1.12em;
+}
+.subhead span {
+  font-size: 0.95em;
+  color: var(--muted);
+}
+.subhead .next {
+  color: var(--accent);
+  font-weight: 600;
+  border: 0;
+  background: var(--tint);
+}
+.detail .subhead h3 {
+  font-size: 1.56em;
+  letter-spacing: -0.015em;
+}
+.detail .subhead small {
+  font-size: 0.65em;
+  font-weight: 500;
+}
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  margin: 6px 0 7px;
+  gap: 2px;
+}
+.matrix button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: clamp(27px, calc((100dvh - 365px) / 13), 41px);
+  padding: 1px 0;
+  position: relative;
+  background: color-mix(
+    in srgb,
+    var(--signal) calc(var(--mix) * 0.55),
+    var(--soft)
+  );
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  line-height: 1.1;
+}
+.matrix button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--study-panel);
+  box-shadow:
+    0 0 0 1px var(--study-panel),
+    0 0 0 2px var(--ink);
+  z-index: 1;
+}
+.matrix button b {
+  font-weight: 650;
+  font-size: 0.94em;
+}
+.matrix button span {
+  font-size: 0.79em;
+  opacity: 0.92;
+}
+.matrix sup {
+  position: absolute;
+  right: 1px;
+  top: 2px;
+  color: var(--warn);
+  font-size: 0.86em;
+  font-weight: 800;
+}
+.matrix button[aria-pressed="true"] sup {
+  color: inherit;
+}
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.summary {
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.96em;
+}
+.summary span {
+  color: var(--muted);
+}
+.summary b {
+  font-size: 1.1em;
+  color: var(--ink);
+  margin-left: 5px;
+}
+.detail > .summary {
+  background: var(--soft);
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.warn,
+.unavailable {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--study-panel));
+  padding: 8px 11px;
+  border-radius: 8px;
+}
+.values {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 0.93em;
+}
+.values th,
+.values td {
+  padding: 5px 5px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--rule);
+}
+.values th:first-child,
+.values td:first-child {
+  text-align: left;
+}
+.values th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.values button {
+  border: 0;
+  color: inherit;
+  padding: 2px 3px;
+  background: none;
+  font-weight: 600;
+}
+.values button:hover {
+  text-decoration: underline;
+}
+.values tr[data-selected="true"] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+.values td[data-alert="true"] {
+  color: var(--warn);
+  font-weight: 700;
+}
+.draft {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  border-radius: 9px;
+}
+.draft h4 {
+  font-size: 1em;
+}
+.draft p b {
+  color: var(--ink);
+}
+.sources {
+  padding-top: 2px;
+}
+.sources p,
+.sources code,
+.sources details {
+  display: block;
+  margin: 6px 0;
+}
+.sources code,
+.sources pre {
+  font-size: 0.88em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.unavailable {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: var(--pad);
+}
+@container (max-width: 1040px) {
+  .actions button {
+    display: grid;
+    gap: 1px;
+    padding: 5px 7px;
+  }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(392px, 1fr);
+  }
+  .matrix button b {
+    font-size: 0.89em;
+  }
+  .matrix button span {
+    font-size: 0.75em;
+  }
+}
+@container (max-width: 880px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .terms {
+    margin-left: 0;
+  }
+  .actions {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  }
+  .detail {
+    padding-top: 6px;
+  }
+  .matrix {
+    gap: 1px;
+  }
+  .matrix button {
+    min-height: 32px;
+  }
+}
+@media (max-width: 530px) {
+  dialog.dialog[open] {
+    width: 100dvw;
+    height: 100dvh;
+    border-radius: 0;
+    --pad: 9px;
+  }
+}
+@container (max-width: 530px) {
+  .head > div > span {
+    display: none;
+  }
+  .matrix button b {
+    font-size: 0.84em;
+  }
+  .matrix button span {
+    font-size: 0.68em;
+  }
+  .matrix sup {
+    right: 0;
+    top: 0;
+    font-size: 0.7em;
+  }
+  .values {
+    font-size: 0.8em;
+  }
+  .values th,
+  .values td {
+    padding: 4px 1px;
+  }
+  .values button {
+    padding: 2px 0;
+  }
+  .segment button {
+    padding: 4px 7px;
+  }
+}
+
+/* StudyDrawer is a narrow dialog even on a desktop monitor. Its generic
+   button rules must not set the matrix cell backgrounds or minimum sizes. */
+.dialog[data-dialog-page] {
+  --pad: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+.dialog[data-dialog-page] .matrix button {
+  background: color-mix(
+    in srgb,
+    var(--signal) calc(var(--mix) * 0.55),
+    var(--soft)
+  ) !important;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 0;
+}
+.dialog[data-dialog-page] .matrix button[aria-pressed="true"] {
+  background: var(--ink) !important;
+  color: var(--study-panel) !important;
+}
+.dialog[data-dialog-page] .values button {
+  padding: 2px 3px;
+  background: none;
+  min-height: auto;
+  color: inherit;
+  border: none;
+}
+
+.disagreements p {
+  margin-top: 5px;
+}
+.disagreements > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.disagreements button {
+  font-size: 0.9em;
+  padding: 4px 6px;
+}
+
+.start {
+  display: grid;
+  gap: 5px;
+  margin: 2px 0 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--soft);
+}
+.start .controls {
+  padding: 2px 0 0;
+}
+.start button:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.caseStudy {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: 3px;
+  background: var(--soft);
+  font-size: 0.94em;
+}
+.caseStudy h4 {
+  color: var(--warn);
+  font-size: 1em;
+}
+.caseStudy details p {
+  margin: 4px 0;
+}
