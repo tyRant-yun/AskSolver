@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import {
   existsSync,
   readFileSync,
+  renameSync,
   writeFileSync,
   mkdtempSync,
   rmSync,
@@ -99,6 +100,17 @@ test("Desktop selects only the verified installed opponent, including its data n
   try {
     assert.equal(issue(), "missing");
     cpSync(sixmaxAdapterDir, adapter, { recursive: true });
+    renameSync(
+      join(adapter, "package/sixmax_bot/data"),
+      join(adapter, "package/sixmax_bot/tables"),
+    );
+    assert.equal(
+      verifySixmaxPackage(join(adapter, "package"), adapter, true).id,
+      sixmaxId,
+    );
+    assert.throws(() =>
+      verifySixmaxPackage(join(adapter, "package"), adapter, false),
+    );
     assert.equal(issue(), "package", "missing permission notice");
     cpSync("desktop/go/host/SIXMAX-NOTICE.md", notice);
     // A working local development Python cannot satisfy a Desktop installation.

@@ -14,9 +14,10 @@ import { plainDirectory } from "../../../runtime/go-solver-assets.ts";
 import {
   desktopAdapter,
   desktopNotice,
+  installedSixmaxPath,
+  prepareSixmaxLaunch,
   sixmaxEnvironment,
   sixmaxId,
-  sixmaxInstallation,
   sixmaxManifest,
   sixmaxNotice,
   sixmaxOrigin,
@@ -31,8 +32,7 @@ function check(ok, message) {
 // A real decision is part of the packaging check. No network, product state,
 // venv, system interpreter, synthetic ready frame or launch from the source.
 function probe(out) {
-  const command = sixmaxInstallation(out, true, true);
-  check(!command.issue, command.issue);
+  const command = prepareSixmaxLaunch(out, true);
   const sample = {
     contract: "riverline-bot/2",
     requestId: "00000000-0000-4000-8000-000000000001",
@@ -64,15 +64,20 @@ function probe(out) {
     seed: "desktop-sixmax",
     budgetMs: 300,
   };
-  const result = spawnSync(command.binary, command.args, {
-    cwd: command.cwd,
-    windowsHide: true,
-    env: sixmaxEnvironment(),
-    input: JSON.stringify(sample) + "\n",
-    encoding: "utf8",
-    timeout: 8000,
-    maxBuffer: 32768,
-  });
+  let result;
+  try {
+    result = spawnSync(command.binary, command.args, {
+      cwd: command.cwd,
+      windowsHide: true,
+      env: sixmaxEnvironment(),
+      input: JSON.stringify(sample) + "\n",
+      encoding: "utf8",
+      timeout: 8000,
+      maxBuffer: 32768,
+    });
+  } finally {
+    command.release();
+  }
   check(
     !result.error && result.status === 0,
     "bundled worker did not exit cleanly",
@@ -124,7 +129,11 @@ export function stageSixmax(root, out) {
     "component identity",
   );
   const adapter = join(root, "engines/bot-sixmax");
-  const manifest = verifySixmaxPackage(join(adapter, "package"), adapter);
+  const manifest = verifySixmaxPackage(
+    join(adapter, "package"),
+    adapter,
+    false,
+  );
   const notice = join(root, "desktop/go/host/SIXMAX-NOTICE.md");
   verifySixmaxNotice(notice);
   const remaining = new Set([
@@ -150,7 +159,7 @@ export function stageSixmax(root, out) {
           f.sha256,
       "source or digest mismatch",
     );
-    const dest = join(out, desktopAdapter, name);
+    const dest = join(out, desktopAdapter, installedSixmaxPath(name));
     mkdirSync(dirname(dest), { recursive: true });
     copyFileSync(src, dest, constants.COPYFILE_EXCL);
   }
@@ -160,12 +169,14 @@ export function stageSixmax(root, out) {
   verifySixmaxPackage(
     join(out, desktopAdapter, "package"),
     join(out, desktopAdapter),
+    true,
   );
   return {
     id: sixmaxId,
     commit: sixmaxOrigin,
     manifestSha256: sixmaxManifest,
     files: pin.files.length,
+    installedTables: desktopAdapter + "/package/sixmax_bot/tables",
     notice: desktopNotice,
     noticeSha256: sixmaxNotice,
     embeddedPythonProbe: true,

@@ -8,7 +8,7 @@ import {
   desktopBots,
   sixmaxEnvironment,
   sixmaxId,
-  sixmaxInstallation,
+  prepareSixmaxLaunch,
 } from "./sixmax-package.ts";
 
 type Pending = {
@@ -103,18 +103,29 @@ export class SixmaxWorker {
 
   private open(): Generation {
     if (this.current) return this.current;
-    const installation = sixmaxInstallation(undefined, desktopBots, true);
-    if (installation.issue || (desktopBots && this.command))
+    if (desktopBots && this.command)
       throw Error("六人 Bot 安装校验失败，请恢复原版组件后重试");
+    const installation = prepareSixmaxLaunch();
     const command = this.command ?? installation;
-    const child = spawn(command.binary, command.args, {
-      windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
-      cwd: this.command ? undefined : installation.cwd,
-      env: sixmaxEnvironment(),
-    });
+    const startChild = () =>
+      spawn(command.binary, command.args, {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+        cwd: this.command ? undefined : installation.cwd,
+        env: sixmaxEnvironment(),
+      });
+    let child;
+    try {
+      child = startChild();
+    } catch {
+      installation.release();
+      throw Error("六人 Bot 进程启动失败");
+    }
     const closed = new Promise<void>((resolve) =>
-      child.once("close", () => resolve()),
+      child.once("close", () => {
+        installation.release();
+        resolve();
+      }),
     );
     this.draining.add(closed);
     void closed.then(() => this.draining.delete(closed));
@@ -186,6 +197,8 @@ export class SixmaxWorker {
               throw Error();
             started = true;
             clearTimeout(startup);
+            // The pinned worker constructs Runtime and loads its tables before ready.
+            installation.release();
             accept();
           } else {
             const p = worker.pending;

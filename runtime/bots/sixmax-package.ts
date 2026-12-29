@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve, toNamespacedPath } from "node:path";
 import { compactPin, plainDirectory } from "../go-solver-assets.ts";
 import { projectEnv } from "../project-env.ts";
@@ -33,9 +43,20 @@ function checkedFile(path: string, sha256: string, limit = 128 * 1024) {
   return bytes;
 }
 
+// The DesktopV1 launcher reserves every "data" path component for user data.
+// Only the installed directory name changes. Source, manifest and hashes keep
+// their original, canonical names and the Python worker verifies those again.
+export function installedSixmaxPath(name: string) {
+  return name.replace(
+    /^package\/sixmax_bot\/data(?=\/|$)/,
+    "package/sixmax_bot/tables",
+  );
+}
+
 export function verifySixmaxPackage(
   directory = sixmaxPackageDir,
   adapterDirectory = sixmaxAdapterDir,
+  installed = desktopBots && resolve(adapterDirectory) === sixmaxAdapterDir,
 ) {
   plainDirectory(adapterDirectory);
   if (resolve(directory) !== join(resolve(adapterDirectory), "package"))
@@ -63,18 +84,20 @@ export function verifySixmaxPackage(
     source.strengthVerified !== false
   )
     throw Error("六人Bot来源清单不符");
+  const local = (name: string) =>
+    installed ? installedSixmaxPath(name) : name;
   const allowed = new Map<string, string>([
     ["source.json", sixmaxManifest],
     ["package/manifest.json", sixmaxManifest],
     ...Object.entries(source.adapterFiles),
     ...Object.entries(source.files).map(
-      ([file, digest]) => ["package/" + file, digest] as const,
+      ([file, digest]) => [local("package/" + file), digest] as const,
     ),
   ]);
   const dirs = new Set([
     "package",
     "package/sixmax_bot",
-    "package/sixmax_bot/data",
+    local("package/sixmax_bot/data"),
   ]);
   function walk(dir: string, prefix = "") {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -146,8 +169,9 @@ export function sixmaxInstallation(
 ) {
   const adapter = join(root, desktop ? desktopAdapter : "engines/bot-sixmax");
   if (!existsSync(adapter)) return { issue: "missing" as const };
+  let source;
   try {
-    verifySixmaxPackage(join(adapter, "package"), adapter);
+    source = verifySixmaxPackage(join(adapter, "package"), adapter, desktop);
     if (desktop) verifySixmaxNotice(join(root, desktopNotice));
   } catch {
     return { issue: "package" as const };
@@ -170,6 +194,8 @@ export function sixmaxInstallation(
       "import runpy,sys; d=sys.argv.pop(1); sys.path.insert(0,d); sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')";
     return {
       binary,
+      adapter,
+      files: source.files,
       args: [
         "-I",
         "-S",
@@ -185,6 +211,65 @@ export function sixmaxInstallation(
     };
   } catch {
     return { issue: "runtime" as const };
+  }
+}
+
+/** Private one-generation view of the frozen package. Desktop sets TEMP to
+ * its own data root. No directory supplied by a hand or previous run is used.
+ * Only pinned bytes enter the copy. The adapter itself runs from the app.
+ */
+export function prepareSixmaxLaunch(
+  root = resolve("."),
+  desktop = desktopBots,
+) {
+  const checked = sixmaxInstallation(root, desktop, true);
+  if (checked.issue) throw Error("六人 Bot 安装校验失败，请恢复原版组件后重试");
+  let view: string | undefined;
+  const release = () => {
+    if (!view) return;
+    try {
+      plainDirectory(view);
+      rmSync(view, {
+        recursive: true,
+        force: true,
+        maxRetries: 1,
+        retryDelay: 10,
+      });
+      view = undefined;
+    } catch {
+      // Retry at child close if a file was still held during ready.
+      // Leftovers are never opened by another generation.
+    }
+  };
+  try {
+    if (desktop) {
+      const parent = resolve(tmpdir());
+      plainDirectory(parent);
+      view = mkdtempSync(join(parent, "asksolver-sixmax-"));
+      plainDirectory(view);
+      mkdirSync(join(view, "sixmax_bot"));
+      mkdirSync(join(view, "sixmax_bot/data"));
+      for (const [name, sha] of Object.entries({
+        "manifest.json": sixmaxManifest,
+        ...checked.files,
+      })) {
+        const bytes = checkedFile(
+          join(checked.adapter, installedSixmaxPath("package/" + name)),
+          sha,
+        );
+        writeFileSync(join(view, name), bytes, { flag: "wx", mode: 0o600 });
+      }
+      checked.args[checked.args.length - 1] = toNamespacedPath(view);
+    }
+    return {
+      binary: checked.binary,
+      args: checked.args,
+      cwd: checked.cwd,
+      release,
+    };
+  } catch {
+    release();
+    throw Error("六人 Bot 启动文件准备失败，请检查临时目录与安装完整性");
   }
 }
 
