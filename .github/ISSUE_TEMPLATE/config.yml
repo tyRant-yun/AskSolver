@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "社区讨论 / Discussions"
+    url: https://github.com/tyRant-yun/AskSolver/discussions
+    about: "Ideas, research, collaboration and usage questions / 想法、研究、协作和使用答疑"
+  - name: "安全漏洞 / Security"
+    url: https://github.com/tyRant-yun/AskSolver/blob/main/SECURITY.md
+    about: "Read the responsible disclosure guidance before sharing details / 披露细节前请先阅读安全政策"

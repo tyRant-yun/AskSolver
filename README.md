@@ -186,12 +186,16 @@ Agent 应根据用户的问题选择查看证据、比较范围、预览新研�
 
 从 [文档索引](docs/README.md) 查找使用、架构和研究资料；从 [源码地图](docs/source-map.md) 找当前实现。 [发行能力与版本证据](docs/current-status.md) 区分正式功能、Beta、实验和计划。
 
-## Contributing · 一起改进开源 Solver
+## 参与建设 · Build with us
 
-欢迎提供有复现价值的问题、可检验的范围/树研究，以及数值、性能、交互与 AI 工具链的改进方案。我们更看重可复现的证据和明确的适用范围，而非仅宣称“更快”或“更准确”。
+AskSolver 是探索扑克求解器、AI Agent 和交互式学习的开源项目。欢迎开发者、研究者和扑克学习者一起塑造它的未来。你可以提出新想法、复现研究、贡献实验、改善体验或提交 PR，不必先成为 Solver 专家。
 
-- [报告问题](https://github.com/tyRant-yun/AskSolver/issues/new/choose)：附产品版本、设备、起始街、输入范围/尺度及脱敏复现步骤，不要上传私人牌谱或 API key。
-- [贡献指南](CONTRIBUTING.md)、[按影响范围安排测试](docs/test-impact-plan.md) 和 [工程事故与取舍](docs/postmortems/README.md)：了解改动为何发生及如何验证。
-- [AGENTS.md](AGENTS.md)：工程约束与 Agent 协作要求；[许可范围](LICENSE-SCOPE.md)：项目自有软件与工程文档采用 AGPL-3.0-or-later，第三方代码、数据和品牌素材沿用各自许可。
+**[公开路线图](ROADMAP.md) · [社区讨论与联系](https://github.com/tyRant-yun/AskSolver/discussions) · [贡献指南](CONTRIBUTING.md) · [维护者](https://github.com/tyRant-yun)**
+
+- 在路线图选择感兴趣的方向：Agent Harness & Infrastructure、Solver 性能、Solver 研究、新功能、平台工程、产品与社区。这些是开放探索方向，不是既定的发布承诺。
+- [报告可复现问题](https://github.com/tyRant-yun/AskSolver/issues/new/choose)时附版本、设备、实际与预期结果，以及必要的脱敏输入和步骤；不要提交私人牌谱或 API key。安全问题请走[安全政策](SECURITY.md)所说明的渠道。
+- 欢迎小型修复与文档 PR；重大改动先讨论，注明已有证据和受影响边界。参考[按影响安排测试](docs/test-impact-plan.md)、[工程事故与取舍](docs/postmortems/README.md)、[AGENTS.md](AGENTS.md)以及[社区行为规范](CODE_OF_CONDUCT.md)。
+
+[许可范围](LICENSE-SCOPE.md)：项目自有软件与工程文档采用 AGPL-3.0-or-later，第三方代码、数据和品牌素材沿用各自许可。
 
 如果 AskSolver 对你的研究有帮助，欢迎 [Star 仓库](https://github.com/tyRant-yun/AskSolver) 并分享可复核的使用体验。

@@ -1,24 +1,23 @@
-name: "功能建议与协作 / Feature ideas & collaboration"
-description: "Suggest a feature, propose documentation, or discuss contribution scope."
-title: "[Idea] "
+name: "可执行任务与协作 / Actionable work & collaboration"
+description: "Propose a defined improvement or agreed contribution / 提出明确改进或已讨论的贡献"
+title: "[Proposal] "
 body:
   - type: markdown
     attributes:
       value: |
-        欢迎提交文档、教程和网站的 PR。改动工作台行为之前，请说明目标和验收步骤。
-
-        Documentation and website PRs are welcome. For changes to workbench behavior, describe the goal and acceptance steps first.
+        For open-ended ideas, paper discussions and early research, please start in [Discussions](https://github.com/tyRant-yun/AskSolver/discussions). Keep this issue focused on actionable work; small documentation, translation or bug-fix PRs can be made directly.
+        开放想法、论文和初期研究请先在 Discussions 交流；此入口用于可执行任务。小型文档、翻译或 Bug 修复可直接提 PR。
   - type: textarea
     id: purpose
     attributes:
-      label: "使用场景或协作目标 / Use case or collaboration goal"
-      description: "你希望解决什么问题？What problem would this address?"
+      label: "Use case or collaboration goal / 使用场景或协作目标"
+      description: "What problem would this address, and why? / 希望解决什么问题，为什么值得做？"
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: "拟议改动或贡献 / Proposed change or contribution"
-      description: "如果可能，请附一个合成示例和验收步骤。不要贴私有范围、牌谱、存档、完整日志或个人信息。 If possible, include a synthetic example and acceptance steps, but no private hands, ranges, saved data, full logs or personal information."
+      label: "Scope and evidence / 拟议范围与证据"
+      description: "Link prior discussion or evidence when available; include expected outcome and a minimal or synthetic acceptance example. Do not post private data, logs or credentials. / 有讨论或证据时附链接，说明期望结果与最小或合成验收示例。不要贴私人数据、日志或密钥。"
     validations:
       required: true
