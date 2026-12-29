@@ -17,7 +17,7 @@ import { weightedCombos } from "./range-builder-model";
 import {
   automaticDecision,
   basisMass,
-  defaultSlowplayPct,
+  slowplayFor,
   type AutomaticTarget,
   type ReactionSplit,
 } from "./range-studio-profile";
@@ -148,7 +148,7 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
   };
   const [slowplay, setSlowplay] = useState(
     displayMass(
-      request.preferences.premiumSlowplay ?? defaultSlowplayPct,
+      request.preferences.premiumSlowplay ?? slowplayFor(plan.context),
       true,
     ),
   );
@@ -410,6 +410,12 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
                 },
               )}
               <GeneratorChoice request={request} change={adjust} />
+              {request.call.frontPct !== undefined && <div>
+                {tr("凝聚防守固定前段", "Fixed premium calls")} {request.call.frontPct}%
+                <button type="button" onClick={()=>adjust({...request,call:{...request.call,frontPct:undefined}})}>
+                  {tr("取消固定，按慢打下限分配", "Release and use slowplay floor")}
+                </button>
+              </div>}
               {entry(
                 tr("强牌慢打下限 %", "Premium slowplay %"),
                 slowplay,

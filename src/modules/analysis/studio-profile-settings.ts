@@ -11,6 +11,7 @@ const score = z.number().min(-200).max(200);
 const curveSchema = z.strictObject({score, width:z.number().min(.05).max(20)});
 const activationSchema = z.strictObject({onset:z.number().min(0).max(200),width:z.number().min(.05).max(200)});
 const prefsSchema = z.strictObject({
+  frontPct:z.number().min(0).max(100).optional(),
   generator:generatorSchema.optional(),
   overrides:z.record(handKey,activationSchema).optional(),
   reactionOverrides:z.record(handKey,curveSchema).optional(),
@@ -18,6 +19,7 @@ const prefsSchema = z.strictObject({
   individualSlowplay:z.record(handKey,z.number().min(0).max(100)).optional(),
 });
 const targetSchema=z.strictObject({
+  frontPct:z.number().min(0).max(100).optional(),
   shape:z.enum(["linear","polar","condensed"]),
   basis:z.enum(["parent","deck"]),
   percent:z.number().min(0).max(100),

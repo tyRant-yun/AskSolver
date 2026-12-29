@@ -1075,12 +1075,12 @@ function LineWorkspace({ configuration, initial, warning }: {
                       (slot === "call" || slot === "defend" || slot === "last")
                         ? (fit?.samples ?? 0)
                         : undefined,
-                    generate: ({ shape, upper, lower, basis = "deck", overrides, continuing = false }) => {
+                    generate: ({ shape, upper, lower, frontPct, basis = "deck", overrides, continuing = false }) => {
                       if (shape === "linear" || shape === "polar" || shape === "condensed") {
                         try {
                           const context = { pair, sizes, slot };
                           studioModelContext(context);
-                          const target = { shape, overrides, basis, percent: Number(upper) } satisfies AutomaticTarget;
+                          const target = { shape, overrides, ...(frontPct !== undefined && {frontPct}), basis, percent: Number(upper) } satisfies AutomaticTarget;
                           const branches = reactionSlots(slot);
                           const otherTarget = branches && !redistribute && !continuing
                             ? data.automatic?.[branches.call]?.[slot === branches.call ? "raise" : "call"] : undefined;
@@ -1102,6 +1102,7 @@ function LineWorkspace({ configuration, initial, warning }: {
                             ? () => { edit(next, target); return true; } : undefined };
                         } catch (e) {
                           if (e instanceof Error && /^(range-lock-|range-generator-)/.test(e.message)) throw Error(sceneError(e));
+                          if (e instanceof Error && e.message === "profile-front-capacity") throw e;
                           if (e instanceof Error && e.message === "range-model-capacity")
                             throw Error(tr("慢打保留与目标冲突，请降低反击目标或调整慢打", "Reduce the raise target or adjust slowplay reserves"));
                           if (e instanceof Error && e.message === "profile-target-capacity") {

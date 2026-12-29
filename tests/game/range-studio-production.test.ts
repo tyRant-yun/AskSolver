@@ -9,6 +9,35 @@ import { capacity } from "../../src/modules/analysis/studio-line.ts";
 const context={sizes:{stack:"100",open:"2.5",three:"10",four:"24"},slot:"call" as const,pair:["BTN","BB"] as ["BTN","BB"]};
 const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 const avg=(w:RangeWeights,h:string)=>handClasses.find(x=>x.label===h)!.combos.reduce((a,c)=>a+(w[c]??0),0)/handClasses.find(x=>x.label===h)!.combos.length/10000;
+import { profileAllocation as frontAllocation, condensedFront } from "../../src/modules/analysis/range-studio-profile.ts";
+import { automaticSchema } from "../../src/modules/analysis/studio-profile-settings.ts";
+
+test("condensed coverage grows through non-premiums and preserves the chosen front on linked raises", () => {
+  const parent = capacity(blankStudio(context.pair).ranges, "call", true);
+  const raise = {shape:"polar",basis:"deck",percent:10} as const;
+  const front = ["AA","KK","QQ","AKs","AKo"];
+  for (const frontPct of [0,5,23]) for (const percent of [12,34,60,80]) {
+    const call = {shape:"condensed",basis:"deck",percent,frontPct} as const;
+    const direct = frontAllocation({...call,capacity:parent,parentMass:1326,context});
+    const linked = automaticDecision(parent,context,{call,raise});
+    for (const h of front) {
+      close(avg(direct.weights,h), frontPct / 100);
+      close(avg(linked.call,h), frontPct / 100);
+    }
+    close(direct.achieved,13.26*percent);
+    close(linked.callMass,13.26*percent);
+    close(linked.raiseMass,132.6);
+    for (const [c,w] of Object.entries(parent))
+      assert.ok((linked.call[c]??0)+(linked.raise[c]??0)<=w+1e-8);
+    assert.equal(automaticSchema.parse({call:{scenario:"test",call,raise}}).call?.call?.frontPct,frontPct);
+  }
+  assert.throws(()=>frontAllocation({shape:"condensed",basis:"deck",percent:100,frontPct:0,capacity:parent,parentMass:1326,context}), /front-capacity/);
+  assert.equal(condensedFront({shape:"condensed"},context),5);
+  assert.equal(condensedFront({shape:"condensed"},{...context,slot:"defend"}),12);
+  assert.equal(condensedFront({shape:"condensed"},{...context,slot:"last"}),18);
+  assert.equal(condensedFront({shape:"condensed",continuing:true},context),undefined);
+});
+
 test("joint targets preserve physical reach, mixes, pure actions and infeasible boundaries", () => {
   const parent = capacity(blankStudio(context.pair).ranges, "call", true);
   const call = { shape: "condensed", basis: "deck", percent: 34 } as const;

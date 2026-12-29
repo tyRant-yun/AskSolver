@@ -24,13 +24,13 @@ import {
   weightedCombos,
 } from "./range-builder-model";
 import { prepareTuning } from "./studio-adjustment";
-import { profileAllocation, defaultSlowplayPct, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
+import { profileAllocation, condensedFront, slowplayFor, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
 import s from "./RangeInput.module.css";
 import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings";
 import type { ProfileShape, ReactionShape } from "./range-studio-profile";
 type ProfileMode = ProfileShape | `reaction:${ReactionShape}`;
 const modeOf = (s:GeneratorSettings):ProfileMode|undefined => s.shape==="reaction" ? `reaction:${s.reactionShape??"polar"}` : s.shape==="linear"||s.shape==="polar"||s.shape==="condensed" ? s.shape : undefined;
-const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides};
+const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides,...(s.shape==="condensed" && {frontPct:s.frontPct})};
 const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
 type RangePreview = {
   next?: RangeWeights;
@@ -239,7 +239,7 @@ export function RangeInput({
           return { issue: cropSource?.issue || tr("需要非空的继续范围作为来源", "A non-empty continuing range is required") };
         const input = { source: cropSource.weights, context: studio.profile.context,
           shape: settings.reactionShape ?? "polar", basis: settings.reactionBasis ?? "source",
-          percent: Number(upper), premiumSlowplayPct: settings.premiumSlowplay ?? defaultSlowplayPct,
+          percent: Number(upper), premiumSlowplayPct: settings.premiumSlowplay ?? slowplayFor(profile.context),
           reactionOverrides: settings.reactionOverrides, individualSlowplay: settings.individualSlowplay } as const;
         try {
           const reaction = allocateStudioReaction(input);
@@ -277,7 +277,7 @@ export function RangeInput({
         };
       }
       if (studio) {
-        const generated = studio.generate(settings);
+        const generated = studio.generate({...settings, frontPct:condensedFront(settings, studio.profile?.context)});
         const next = generated.next && !generated.linked && !(settings.continuing && studio.split)
           ? studio.constrain(generated.next) : generated.next;
         return { ...generated, next, issue: "" };
@@ -292,14 +292,14 @@ export function RangeInput({
       if (!Number.isFinite(Number(upper)) || Number(upper) > 100)
         throw Error(tr("目标覆盖率须在 0–100% 内", "Coverage must be between 0 and 100%"));
       const next = profileAllocation({
-        shape, context: undefined, overrides: settings.overrides, capacity: deck,
+        shape, frontPct:condensedFront(settings), context: undefined, overrides: settings.overrides, capacity: deck,
         basis: "deck", parentMass: allCombos.length, percent: Number(upper),
       }).weights;
       return { next, issue: "" };
     } catch (e) {
       return {
         next: undefined,
-        issue: e instanceof Error ? e.message : String(e),
+        issue: e instanceof Error && e.message === "profile-front-capacity" ? tr("总量和前段保留冲突，请调整覆盖率或前段比例", "Adjust total coverage or the fixed premium share") : e instanceof Error ? e.message : String(e),
       };
     }
   }, [generating, settings, weights, studio, center, cropSource, tune]);
@@ -341,7 +341,7 @@ export function RangeInput({
       return;
     }
     const nextMode=modeOf(next), currentMode=modeOf(settings);
-    if(nextMode&&nextMode!==currentMode){setSettings(withPreferences({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?defaultSlowplayPct:undefined}));return;}
+    if(nextMode&&nextMode!==currentMode){setSettings(withPreferences({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?slowplayFor(profile.context):undefined}));return;}
     if(nextMode&&JSON.stringify(preferencesOf(next))!==JSON.stringify(preferencesOf(settings)))profile.savePreferences(nextMode,preferencesOf(next));
     setSettings(next);
   }
@@ -349,7 +349,7 @@ export function RangeInput({
     if (!studio?.split || !weightedCombos(studio.split.combined)) return;
     changeFocus(false);
     setCropSource({ weights: { ...studio.split.combined }, settings: initialSettings(), fromPreview: false });
-    setSettings(withPreferences({ shape: "reaction", upper: "0", lower: "0", reactionShape: "polar", reactionBasis: "source", reactionView: "call", premiumSlowplay: defaultSlowplayPct }));
+    setSettings(withPreferences({ shape: "reaction", upper: "0", lower: "0", reactionShape: "polar", reactionBasis: "source", reactionView: "call", premiumSlowplay: slowplayFor(profile.context) }));
     setGenerating(true);
     setMessage("");
   }
@@ -676,7 +676,7 @@ export function RangeInput({
                 available={preview?.reaction ? Object.keys(preview.reaction.source).length : summary?.effectiveCount ?? 0}
                 onApply={() => {
                   if(settings.continuing&&settings.shape!=="reaction"&&studio?.split){
-                    changeSettings({shape:"reaction",upper:"0",lower:"0",reactionBasis:"source",reactionView:"call",premiumSlowplay:defaultSlowplayPct});
+                    changeSettings({shape:"reaction",upper:"0",lower:"0",reactionBasis:"source",reactionView:"call",premiumSlowplay:slowplayFor(profile.context)});
                     return;
                   }
                   if (preview?.reaction && !preview.issue && studio?.split) {

@@ -3,7 +3,7 @@ import { isSetupEnglish, setupLabel } from "../../i18n/study-setup";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { ComboCards } from "../../shared/ui";
 import { allCombos, type HandClass, type RangeWeights } from "../study/domain";
-import { basisMass, defaultSlowplayPct, profileEntries, slowplayReserve, type ProfileContext, type ProfileOverrides, type ProfileShape, type ReactionBasis, type ReactionShape, type ReactionSplit, type TargetBasis } from "./range-studio-profile";
+import { basisMass, isFrontHand, condensedFront, slowplayFor, profileEntries, slowplayReserve, type ProfileContext, type ProfileOverrides, type ProfileShape, type ReactionBasis, type ReactionShape, type ReactionSplit, type TargetBasis } from "./range-studio-profile";
 import type { BrushPreview } from "./RangeBuilderMatrix";
 import { type RangeShape } from "./range-builder-model";
 import s from "./RangeInput.module.css";
@@ -164,6 +164,7 @@ export function BrushControls({
 }
 
 export type GeneratorSettings = {
+  frontPct?: number;
   shape: RangeShape | "tune" | "fit" | "condensed" | "reaction";
   upper: string;
   lower: string;
@@ -284,8 +285,9 @@ export function GeneratorControls({
   const parameterized = continuous || reacting;
   const reactionShape = settings.reactionShape ?? "polar";
   const reactionBasis = settings.reactionBasis ?? "source";
-  const slowplay = settings.premiumSlowplay ?? defaultSlowplayPct;
+  const slowplay = settings.premiumSlowplay ?? slowplayFor(profile?.context);
   const reactionView = settings.reactionView ?? "call";
+  const front = condensedFront(settings, profile?.context);
   const frozenMass = cropSourceMass ?? 0;
   const reactionDenom = reactionBasis === "source" ? frozenMass : 1326;
   let reactionMax=0;
@@ -381,7 +383,7 @@ export function GeneratorControls({
                   reactionBasis: key === "reaction" ? "source" : undefined,
                   reactionView: key === "reaction" ? "call" : undefined,
                   continuing: continuous && (key === "linear" || key === "polar" || key === "condensed") ? settings.continuing : undefined,
-                  premiumSlowplay: key === "reaction" ? defaultSlowplayPct : undefined,
+                  premiumSlowplay: key === "reaction" ? slowplayFor(profile?.context) : undefined,
                 });
             }}
           >
@@ -428,6 +430,21 @@ export function GeneratorControls({
               : continuous && !profile?.context ? tr("全牌模板 · 未假设位置或行动线", "Full deck · no assumed position or action line")
               : continuous ? tr("逐手混频 · 启发式", "Mixed frequencies · heuristic") : modes.find(([key]) => shape === key)?.[2]}
       </div>
+      {front !== undefined && (
+        <div className={s.reactionSetup}>
+          <label className={s.reactionSlowplay}>
+            {tr("前段保留", "Premium share")}
+            <input type="number" min={0} max={100} step={1} value={front}
+              aria-label={tr("前段保留", "Premium share")}
+              onChange={event => {
+                const value = event.target.valueAsNumber;
+                if (Number.isFinite(value) && value >= 0 && value <= 100)
+                  onSettings({...settings, frontPct:value});
+              }} />%
+          </label>
+          <small>{tr("固定 AA、KK、QQ、AKs、AKo 的可用权重比例。目标覆盖率只从其余牌补足。","Keep this share of available AA, KK, QQ, AKs and AKo. Other hands fill the remaining target.")}</small>
+        </div>
+      )}
       {band && (
         <PercentControl
           title={setupLabel("排除前段")}
@@ -497,7 +514,7 @@ export function GeneratorControls({
           ))}
         </div>
       )}
-      {continuous && profile && entry && (
+      {continuous && profile && entry && !(front !== undefined && isFrontHand(entry.hand.label)) && (
         <details className={s.profileDetail}>
           <summary title={tr("越早进入、越窄增长，饱和越快；内部刻度，不是频率。", "Earlier entry and narrower ramp saturate faster; model units, not percentages.")}>{entry.hand.label} · {tr("激活参数", "Activation parameters")}</summary>
           <div className={s.profileRows}>

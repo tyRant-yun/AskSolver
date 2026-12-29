@@ -48,9 +48,9 @@ test("automatic call and 3-bet are order independent until manual confirmation",
   // Even a stroke that confirms the existing 100% value protects this range.
   await page.reload();
   await action("call");
-  const manual = (await stored()).call;
+  const manual = (await stored()).call, full = handClasses.findIndex(h=>h.combos.every(c=>manual[c]===10000));
   await page.getByLabel("拖动批量赋权").check();
-  await page.locator("[data-range-cell]").first().click();
+  await page.locator('[data-range-cell="'+full+'"]').click();
   await action("three");
   expect((await stored()).call).toEqual(manual);
 });
@@ -130,7 +130,7 @@ test("range scenarios share a reversible pair and a named study across both real
  const input=(name:string)=>d.getByLabel(name,{exact:true});
  await expect(input("跟注目标 %")).toHaveValue("34");
  await expect(input("3-bet 目标 %")).toHaveValue("9.6");
- await expect(d.getByLabel("OOP AA",{exact:true})).toHaveAttribute("title",/20%/);
+ await expect(d.getByLabel("OOP AA",{exact:true})).toHaveAttribute("title",/5%/);
  await input("跟注目标 %").fill("97");
  await button("更新双方范围").click();
  await expect(d.getByRole("alert")).toContainText("100%");
@@ -262,7 +262,7 @@ test("range scene preserves imported zero weights, edit units and raw cards thro
   const first=await save("scene-export");
   expect(first.overrides.oop).toHaveLength(79);
   expect(first.oop.As5s).toBeCloseTo(3712.5, 8);
-  expect(first.oop.AdAc).toBeCloseTo(1750, 8);
+  expect(first.oop.AdAc).toBeCloseTo(500 - 250, 8);
   expect(first.potCbb).toBe(550);
   expect(first.stackCbb).toBe(9750);
   await button("收藏与导入").click();
@@ -316,7 +316,7 @@ test("persisted sibling targets rebalance after a real reload without changing a
   async function generate(slot:"call"|"three",percent:string){
     await page.getByRole("complementary").getByRole("button",{name:slot==="call"?/^BB 跟注 .*面对开池/:/^BB 3-bet/}).click();
     await button("生成范围").click();
-    await button(slot==="call"?"凝聚防守":"极化").click();
+    await button(slot==="call"?"凝聚防守":"极化").click(); if(slot==="call") await page.getByLabel("前段保留",{exact:true}).fill("7");
     await page.getByRole("spinbutton",{name:/目标覆盖率/}).fill(percent);
     const joint=button("应用跟注与反击");
     if(await joint.isVisible())await joint.click();else await button(/^应用到 BB/).click();
@@ -328,8 +328,8 @@ test("persisted sibling targets rebalance after a real reload without changing a
   const a=(await stored()).ranges;
   await page.screenshot({path:info.outputPath("after-reload.png")});
   await info.attach("after-reload.json",{body:JSON.stringify(a),contentType:"application/json"});
-  expect.soft(a.three.AsAh??0).toBeCloseTo(8000,6);
-  expect.soft(a.call.AsAh??0).toBeCloseTo(2000,6);
+  expect.soft(a.three.AsAh??0).toBeCloseTo(9300,6);
+  expect.soft(a.call.AsAh??0).toBeCloseTo(700,6);
   const total=(w:RangeWeights)=>Object.values(w).reduce((sum,v)=>sum+v,0)/10000;
   expect(total(a.call)).toBeCloseTo(450.84,7);
   expect(total(a.three)).toBeCloseTo(127.296,7);
@@ -338,7 +338,7 @@ test("persisted sibling targets rebalance after a real reload without changing a
   const b=(await stored()).ranges;
   expect(total(b.call)).toBeCloseTo(450.84,7);
   expect(total(b.three)).toBeCloseTo(159.12,7);
-  expect(b.three.AsAh??0).toBeCloseTo(8000,6);
+  expect(b.three.AsAh??0).toBeCloseTo(9300,6);
   await page.getByRole("complementary").getByRole("button",{name:/^BB 跟注 .*面对开池/}).click();
   await page.getByLabel("拖动批量赋权").check();
   await page.locator("[data-range-cell]").first().click();
@@ -394,7 +394,7 @@ test("joint physical locks share one reachable budget in scenes and the standalo
   await scene.getByRole("button",{name:"导出快照",exact:true}).click();
   const snapshot=parseRangeSnapshot(JSON.parse(await readFile(await (await captured).path(),"utf-8")));
   expect(snapshot.oop.AsAh).toBe(1000);
-  expect(snapshot.oop.AsAd).toBeCloseTo(2000,5);
+  expect(snapshot.oop.AsAd).toBeCloseTo(500,5);
   await scene.getByRole("button",{name:"关闭",exact:true}).click();
   await page.setViewportSize({width:1000,height:700});
   await button("六人桌").click();
@@ -423,7 +423,7 @@ test("joint physical locks share one reachable budget in scenes and the standalo
   await expect(field("所选跟注 %")).toHaveValue("10");
   await inside("解除所选").click();
   await inside("应用联合行动").click();
-  await expect.poll(async()=>(await stored()).ranges.three.AsAh).toBeCloseTo(8000,6);
+  await expect.poll(async()=>(await stored()).ranges.three.AsAh).toBeCloseTo(9500,6);
 });
 
 test("the current study and the independent line reopen their own verified branches, including range-only transfers",async({page},info)=>{
@@ -461,7 +461,7 @@ test("the current study and the independent line reopen their own verified branc
     return parseRangeSnapshot(JSON.parse(await readFile(await (await event).path(),"utf-8")));
   };
   const before=await exportPair();
-  expect(before.oop.AsAh).toBeCloseTo(2000,5);
+  expect(before.oop.AsAh).toBeCloseTo(500,5);
   await dialogButton("关闭").click();
   await button("编辑双方范围").click();
   await pot.fill("12");
@@ -577,7 +577,7 @@ test("nine-max fifth bet and heads-up limp raise preserve actual totals and deci
   await joint.getByRole("button",{name:"锁定比例"}).click();
   await joint.getByRole("button",{name:"应用联合行动"}).click();
   const b=await download();
-  expect(b.oop.AsAh).toBeCloseTo(7200,4);
+  expect(b.oop.AsAh).toBeCloseTo(9500 * .90,4);
   const switchToLimp = async () => {
     await field("桌型").selectOption("hu");
     await field("行动线").selectOption("limp-reraise");
@@ -1042,14 +1042,18 @@ test("box and modifier selection, suit-filtered edits and combo budgets share on
  await b("重做").click();expect((await read()).oop).toEqual(next.oop);
  await b("撤销").click();
  await b(/^联合编辑 · BB/).click();
- const j=page.getByRole("dialog",{name:"联合行动"});
+ const j=page.getByRole("dialog",{name:"联合行动"}).locator("[data-dialog-page]");
  const field=(name:string)=>j.getByLabel(name,{exact:true});
  await expect(field("跟注组合数")).toHaveValue("450.84");
  await field("加注组合数").fill("132.6");
  await expect(field("联合加注目标 %")).toHaveValue("10");
  await field("联合行动 AA").click();
  await field("联合行动 AA").press("Shift+ArrowRight");
- await expect(j.locator("[data-marked]")).toHaveCount(2);
+ // The dialog keeps the scene matrix mounted while its joint editor is open.
+ const marked = j.locator("[data-marked]");
+ await expect(marked).toHaveCount(2);
+ await expect(marked.nth(0)).toHaveAttribute("aria-label", "联合行动 AA");
+ await expect(marked.nth(1)).toHaveAttribute("aria-label", "联合行动 AKs");
  await field("筛选花色").selectOption("h");
  await field("所选跟注 %").fill("25");
  await field("所选加注 %").fill("75");
