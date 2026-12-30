@@ -518,10 +518,16 @@ export function researchService(
             (r) => r.combo === q.combo || r.combo === rev,
           );
           if (!row) throw problem("COMBO_NOT_FOUND", "该范围没有此组合");
+          const focus=local?.focus;
+          const visible=local?.displayedEvOnly && q.includeValues===false && focus?.combo &&
+            focus.studyId===q.studyId && q.seat===focus.seat && hash(focus.path)===hash(q.path) &&
+            (focus.combo===q.combo || focus.combo===rev) && node.actor===q.seat
+              ? studies.displayedEv?.(q.studyId,q.path,q.seat,q.combo) : undefined;
           return {
             node,
             seat: q.seat,
             ...row,
+            ...(visible?{displayedActions:visible}:{}),
             cardFacts: comboCardFacts(node, q.seat, row, node.valueStatus),
             comboMetricFacts: comboMetricsEvidence(node, q.seat, row, node.lockReference.encoding),
             evidence: { ...node.evidence, combo: row.combo },

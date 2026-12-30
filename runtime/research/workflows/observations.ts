@@ -245,6 +245,7 @@ const missing: Record<string, string> = {
   REPORT_UNAVAILABLE: "当前存档没有可核验的构成报告。",
   VALUE_REPORT_NOT_AUTHORIZED: "本轮没有获准读取这份数值报告。",
   NO_VERIFIED_GROUP_CACHE: "本轮只用已有值，当前没有核验过的分组读数。",
+  NO_DISPLAYED_ACTION_VALUES: "当前手牌没有匹配的已显示行动 EV。这里的常规计算会同时读取权益，本轮未启动。",
   COMBINED_READ_FORBIDDEN: "本轮限制不允许联合读取这些指标。",
   SELECTION_MISMATCH: "所问对象与当前选牌不一致，请核对组合与席位。",
   BOARD_BLOCKED: "这手牌与公共牌冲突，不能按可以到达的组合计算。",

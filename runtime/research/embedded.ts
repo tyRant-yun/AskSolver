@@ -100,6 +100,8 @@ import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} fro
 export type LocalView = {
   /** Only the server's post-render verification can request this re-read. */
   verifyEvDisplay?: boolean;
+  /** In-process capability for an already projected action column, never exposed to tools. */
+  displayedEvOnly?: true;
   /** Scoped to a single range.equity read. Never supplied by a provider. */
   compareSeatRanges?: boolean;
   focus: ResearchFocus | null;
@@ -983,6 +985,7 @@ export function embeddedAgent(
       scenario?: string,
       project: typeof charts.collect = () => undefined,
       settledRange?:ResearchReply,
+      column?: "displayed-ev",
     ): Promise<ResearchReply> => {
       check();
       if (!Object.hasOwn(operations, name)) return failure("没有这项操作");
@@ -1014,6 +1017,12 @@ export function embeddedAgent(
           return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
       }
       const valueInput=valid.data as {studyId?:string;path?:unknown;seat?:0|1;combo?:string;includeValues?:boolean;otherStudyId?:string;otherPath?:unknown};
+      if(column && !(cloud && scenario==="workflow" && name==="combo.inspect" &&
+        valueInput.includeValues===false && rules.ev.show && rules.ev.access==="on-demand" &&
+        rules.eq.access==="none" && local.focus?.combo && local.revision===initialRevision &&
+        valueInput.studyId===local.focus.studyId && hash(valueInput.path)===hash(local.focus.path) &&
+        valueInput.seat===local.focus.seat && keyOf(valueInput.combo)===keyOf(local.focus.combo)))
+        return failure("The selected action values are unavailable for this request.");
       const lane = valueLane(name,valid.data,currentPolicy);
       const partsRead=lane==="report";
       const numericRead=currentPolicy&&!!lane;
@@ -1250,7 +1259,7 @@ export function embeddedAgent(
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
       const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue || scenario==="workflow"?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
       const boundedView=deadline||bothRanges?{...local,signal:deadline?AbortSignal.any([signal,deadline]):signal,compareSeatRanges:bothRanges}:local;
-      let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,boundedView);
+      let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,column?{...boundedView,displayedEvOnly:true}:boundedView);
       check();
       if(useSaved){
         budget.reused();
@@ -1473,6 +1482,7 @@ export function embeddedAgent(
       input: unknown,
       scenario?: string,
       settled?:{started:number;range:ResearchReply},
+      column?: "displayed-ev",
     ): Promise<ResearchReply> {
       const started = settled?.started??Date.now();
       // Persist and check the effective input, including on recovery. An
@@ -1510,7 +1520,7 @@ export function embeddedAgent(
       };
       let result = await executeTool(name, input, scenario, (...args) => {
         projected.push(args);
-      },settled?.range);
+      },settled?.range,column);
       if(result.ok && name==="view.show"){
         stageValue?.(undefined);
         receiptCache=undefined;
@@ -1802,7 +1812,7 @@ export function embeddedAgent(
           recheck:()=>{
             verifyingWorkflow=true;
             return checkedCall("view.current",{});
-          },execute,
+          },execute:(name,input,scenario,column)=>execute(name,input,scenario,undefined,column),
         };
         const cloudResult=cloud?await runCloud(host,previous):undefined;
         const result=cloud?cloudResult:await runWorkflow(host,services,prior);

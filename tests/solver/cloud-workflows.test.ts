@@ -1,3 +1,5 @@
+import { DisplayedActions } from "../../runtime/analysis/displayed-actions.ts";
+import type { StudyNode } from "../../contracts/solver/offline-study.ts";
 import { bindPrevious, withReachHint, type Anchor } from "../../runtime/research/workflows/cloud/context.ts";
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { readingCombo } from "../../contracts/research-lesson.ts";
@@ -982,3 +984,42 @@ test("broken teaching JSON can use one syntax repair without resending model tex
     assert.equal(sent[1], sent[2]);
     assert.doesNotMatch(sent[2], /BROKEN_JSON/);
   }));
+
+test("a displayed action column is ephemeral, scoped to one book, path and acting seat and contains no equity", () => {
+  const cache = new DisplayedActions();
+  const book = {};
+  const node = {
+    kind: "decision",
+    path: [0, 1, "4d"],
+    board: ["Jh", "9d", "2d", "4d"],
+    gameId: "b".repeat(64),
+    actor: 0,
+    actions: ["check", "bet-to:132"],
+  } as StudyNode;
+  const row = {
+    combo: "4cQh",
+    allocation: [0, 1],
+    compatibleMass: 0.4,
+    evBb: 2.67,
+    actionEvBb: [2.38, 2.67],
+    get equity() {
+      throw new Error("do not touch the equity column");
+    },
+  };
+  const proof = { archiveSha256: studyId, evaluatorSha256: "e".repeat(64) };
+  cache.remember(book, node, 0, proof, [row]);
+  row.actionEvBb[0] = 999;
+  const r = cache.get(book, studyId, node.path, 0, "Qh4c");
+  assert.deepEqual(r?.actionEv, [2.38, 2.67]);
+  assert.ok(r && !("eq" in r) && !("equity" in r));
+  r.actionEv[0] = 999;
+  assert.equal(cache.get(book, studyId, node.path, 0, "4cQh")?.actionEv[0], 2.38);
+  assert.equal(cache.get(book, studyId, node.path, 1, "4cQh"), undefined);
+  assert.equal(cache.get(book, studyId, [0, 1, "4s"], 0, "4cQh"), undefined);
+  assert.equal(cache.get(book, studyId, node.path, 0, "4cQd"), undefined);
+  assert.equal(cache.get(book, "d".repeat(64), node.path, 0, "4cQh"), undefined);
+  assert.equal(cache.get({}, studyId, node.path, 0, "4cQh"), undefined);
+  const next = {};
+  cache.remember(next, node, 0, proof, [row]);
+  assert.equal(cache.get(book, studyId, node.path, 0, "4cQh"), undefined);
+});

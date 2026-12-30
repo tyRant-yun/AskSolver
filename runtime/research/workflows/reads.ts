@@ -31,7 +31,7 @@ export type WorkflowHost = HostModel & {
     | undefined;
   sameTarget: () => boolean;
   recheck: () => Promise<ResearchReply>;
-  execute: (name: ResearchOperation, input: unknown, scenario: "workflow") => Promise<ResearchReply>;
+  execute: (name: ResearchOperation, input: unknown, scenario: "workflow", column?: "displayed-ev") => Promise<ResearchReply>;
 };
 
 type Dict = Record<string, unknown>;
@@ -212,7 +212,12 @@ export function workflowReads(host: WorkflowHost, ctx: ReadContext, scopeKey: st
             plan.intent === "counterfactual.preview")
         )
           return denied();
-        const key = canonicalRead(op, arg);
+        const selectedColumn = host.interpretation && op === "combo.inspect" &&
+          plan.intent === "values.compare" && arg.includeValues === false &&
+          policy.eq.access === "none" && policy.ev.show && policy.ev.access === "on-demand" &&
+          p.focus?.combo && typeof arg.combo === "string" && comboKey(arg.combo) === comboKey(p.focus.combo)
+            ? "displayed-ev" : undefined;
+        const key = canonicalRead(op, { ...arg, selectedColumn });
         const prior = seen.get(key);
         if (prior) {
           budget.reused();
@@ -226,7 +231,7 @@ export function workflowReads(host: WorkflowHost, ctx: ReadContext, scopeKey: st
         const task = (async () => {
           const end = host.latency.begin("tool", op);
           try {
-            const r = await host.execute(op, parsed.data, "workflow");
+            const r = await host.execute(op, parsed.data, "workflow", selectedColumn);
             check();
             if (!r.ok) {
               if (r.code === "EVIDENCE_MISMATCH" || r.code === "STALE_CONTEXT") stale = true;

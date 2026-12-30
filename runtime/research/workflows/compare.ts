@@ -1,3 +1,4 @@
+import { displayedActions } from "../../analysis/displayed-actions.ts";
 import { z } from "zod";
 import { closeReportEv } from "../../../contracts/research-contributions.ts";
 import { rangeAnalyzeQuery, rangeAnalyzeResult } from "../../../contracts/research-matrix.ts";
@@ -486,10 +487,17 @@ async function comboValues(s: Session, combo: string, want: Values) {
     // selection's card order on the wire, using comboKey for comparisons.
     const selected = s.ask.selection?.combo ?? s.ask.focus?.combo;
     const input = selected && comboKey(selected) === combo ? selected : combo;
+    const visibleOnly =
+      !!s.requestedValues &&
+      !!focused &&
+      want.ev &&
+      !want.eq &&
+      s.rules.eq.access === "none" &&
+      s.rules.ev.access === "on-demand";
     const { raw, source: origin } = await s.read("combo.inspect", {
       ...s.at,
       combo: input,
-      includeValues: true,
+      includeValues: !visibleOnly,
     });
     const r = z.object({ node: z.unknown(), seat: z.number() }).safeParse(raw).data;
     const identity = evidenceIdentity(raw, s.id.seat);
@@ -504,9 +512,27 @@ async function comboValues(s: Session, combo: string, want: Values) {
     );
     s.match(identity);
     node = s.matchNode(r.node);
-    if (!["archived-ready", "fixed-policy-ready"].includes(identity.valueAvailability))
-      throw new Issue(combo, "VALUES_UNAVAILABLE");
-    verify(verifiedValueNode(identity, node));
+    if (visibleOnly) {
+      const projection = z.object({ displayedActions }).safeParse(raw).data?.displayedActions;
+      if (!projection) throw new Issue(combo, "NO_DISPLAYED_ACTION_VALUES");
+      verify(
+        projection.archiveSha256 === s.id.studyId &&
+          projection.gameId === s.id.gameId &&
+          projection.seat === s.id.seat &&
+          equal(projection.board, s.id.board) &&
+          equal(projection.path, s.id.path) &&
+          equal(projection.actions, s.id.actions) &&
+          comboKey(projection.combo) === combo &&
+          projection.jointMass === row.jointMass &&
+          equal(projection.strategy, row.strategy) &&
+          (!s.id.evaluatorSha256 || projection.evaluatorSha256 === s.id.evaluatorSha256),
+      );
+      row = { ...row, ev: projection.ev, actionEv: projection.actionEv };
+    } else {
+      if (!["archived-ready", "fixed-policy-ready"].includes(identity.valueAvailability))
+        throw new Issue(combo, "VALUES_UNAVAILABLE");
+      verify(verifiedValueNode(identity, node));
+    }
     if (focused)
       verify(
         equal(row.strategy, focused.strategy) &&
@@ -515,7 +541,7 @@ async function comboValues(s: Session, combo: string, want: Values) {
           row.reach === focused.reach,
       );
     source = origin;
-    base = "";
+    base = visibleOnly ? "displayedActions." : "";
   }
   verify(row && !row.blocked && near(row.reach * row.opponentMass, row.jointMass));
   if (!row.jointMass) throw new Issue(combo, "ZERO_COMBO_REACH");
@@ -615,7 +641,17 @@ export async function compare(s: Session) {
       s.active &&
       comboKey(s.active.combo) === single.combo &&
       verifiedValueNode(s.id, s.node);
-    if (!existing && (s.rules.eq.access === "none" || s.rules.ev.access === "none"))
+    const projected =
+      s.requestedValues &&
+      s.id.archiveKind === "policy-lossless-1" &&
+      single?.kind === "combo" &&
+      s.active &&
+      comboKey(s.active.combo) === single.combo &&
+      want.ev &&
+      !want.eq &&
+      s.rules.eq.access === "none" &&
+      s.rules.ev.access === "on-demand";
+    if (!existing && !projected && (s.rules.eq.access === "none" || s.rules.ev.access === "none"))
       throw new Issue("values", "COMBINED_READ_FORBIDDEN");
     if (
       s.id.archiveKind !== "legacy-valued" &&

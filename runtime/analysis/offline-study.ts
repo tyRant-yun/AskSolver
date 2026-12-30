@@ -1,3 +1,4 @@
+import { DisplayedActions } from "./displayed-actions.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PolicyArchiveReader, type PolicyHost } from "../engines/policy-archive-reader.ts";
@@ -402,6 +403,13 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
 }
 
 export class OfflineStudies {
+  private readonly displayed = new DisplayedActions();
+  displayedEv(studyId:string, path:StudyNode["path"], seat:Seat, combo:string) {
+    const book=this.books.get("study-"+studyId);
+    if (this.closed || !this.allowed() || !book?.reader.available() ||
+        book.reader.entry.manifestSha256!==studyId || (book.recycleMarker && existsSync(book.recycleMarker))) return;
+    return this.displayed.get(book,studyId,path,seat,combo);
+  }
   private readonly books = new Map<string, Book>();
   private readonly readers = new Set<Reader>();
   private readonly policyAttaches=new Map<string,Promise<string>>();
@@ -875,6 +883,8 @@ export class OfflineStudies {
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
     if (this.books.get(key) !== book || !reader.available() || (book.recycleMarker && existsSync(book.recycleMarker)))
       throw fault("OFFLINE_ARCHIVE_INVALID");
+    if (evaluated && !equityOnly && evaluated.evaluation.archiveSha256 === book.reader.entry.manifestSha256)
+      this.displayed.remember(book,node,player,evaluated.evaluation,rows);
     const capabilities = reportCapabilities(book);
     const { gameId, contextId, scope, mode, analysis, units, provenance } =
       book.meta;
