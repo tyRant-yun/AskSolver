@@ -2,6 +2,7 @@ import {
   actionResponseQuery,
   actionResponseResult,
 } from "../../../contracts/research-action-response.ts";
+import { sizes } from "./compare.ts";
 import { actionId } from "../../../contracts/research-harness.ts";
 import { lineageQuery, lineageResult } from "../../../contracts/research-lineage.ts";
 import { comboKey } from "../../../src/modules/analysis/workbench-data.ts";
@@ -10,6 +11,7 @@ import { equal, Issue, label, near, verify, type Session, type Target } from "./
 async function response(s: Session, t: Target, action: string) {
   if (t.kind === "range" || s.id.actor !== s.id.seat)
     throw new Issue("response", "NEED_ACTING_COMBO_OR_CLASS");
+  if (s.requestedValues) sizes(s);
   const query = actionResponseQuery.parse({ ...s.at, target: t, action });
   const { raw, source } = await s.read("action.response", query);
   const r = actionResponseResult.safeParse(raw).data;

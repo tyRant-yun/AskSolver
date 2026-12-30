@@ -197,6 +197,8 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
   for(const line of lines)include("line","固定已知公共牌后，"+who(line.subject)+" 的行动线到达率为 "+pct(Number(line.value))+"。");
   for(const bet of facts.filter(f=>f.metric==="responseBet"&&f.action)){
     const group=facts.filter(f=>f.metric==="childResponsePct"&&f.source.ref===bet.source.ref);
+    if(group.length&&!group.some(f=>f.action?.startsWith("raise-to:")))
+      include("response-menu","这个下注后的行动菜单不含加注。这里没有加注分支，和有加注选项但频率为零含义不同。");
     if(group.length)include("range-response","面对全范围的实际"+move(bet.action!,facts)+"，对手整体选择"+
       group.map(f=>move(f.action!,[])+" "+pct(Number(f.value))).join("、")+"。");
   }

@@ -14,6 +14,8 @@ import { focus, studyId, syntheticStudy } from "./local-harness-fixture.ts";
 import { compile,Need } from "../../runtime/research/workflows/cloud/plan.ts";
 import { allowsPanel,resolveTargets } from "../../runtime/research/workflows/cloud/targets.ts";
 import { observations,reconciled } from "../../runtime/research/workflows/cloud/report.ts";
+import { noChart } from "../../contracts/research-composition.ts";
+import { projections } from "../../runtime/research/workflows/cloud/projections.ts";
 import { compose } from "../../runtime/research/workflows/cloud/teach.ts";
 import type {Position} from "../../runtime/research/small-model-position.ts";
 import type {Analysis,Fact} from "../../runtime/research/workflows/protocol.ts";
@@ -167,6 +169,9 @@ test("alternatives are resolved using the user's actual suits, not model-generat
   assert.ok(resolveTargets("Q 换成方块",{...here,focus:{...focus,combo:"QhQs"}}).invalid);
   assert.ok(!allowsPanel("我过了，切到后面也点了同样两张。"));
   assert.ok(!allowsPanel("先别切换工作台，只看数据。"));
+  assert.ok(allowsPanel("打开行动线给我看，别挪到别的节点。"));
+  assert.ok(!noChart("画张能看出差别的图"));
+  assert.ok(noChart("别画图"));
   assert.ok(allowsPanel("把能看出钱分到哪儿的页面给我摆出来"));
 });
 
@@ -182,4 +187,67 @@ test("numeric conflicts invalidate a comparison, not just its duplicate row",()=
   assert.match(composed.text,/33%/);
   assert.doesNotMatch(composed.text,/55%|假数据/);
   assert.equal(composed.taught,false);
+});
+
+test("one contract repair never reruns verified reads, a second failure is final",()=>
+  trial(async({ask,sent})=>{
+    const malformed={...teach,sections:[{use:["r99"],explain:"没有这条依据。"}]};
+    const result=await ask([plan(strategy),malformed,teach]);
+    assert.equal(sent.length,3);
+    assert.deepEqual(JSON.parse(sent[2]).evidence,JSON.parse(sent[1]).evidence);
+    assert.doesNotMatch(sent[2],/没有这条依据/);
+    assert.equal(result.trace?.budget?.toolRounds,1);
+    assert.equal(result.trace?.budget?.status,"complete");
+    const invalid=await ask([{...plan(strategy),command:"solve.submit"},plan(strategy),malformed,malformed]);
+    assert.equal(sent.length,4);
+    assert.equal(invalid.trace?.budget?.status,"partial");
+    assert.equal(invalid.proposal,undefined);
+    assert.doesNotMatch(invalid.answer,/没有这条依据|solve.submit/);
+  }));
+
+test("frequency-only cards contain no hidden metric, and a no-chart turn returns no visuals",()=>
+  trial(async({ask,fixture})=>{
+    const a=await ask([plan(strategy),teach],{question:"这手和范围差别大吗？只看策略频率，别查 EV、EQ，也不要切走。"});
+    assert.ok(a.lesson&&validLesson(a.lesson,a.trace));
+    assert.ok(a.lesson.rows.every(r=>r.unit!=="bb"&&r.percentile==null));
+    assert.ok(a.lesson.cards.every(c=>c.kind==="frequency"));
+    assert.equal(a.visuals?.length??0,0);
+    assert.ok(!fixture.reads.some(r=>r.includeValues));
+    const b=await ask([plan(strategy),teach],{question:"只用文字说这手和范围的策略，不要图表。"});
+    assert.equal(b.lesson,undefined);
+    assert.equal(b.presentation,undefined);
+  }));
+
+test("navigation proof outranks a chart hint only when valid, and missing evidence stays local",()=>{
+  const p={...here,id:{...here.id,path:[],studyId}};
+  const ref="d".repeat(64);
+  const reach:Fact={id:"r1",subject:"range@0",metric:"absoluteReachPct",value:.6,unit:"pct",
+    denominator:"study-root-including-chance",scopeKey:"k",
+    source:{op:"range.lineage",ref,path:"steps[0].absoluteReach"}};
+  const line:Fact={...reach,id:"r2",metric:"actionLineReachPct",value:21,subject:"range",
+    denominator:"conditioned-on-board; 21/100",source:{op:"range.lineage",ref,path:"actionLine.probability"}};
+  const data:Analysis={scopeKey:"k",status:"ok",gaps:[],facts:[reach,line],displays:[
+    {kind:"lineage",factIds:["r1","r2"],target:{panel:"lineage",studyId,path:[],seat:0}}
+  ]};
+  const [card]=projections(data,p);
+  assert.equal(card.target?.combo,"Qh4c");
+  assert.deepEqual(card.rows.map(r=>r.raw),[.6,21]);
+  assert.match(card.rows[0].label,/含发牌/);
+  assert.match(card.rows[1].label,/固定公共牌/);
+  const forged={...line,denominator:"selected"};
+  assert.throws(()=>projections({...data,facts:[forged]},p));
+});
+
+test("the child response is separate from the selected holding and cannot submit or navigate",()=>{
+  const a:Fact={id:"a",subject:"range",metric:"childResponsePct",value:12,unit:"pct",action:"fold",
+    source:{op:"action.response",ref:"a".repeat(64),path:"actualChildRange.recordedFrequencies[0]"},scopeKey:"k"};
+  const b:Fact={...a,id:"b",subject:"Qh4c",metric:"responsePct",value:14,
+    source:{...a.source,path:"actualSelectedBet.actions[0].shareOfExpectedCompatibleMass"}};
+  const data:Analysis={scopeKey:"k",status:"ok",gaps:[],facts:[a,b],displays:[]};
+  const [card]=projections(data,here);
+  assert.equal(card.target,undefined);
+  assert.deepEqual(card.rows.map(r=>r.raw),[12,14]);
+  assert.match(card.rows[0].label,/面对整体/);
+  assert.match(card.rows[1].label,/Qh4c/);
+  assert.throws(()=>projections({...data,facts:[a,{...a,id:"c",value:99}]},here));
 });

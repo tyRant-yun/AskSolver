@@ -69,9 +69,14 @@ export function projections(data:Analysis,p:Pick<Position,"id"|"focus">){
   }
   if(line.length){
     const display=data.displays.find(d=>d.kind==="lineage"&&d.factIds.some(id=>line.some(r=>r.id===id)));
-    const target=operations["view.show"].safeParse(display?.target).data;
+    let target=operations["view.show"].safeParse(display?.target).data;
     if(target)requireValid(target.panel==="lineage"&&target.studyId===p.id.studyId&&
       JSON.stringify(target.path)===JSON.stringify(p.id.path)&&target.seat===p.id.seat);
+    // Opening the range-level metric must not discard the current hand.
+    // Pin that selection independently; it does not narrow the range read.
+    if(target&&!target.combo&&!target.hand&&p.focus?.combo){
+      target=operations["view.show"].parse({...target,combo:p.focus.combo});
+    }
     cards.push({kind:"line",rows:line,...(target?{target}:{})});
   }
   if(response.length&&response.length<=64)cards.push({kind:"response",rows:response});

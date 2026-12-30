@@ -179,7 +179,7 @@ function differences(s: Session, a: Vector, b: Vector, values: Values) {
     if (values.ev) diff("ev", "fixedEvDeltaBb", a.ev[i], b.ev[i], "bb", i);
   });
 }
-function sizes(s: Session) {
+export function sizes(s: Session) {
   const l = s.ledger;
   if (!s.id.actions.some((a) => a.includes("-to:"))) return;
   if (!l || l.status !== "verified" || !l.streetCommitmentsBb) {

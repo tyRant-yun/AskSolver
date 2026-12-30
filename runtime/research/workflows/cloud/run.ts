@@ -39,7 +39,7 @@ function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:str
     (plan.intent==="ev.contributions"&&c.kind==="contributions"?3:0)+
     (plan.intent==="equity.distribution"&&c.kind==="equity"?3:0)+
     (plan.intent==="chance.compare"&&c.kind==="chance"?3:0)+
-    (c.kind==="response"?4:c.kind==="line"?3:0);
+    (c.kind==="response"?4:c.kind==="line"?5:0);
   const cards=options.filter(c=>c.rows.length).sort((a,b)=>rank(b)-rank(a));
   cards.splice(8);
   const ids=[...new Set(cards.flatMap(c=>c.rows.map(r=>r.id)))];
@@ -69,7 +69,9 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     const scope=workflowScope(host,host.view,p);
     const old=priorFor(p,host,prior);
     const targets=resolveTargets(q.question,p);
-    const packet=planPacket(q,p,targets,old);
+    const packet={...planPacket(q,p,targets,old),
+      restrictions:{frequencyOnly:policy.frequencyOnly,noChart:noChart(q.question),
+        metrics:{ev:policy.ev,eq:policy.eq}}};
     let choice=proposal.safeParse(await cloudJSON(host,audit,planInstructions,packet,false));
     active(host);
     if(!choice.success && !budget.reason() && budget.requests+1<budget.receipt().limitRequests){
@@ -128,7 +130,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     const project=()=>observations(allFacts(),p,batch,priorEvidence);
     let rows=project();
     let raw:unknown;
-    const teach=async (allowMore:boolean)=>{
+    const teach=async (allowMore:boolean,repair=false)=>{
       const facts=rows.map(({id,text,kind,required})=>({id,text,kind,required}));
       // Separate checked quantities from pedagogy. Model-facing source
       // aliases are per request and never leak receipt keys or study IDs.
@@ -145,7 +147,10 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
         checked:batch.passes.map(x=>x.plan),coverage:p.view.quality};
       const final=!allowMore;
       if(final && !budget.synthesis)budget.startSynthesis("answer");
-      return cloudJSON(host,audit,instruction+(allowMore?extraInstruction:""),payload,final);
+      const prompt=instruction+(allowMore?extraInstruction:"")+
+        (repair?"\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。不要在 lead 和 explain 写牌码、数字或声称操作。":"")+
+        (hiddenValues(policy)?"\n只解释允许的策略事实，禁止讨论或提及被排除的指标。":"");
+      return cloudJSON(host,audit,prompt,payload,final);
     };
     try{
       if(rows.length && budget.canSynthesize()){
@@ -167,6 +172,12 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
             audit.supplement="invalid";
           }
           raw=await teach(false);
+          reads.check();
+        }else if(more && !compose(raw,rows,data).taught && budget.canSynthesize()){
+          // The failed explanation is discarded. Use only verified facts
+          // in the repair; no side effect or solver read is repeated.
+          audit.repaired=true;
+          raw=await teach(false,true);
           reads.check();
         }
       }
