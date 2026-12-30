@@ -180,13 +180,14 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
   let paired = false;
   if (
     pair.length === 2 &&
-    selected &&
-    pair.some((h) => comboKey(h) === selected) &&
     p.id.actions.length === 2 &&
     (match("strategy.compare") || match("values.compare"))
   ) {
-    const same = pair.find((h) => comboKey(h) === selected)!;
-    const other = pair.find((h) => comboKey(h) !== selected);
+    const original = pair.find((h) => comboKey(h) === selected);
+    // Two named alternatives can both differ from the current selection.
+    // Use their read order and never describe an alternative as the original.
+    const same = original ?? pair[0];
+    const other = pair.find((h) => comboKey(h) !== comboKey(same));
     const choices = [...p.id.actions].sort(
       (a, b) => Number(/^(?:check|fold)$/.test(a)) - Number(/^(?:check|fold)$/.test(b)),
     );
@@ -213,7 +214,13 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
         paired = true;
         include(
           "paired-policy",
-          "从原手 " + who(same) + " 换成 " + who(other) + "，" + changes.join("，") + "。",
+          (original ? "从原手 " : "从 ") +
+            who(same) +
+            " 换成 " +
+            who(other) +
+            "，" +
+            changes.join("，") +
+            "。",
         );
       }
     }

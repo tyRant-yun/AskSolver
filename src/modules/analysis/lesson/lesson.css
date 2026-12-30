@@ -311,6 +311,7 @@
 .rl-payoffs .rl-guided-origin {text-align:left}
 .rl-payoffs .rl-guided-point b {white-space:normal;font-size:12px}
 .rl-payoffs .rl-guided-track {height:4px}
+.rl-payoffs .rl-guided-track i {left:0}
 @container (max-width:285px) {
   .rl-payoffs .rl-payoff-head, .rl-guided-readings.rl-payoffs .rl-guided-point, .rl-payoffs .rl-guided-point b {
     font-size:11px;

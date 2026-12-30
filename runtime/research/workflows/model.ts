@@ -1,3 +1,4 @@
+import type { presentationPanel } from "../../../contracts/research-harness.ts";
 import type { ResearchActivity } from "../../../contracts/research-progress.ts";
 import { localHarness } from "../local-harness.ts";
 import { AgentError, providerEndpoint, providerRequest, readProvider } from "../provider-transport.ts";
@@ -38,7 +39,11 @@ export type Audit = {
   bytes?: number;
   facts?: number;
   gaps?: number;
-  repaired?:boolean;
+  repaired?: boolean;
+  handLinks?: number;
+  citedLead?: boolean;
+  panel?: (typeof presentationPanel.options)[number];
+  displayIssue?: "access" | "unbound" | "target" | "grant" | "identity" | "budget" | "execution" | "report" | "lesson";
   serviceFailure?: "timeout" | "connection" | "rate" | "auth" | "billing" | "server" | "limit" | "other";
   responseIssue?: "json" | "missing" | "tool" | "limit" | "private";
   planIssue?: "format" | "reference" | "subject" | "position" | "scope" | "action" | "street" | "previous";

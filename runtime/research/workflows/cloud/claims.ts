@@ -1,7 +1,20 @@
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
+import { readingCombo } from "../../../../contracts/research-lesson.ts";
 import type { Fact } from "../protocol.ts";
 import type { Observation } from "./report.ts";
 import { pair, physical } from "./targets.ts";
+
+const suitNames: Record<string, string> = { c: "梅花", d: "方块", h: "红桃", s: "黑桃" };
+const spoken = (card: string) => suitNames[card[1]] + card[0];
+export type HandLabel = {
+  id: string;
+  hand: string;
+  display: string;
+  cards: string[];
+  name: string;
+  distinct?: string;
+  distinctName?: string;
+};
 
 // Give the model the relationship between verified entities directly.
 // Do not reconstruct hands from rendered copy, or judge natural language
@@ -11,12 +24,26 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
   const verified = facts.map((f) => f.subject).filter(physical);
   if (prior && kinds.has("previous") && physical(prior)) verified.unshift(prior);
   const hands = [...new Set(verified.map(comboKey))];
-  const labels = hands.map((hand) => {
-    const cards = pair(hand);
+  const labels: HandLabel[] = hands.map((hand, index) => {
+    const display = readingCombo(hand);
+    const cards = pair(display);
     const distinct = cards.filter((c) => !hands.some((other) => other !== hand && pair(other).includes(c)));
-    return { hand, cards, ...(hands.length === 2 && distinct.length === 1 ? { distinct: distinct[0] } : {}) };
+    return {
+      id: "h" + (index + 1),
+      hand,
+      display,
+      cards,
+      name: cards.map(spoken).join(" "),
+      ...(hands.length === 2 && distinct.length === 1
+        ? { distinct: distinct[0], distinctName: spoken(distinct[0]) }
+        : {}),
+    };
   });
   const notes = [];
+  if (labels.length)
+    notes.push(
+      'verifiedHands 是这次核实的实体牌。提到具体牌时，lead 或 explain 用片段数组，如 ["看",{"hand":"h1"},"的阻断作用。"]。只说两手不同的那张时用 {"distinct":"h1"}，仅在该项有 distinct 时可用。由界面填入牌名。核对玩家复述是否和实体一致，别假定他记对了。',
+    );
   if (kinds.has("response"))
     notes.push(
       "所有 response 里的弃牌和跟注都是对手的行动。每手的分母是与这手相容的对手权重，全范围的分母是实际下注后的双方联合权重。权重不是组合个数。若要解释换牌差异，先核对相同下注下两手的分子分母，不凭一手断言具体阻断牌。",
@@ -27,7 +54,7 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     );
   if (kinds.has("paired-policy"))
     notes.push(
-      "两个动作的方向和差额已由程序给出。不重述频率方向。换花色时用 distinct 区分两手，共有的牌不能区分它们。",
+      "两个动作的方向和差额由 paired-policy 给出。多了听牌可能同时改善过牌和下注，不能推断下注更频繁或更合适。讲花色先看共用牌与 distinct，再分清实际混合频率、策略 EV 与两动作的 EV 差。",
     );
   if (kinds.has("previous-actions"))
     notes.push(
@@ -36,6 +63,10 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
   if (kinds.has("physical"))
     notes.push(
       "两次分别对抗相容的对手范围。手牌与牌面一样不保证权益相同。组合在本方的占比不决定该手的条件策略收益。占比已附权重算式，不要复述。讲清为何占比不同不等于每次拿这手的收益不同。",
+    );
+  if (kinds.has("outcomes") && facts.some((f) => f.metric === "eqPct"))
+    notes.push(
+      "当前权益是对当前相容范围按剩余发牌计算的预期底池份额，不以双方最后真的摊牌为条件。摊牌率是按策略走到摊牌的概率。两者的样本和分母不同。",
     );
   if (kinds.has("conditional-payoff"))
     notes.push(

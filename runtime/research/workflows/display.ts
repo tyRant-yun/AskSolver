@@ -5,7 +5,7 @@ import { studyCombo } from "../../../contracts/solver/offline-study.ts";
 import { comboKey } from "../../../src/modules/analysis/workbench-data.ts";
 import { hiddenValues } from "../coach-value-policy.ts";
 import { position, samePosition, type Position } from "../small-model-position.ts";
-import { WorkflowError } from "./model.ts";
+import { WorkflowError, type Audit } from "./model.ts";
 import { sameImmutable } from "../turn-recovery.ts";
 import { openingRequest, openingStatus } from "./presentation.ts";
 import { permitsNavigation } from "./planner.ts";
@@ -15,7 +15,11 @@ import type { Lesson, WorkflowPlan } from "./protocol.ts";
 // The renderer gets one explicit destination. Additional displays are
 // in-answer visualizations from the host registry, never scripted clicks.
 // Ignore any tool arguments, IDs or URLs attached to lesson display hints.
-export async function present(host: WorkflowHost, p: Position, plan: WorkflowPlan, lesson: Lesson) {
+export async function present(host: WorkflowHost, p: Position, plan: WorkflowPlan, lesson: Lesson, audit?: Pick<Audit, "displayIssue">) {
+  const missing = (reason: NonNullable<Audit["displayIssue"]>) => {
+    if (audit) audit.displayIssue = reason;
+    return "unconfirmed" as const;
+  };
   const { policy, q, budget } = host;
   if (!plan.show?.length) return "skipped";
   if (
@@ -25,16 +29,16 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
     policy.ev.access !== "on-demand" ||
     policy.eq.access !== "on-demand"
   )
-    return "unconfirmed";
+    return missing("access");
   const requested = lesson.displays
     .map((_, i) => openingRequest(lesson, i, true, host.sameTarget()))
     .find((req) => req && plan.show!.includes(req.input.panel));
   // A desktop attempt must have a live object from the current teaching
   // service. An unbound/deserialized lesson cannot navigate.
-  if (host.issued && !requested) return "unconfirmed";
+  if (host.issued && !requested) return missing("unbound");
   const kind = plan.show.find((k) => lesson.displays.some((d) => d.kind === k && d.factIds.length));
   const panel = requested?.input.panel ?? presentationPanel.safeParse(kind).data;
-  if (!panel) return "unconfirmed";
+  if (!panel) return missing("target");
   const { studyId, path, seat } = p.id;
   const subject = plan.subjects?.find(
     (s) =>
@@ -52,7 +56,7 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
       ...(panel === "report" ? {} : { seat, ...(specific ? selection : {}) }),
     },
   );
-  if (!target.success || !researchOpAllowed(q, "view.show", target.data)) return "unconfirmed";
+  if (!target.success || !researchOpAllowed(q, "view.show", target.data)) return missing("grant");
   const input = target.data;
   if (
     input.studyId !== studyId ||
@@ -64,9 +68,9 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
       )) ||
     (input.hand && ![p.focus?.hand, ...(plan.subjects ?? [])].includes(input.hand) && subject !== "class")
   )
-    return "unconfirmed";
+    return missing("identity");
   active(host);
-  if (!budget.countSemantic()) return "unconfirmed";
+  if (!budget.countSemantic()) return missing("budget");
   const end = host.latency.begin("tool", "view.show");
   try {
     const result = await host.execute("view.show", target.data, "workflow");
@@ -74,7 +78,7 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
     if (!result.ok) {
       if (result.code === "EVIDENCE_MISMATCH") throw new WorkflowError("stale");
       end("error");
-      return "unconfirmed";
+      return missing("execution");
     }
     // execute only succeeds after the display ACK and a checked view.current.
     // The chance panel has no typed, seated target. Keep its weaker status
@@ -116,11 +120,11 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
     }
     budget.verified("view.show");
     end("ok");
-    return panel === "report" ? "unconfirmed" : "shown";
+    return panel === "report" ? missing("report") : "shown";
   } catch (e) {
     end(host.signal.aborted ? "cancelled" : "error");
     host.guard();
     if (e instanceof WorkflowError) throw e;
-    return "unconfirmed";
+    return missing("execution");
   }
 }

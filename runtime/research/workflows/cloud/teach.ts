@@ -1,5 +1,6 @@
 import type { ValuePolicy } from "../../coach-value-policy.ts";
 import { z } from "zod";
+import type { HandLabel } from "./claims.ts";
 import type { Observation } from "./report.ts";
 import { privateMaterial } from "../model.ts";
 import type { Analysis } from "../protocol.ts";
@@ -12,7 +13,7 @@ export const instruction = [
   "chart 是最有助于理解这道题的首张图，选 frequency 组合频率、action-ev 动作盈亏、contributions 收益来源、equity 权益、chance 发牌、line 到达率、response 对手回应或 range 权重。只选确有读数的一种。无相关图或只讲验证方法时传 null，省略则自动配图。",
   "提交前自行复核每句解释与引用是否一致。事实行由程序显示；推测原因时说明成立条件，避免把相关性讲成因果。不猜测界面操作结果，不宣称打开或执行过任何任务，操作状态只由应用报告。",
   "lead 先解玩家最大的疑惑。若读数本身已完整回答一个子问，相关段落的 explain 可留空。保留至少一段有帮助的解释。每段解释补充读数以外的原因。能从图上读出的动作、大小和差值不要再念一遍。简单核对可以只讲一句，复杂问题把因果链讲清楚。避免总结、兜圈子、空泛提示或主动扩题。尽量一至三段。",
-  "lead 和 explain 只写自然中文，不写数字、花色符号、牌码、编号、表格、链接或界面操作结果。所有数字由代码插入。满频若是舍入且还有微小分支，必须说几乎、接近或约，不可说绝无、一定或全部。范围频率是加权汇总，不能建议某一手直接照全范围的频率打。不要把输入范围当成天然均衡，未确认的策略不能断言最优。只在影响判断时提及局限。",
+  "lead 和 explain 中的文字片段只写自然中文，具体牌名用 verifiedHands 引用，不手写数字、花色符号、牌码、编号、表格、链接或界面操作结果。所有数字由代码插入。满频若是舍入且还有微小分支，必须说几乎、接近或约，不可说绝无、一定或全部。范围频率是加权汇总，不能建议某一手直接照全范围的频率打。不要把输入范围当成天然均衡，未确认的策略不能断言最优。只在影响判断时提及局限。",
   "availability 只说明缺了什么，不能当成读数。如果用户的问题能用方法、机制或比较条件来回答，请说明推理和验证方法。不要用未核实的数字，也不要把缺失当成零。需要额外证据时只在许可内补查。",
   "用户只问策略时，聚焦牌力、价格与对手可继续的牌。能用当前证据解释就解释，缺少对手信息可请求补查，避免说收入来自哪一类跟注等没有验证的归因。",
   "换席时必须区分两边的相容对手范围。相同手牌和牌面不保证权益相等。若两席行动菜单相同，不能用其中一方动作受限解释收益差。局部动作收益与频率矛盾时，不能推测求解目标或原始设置错误。",
@@ -22,13 +23,24 @@ export const instruction = [
 ].join("\n");
 export const extraInstruction =
   '\n如果用户设置先后条件，用已提供的数值先判定是否满足。假如达到门槛且还缺少后半段的证据，要在本轮用 workflow.read 补查。例如拆收益来源用 {"call":"workflow.read","tasks":[{"name":"combo.contributions","subjects":["current"]}]}。没有满足门槛就停止取数并直接解读。若回答确实缺少关键数据且可用以下工具取得，代替 teach 返回 {"call":"workflow.read","tasks":[{"name":"工具","subjects":["current"],"metrics":["ev","eq","actionEv"]}]}。最多两项。可调用 combo.inspect、range.equity、range.lineage、action.response（必须带 action）、combo.contributions、chance.report 或已有工作流。不要重复已查或不可用的数据。无需补查时直接 teach。';
+const alias = z.string().min(2).max(5);
+const token = z.union([z.strictObject({ hand: alias }), z.strictObject({ distinct: alias })]);
+const proseField = (limit: number) =>
+  z.union([
+    z.string().trim().max(limit),
+    z
+      .array(z.union([z.string().max(limit), token]))
+      .min(1)
+      .max(21)
+      .refine((parts) => parts.reduce((n, p) => n + (typeof p === "string" ? p.length : 0), 0) <= limit),
+  ]);
 const answer = z.strictObject({
   call: z.literal("teach"),
   chart: z
     .enum(["frequency", "action-ev", "contributions", "equity", "chance", "range", "line", "response"])
     .nullish()
     .catch(undefined),
-  lead: z.union([z.string().trim().max(320), z.strictObject({ use: z.string().min(2).max(3) })]),
+  lead: z.union([proseField(320), z.strictObject({ use: z.string().min(2).max(3) })]),
   sections: z
     .array(
       z.strictObject({
@@ -36,7 +48,7 @@ const answer = z.strictObject({
           .array(z.string().regex(/^r[1-9]\d?$/))
           .min(1)
           .max(20),
-        explain: z.string().trim().max(840),
+        explain: proseField(840),
       }),
     )
     .min(1)
@@ -86,15 +98,58 @@ export function earlyReadings(rows: Observation[], policy: ValuePolicy) {
     .map((r) => r.text);
 }
 
-export function compose(raw: unknown, rows: Observation[], data: Analysis, policy?: ValuePolicy) {
+// Only the registry of this teaching request can insert card names. Inspect
+// the model's literals together before substituting typed, verified references.
+// No interpretation of the question or parsing of the rendered prose is needed.
+function render(field: z.infer<ReturnType<typeof proseField>>, labels: readonly HandLabel[]) {
+  if (typeof field === "string") return { text: clean(field), links: 0 };
+  const literal = field.filter((p): p is string => typeof p === "string").join("");
+  const parts: string[] = [];
+  let links = 0;
+  for (const part of field) {
+    if (typeof part === "string") {
+      parts.push(part);
+      continue;
+    }
+    const id = "hand" in part ? part.hand : part.distinct;
+    const label = labels.find((h) => h.id === id);
+    const name = "hand" in part ? label?.display : label?.distinctName;
+    if (!name) return;
+    parts.push(name);
+    links++;
+  }
+  return clean(literal) ? { text: parts.join("").trim(), links } : { text: "", links: 0 };
+}
+type Composed = {
+  text: string;
+  taught: boolean;
+  chart?: z.infer<typeof answer>["chart"];
+  handLinks: number;
+  citedLead: boolean;
+};
+export function compose(
+  raw: unknown,
+  rows: Observation[],
+  data: Analysis,
+  policy?: ValuePolicy,
+  labels: readonly HandLabel[] = [],
+): Composed {
   const result = answer.safeParse(raw).data;
   const original = new Map(rows.map((r) => [r.id, r]));
   const used = new Set<string>();
   const paragraphs: string[] = [];
   let added = false;
+  let handLinks = 0,
+    citedLead = false;
   if (result) {
-    const opening = typeof result.lead === "string" ? undefined : original.get(result.lead.use);
-    const title = typeof result.lead === "string" ? clean(result.lead) : opening?.text;
+    const lead = result.lead;
+    const first =
+      typeof lead === "object" && "use" in lead
+        ? { opening: original.get(lead.use), rendered: undefined }
+        : { opening: undefined, rendered: render(lead, labels) };
+    if (!first.opening && !first.rendered) return compose(undefined, rows, data, policy);
+    const { opening, rendered } = first;
+    const title = opening?.text ?? rendered?.text;
     for (const section of result.sections) {
       if (!section.use.every((k) => original.has(k))) continue;
       const facts = section.use.flatMap((k) => {
@@ -103,7 +158,10 @@ export function compose(raw: unknown, rows: Observation[], data: Analysis, polic
         return [original.get(k)!];
       });
       if (!facts.length) continue;
-      const prose = clean(section.explain);
+      const output = render(section.explain, labels);
+      if (!output) return compose(undefined, rows, data, policy);
+      const prose = output.text;
+      handLinks += output.links;
       if (prose) added = true;
       const body = [...facts.filter((f) => f !== opening).map((f) => f.text), prose]
         .filter(Boolean)
@@ -113,7 +171,11 @@ export function compose(raw: unknown, rows: Observation[], data: Analysis, polic
     // A free-standing claim with no valid explanation would look like a
     // verified conclusion even when the model cited an invented result.
     if (title && (added || opening)) {
-      if (opening) used.add(opening.id);
+      if (opening) {
+        used.add(opening.id);
+        citedLead = true;
+      }
+      handLinks += rendered?.links ?? 0;
       paragraphs.unshift(title);
     }
   }
@@ -132,5 +194,5 @@ export function compose(raw: unknown, rows: Observation[], data: Analysis, polic
   const gap = missingNote(data);
   if (gap && !rows.some((r) => r.kind === "availability" && r.text === gap)) paragraphs.push(gap);
   if (!paragraphs.length) paragraphs.push("当前所选位置没有可核实的相关读数，无法据此判断这手的打法。");
-  return { text: paragraphs.join("\n\n"), taught: added, chart: result?.chart };
+  return { text: paragraphs.join("\n\n"), taught: added, chart: result?.chart, handLinks, citedLead };
 }

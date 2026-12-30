@@ -118,6 +118,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       show: batch.panel ? [batch.panel] : [],
     };
     audit.intent = plan.intent;
+    if (batch.panel) audit.panel = batch.panel;
     let data: Analysis = { scopeKey: scope, facts: [], gaps: [], displays: [], status: "ok" };
     async function run(target: Batch, more = false) {
       if (!budget.countToolRound()) throw new WorkflowError("budget");
@@ -155,6 +156,10 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     const allFacts = () => reconciled(data);
     const project = () => observations(allFacts(), p, batch, priorEvidence);
     let rows = project();
+    // Aliases have the lifetime of a single teaching request. A supplement
+    // can add new subjects, so reissue them from the reconciled facts.
+    let labels: ReturnType<typeof explanationScope>["labels"] = [];
+    const composeTurn = (value: unknown) => compose(value, rows, data, policy, labels);
     let raw: unknown;
     let readError: Need["reason"] | undefined;
     const teach = async (allowMore: boolean, repair = false) => {
@@ -176,7 +181,9 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         if (!sources.has(source)) sources.set(source, sources.size + 1);
         return [[f.subject, f.metric, f.action ?? null, f.value, f.unit, f.source.op, sources.get(source)]];
       });
-      const { labels, notes } = explanationScope(rows, allFacts().facts, priorEvidence?.combo);
+      const scope = explanationScope(rows, allFacts().facts, priorEvidence?.combo);
+      labels = scope.labels;
+      const notes = scope.notes;
       const payload = {
         ...(labels.length ? { verifiedHands: labels } : {}),
         ...(notes.length ? { limits: notes } : {}),
@@ -200,7 +207,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         instruction +
         (allowMore ? extraInstruction : "") +
         (repair
-          ? "\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。确保每个指代符合 verifiedHands 和 limits。改用原手和另一手，不写花色、牌码、数字或声称操作。"
+          ? "\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。确保每个指代符合 verifiedHands 和 limits。具体手牌只用本次 verifiedHands 的真实 id，或用原手、另一手。不要自写牌码、数字或声称操作。"
           : "") +
         (!policy.eq.show ? "\n本次排除了权益，不要提供或请求权益数据。" : "") +
         (!policy.ev.show ? "\n本次排除了收益，不要提供或请求行动与策略收益。" : "");
@@ -262,7 +269,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
             }
           if (budget.canSynthesize()) raw = await teach(false);
           reads.check();
-        } else if (more && !compose(raw, rows, data, policy).taught && budget.canSynthesize()) {
+        } else if (more && !composeTurn(raw).taught && budget.canSynthesize()) {
           // The failed explanation is discarded. Use only verified facts
           // in the repair; no side effect or solver read is repeated.
           audit.repaired = true;
@@ -283,7 +290,9 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     if (host.incompleteRange?.() && !data.gaps.some((g) => g.reason === "RANGE_EVIDENCE_INCOMPLETE"))
       data.gaps.push({ metric: "coverage", reason: "RANGE_EVIDENCE_INCOMPLETE" });
     if (batch.previous && !old) data.gaps.push({ metric: "previous", reason: "PREVIOUS_EVIDENCE_MISSING" });
-    const composed = compose(raw, rows, data, policy);
+    const composed = composeTurn(raw);
+    audit.handLinks = composed.handLinks;
+    audit.citedLead = composed.citedLead;
     if (!composed.taught) {
       audit.fallback ??= "lesson";
       budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");
@@ -333,7 +342,12 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       q.turn,
       method && !composed.chart ? null : composed.chart,
     );
-    const display = lesson ? await present(host, p, plan, lesson) : batch.panel ? "unconfirmed" : "skipped";
+    if (batch.panel && !lesson) audit.displayIssue = "lesson";
+    const display = lesson
+      ? await present(host, p, plan, lesson, audit)
+      : batch.panel
+        ? "unconfirmed"
+        : "skipped";
     host.guard();
     audit.display = display;
     if (display === "unconfirmed") {

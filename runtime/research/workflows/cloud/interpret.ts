@@ -16,12 +16,25 @@ import {
 } from "./plan.ts";
 import { quoted, resolveTargets, targetProblem } from "./targets.ts";
 
-const catalog = {
+// Advertise only pages for which the lesson projector can produce a
+// destination. The catalog is not a permission grant. The exact source,
+// selected entity, user quote and renderer receipt are checked separately.
+export function panelSources(p: Position) {
+  const sources: Partial<Record<(typeof presentationPanel.options)[number], string>> = {};
+  if (p.id.kind === "decision") {
+    sources.strategy = "strategy.compare";
+    if (p.id.board.length >= 4) sources.ev = "ev.contributions";
+    if (p.id.actor === p.id.seat) sources.ranges = "equity.distribution";
+  }
+  if (p.id.kind === "chance") sources.report = "chance.compare";
+  sources.lineage = "line.explain";
+  return sources;
+}
+const tools = {
   name: methods,
   metrics: metric.options,
   access: access.options,
   layout: ["inline", "text"],
-  panel: [null, ...presentationPanel.options],
   subjects: ["current", "class", "range", "references[].value"],
 };
 const fields = new Set([
@@ -148,6 +161,8 @@ export async function interpret(host: WorkflowHost, start: Position, audit: Audi
     ...planPacket(q, start, resolveTargets("", start), priorFor(start, host, prior)),
     lastRequest: priorRequest(start, host, prior),
   };
+  const panelFrom = host.session ? panelSources(start) : {};
+  const catalog = { ...tools, panel: [null, ...Object.keys(panelFrom)], panelFrom };
   const args = { ...packet, catalog, ...(q.selection?.combo ? { fixedCombo: q.selection.combo } : {}) };
   const raw = await cloudJSON(host, audit, planInstructions, args, false);
   active(host);

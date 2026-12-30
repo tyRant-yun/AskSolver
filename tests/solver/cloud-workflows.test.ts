@@ -4,6 +4,7 @@ import type { StudyNode } from "../../contracts/solver/offline-study.ts";
 import { bindPrevious, withReachHint, type Anchor } from "../../runtime/research/workflows/cloud/context.ts";
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { readingCombo } from "../../contracts/research-lesson.ts";
+import { panelSources } from "../../runtime/research/workflows/cloud/interpret.ts";
 import { explanationScope } from "../../runtime/research/workflows/cloud/claims.ts";
 import { heldPct } from "../../runtime/research/deal-claims.ts";
 // The model transport alone is replaced with an in-process fixture. The
@@ -847,7 +848,99 @@ test("two physical hands on the same binary menu get code-derived frequency dire
     ["Qh", "Qd"],
   );
   assert.ok(scope.notes.length > 0);
+  assert.deepEqual(
+    scope.labels.map((x) => [x.id, x.name, x.distinctName]),
+    [
+      ["h1", "红桃Q 梅花4", "红桃Q"],
+      ["h2", "方块Q 梅花4", "方块Q"],
+    ],
+  );
+  const linked = compose(
+    {
+      call: "teach",
+      lead: { use: pair!.id },
+      sections: [
+        {
+          use: [pair!.id],
+          explain: ["原来是", { distinct: "h1" }, "。换成", { hand: "h2" }, "多了一条听花路线。"],
+        },
+      ],
+    },
+    rows,
+    data,
+    undefined,
+    scope.labels,
+  );
+  assert.ok(linked.taught && linked.citedLead);
+  assert.equal(linked.handLinks, 2);
+  assert.ok(linked.text.includes("原来是红桃Q。换成Qd4c多了一条听花路线。"));
+  assert.equal(linked.text.split(pair!.text).length, 2);
+  for (const partial of [
+    [{ hand: "h9" }, "凭空多出一手。"],
+    ["编造 999%", { hand: "h2" }],
+    ["<div>", { distinct: "h1" }],
+  ]) {
+    const failed = compose(
+      { call: "teach", lead: "凭空的结论。", sections: [{ use: [pair!.id], explain: partial }] },
+      rows,
+      data,
+      undefined,
+      scope.labels,
+    );
+    assert.equal(failed.taught, false);
+    assert.ok(failed.text.includes(pair!.text));
+    assert.doesNotMatch(failed.text, /凭空|999|<div>/);
+  }
+  const third = explanationScope(rows, [...data.facts, fact("4cQs", "check", 20)]);
+  assert.ok(!third.labels.some((x) => x.distinctName));
+  const wrong = compose(
+    { ...teach, lead: ["手里的", { distinct: "h1" }, "。"] },
+    rows,
+    data,
+    undefined,
+    third.labels,
+  );
+  assert.equal(wrong.taught, false);
+  const off = observations(
+    data,
+    { ...here, focus: { ...here.focus!, combo: "8d7c" } },
+    {
+      passes: [{ plan: { intent: "values.compare" }, values: { ev: true, eq: false } }],
+      previous: false,
+    },
+  ).find((r) => r.kind === "paired-policy");
+  assert.ok(off?.text.includes("少 6.25 个百分点") && !off.text.includes("原手"));
 });
+
+test("panel suggestions name a bound source without offering unsupported or unrelated pages", () => {
+  assert.deepEqual(panelSources(here), {
+    strategy: "strategy.compare",
+    ev: "ev.contributions",
+    ranges: "equity.distribution",
+    lineage: "line.explain",
+  });
+  assert.equal(panelSources({ ...here, id: { ...here.id, kind: "chance" } }).report, "chance.compare");
+  assert.equal(panelSources({ ...here, id: { ...here.id, kind: "chance" } }).ev, undefined);
+  assert.equal(panelSources({ ...here, id: { ...here.id, board: here.id.board.slice(0, 3) } }).ev, undefined);
+  assert.equal(panelSources({ ...here, id: { ...here.id, seat: 1 } }).ranges, undefined);
+});
+
+test("an invented hand link triggers a teaching repair without repeating the solver read", () =>
+  trial(async ({ ask, sent }) => {
+    const task = plan({ ...strategy, subjects: ["current"] });
+    const explain = (id: string) => ({
+      ...teach,
+      sections: [{ use: ["r1"], explain: ["以", { hand: id }, "为例，看各个行动的比例。"] }],
+    });
+    const reply = await ask([task, explain("h7"), explain("h1")]);
+    assert.equal(sent.length, 3);
+    assert.equal(reply.trace?.budget?.toolRounds, 1);
+    assert.equal(reply.trace?.budget?.status, "complete");
+    const label = JSON.parse(sent[2]).verifiedHands[0];
+    assert.equal(label.id, "h1");
+    assert.ok(reply.answer.includes("以" + label.display + "为例"));
+    assert.ok(!reply.answer.includes("h7"));
+  }));
 
 test("the model owns the meaning of the same utterance, including negation, layout and data scope", () =>
   trial(async ({ ask, fixture, sent }) => {
