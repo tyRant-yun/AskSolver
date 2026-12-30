@@ -1043,8 +1043,44 @@ test("a misbound subject can be corrected before any actual lookup, not guessed 
     assert.equal(a.trace?.budget?.status, "complete");
     assert.equal(a.trace?.budget?.toolRounds, 1);
     assert.equal(JSON.parse(sent[1]).repair.issue, "subject");
+    assert.deepEqual(JSON.parse(sent[1]).repair.fields, ["tasks.0.subjects.0"]);
     assert.ok(!sent[1].includes("unbound"));
     assert.equal(JSON.parse(sent[2]).checked[0].intent, "strategy.compare");
+  }));
+
+test("a repair identifies the offending argument without replaying it or choosing a replacement", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    const bad = plan({ ...strategy, subjects: ["current", "private-item"] });
+    const clarified = { call: "clarify", reason: "subject" };
+    const a = await ask([bad, clarified], { question: "比较我提到的两手。" });
+    const fix = JSON.parse(sent[1]).repair;
+    assert.deepEqual(fix.fields, ["tasks.0.subjects.1"]);
+    assert.ok(!sent[1].includes("private-item"));
+    assert.equal(fix.priorRead, undefined);
+    assert.equal(a.trace?.budget?.toolRounds, 0);
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+  }));
+
+test("the planner can explicitly choose the previous selected reading after a binding failure", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    fixture.state.allowValues = true;
+    const original = await ask([plan(strategy, values), teach]);
+    const retry = await ask(
+      [plan({ ...values, subjects: ["current", "unbound"] }), { ...plan(values), previous: true }, teach],
+      {
+        history: [{ question, answer: "RAW_ANSWER", context: original.context }],
+        focus: { ...focus, combo: "7s6s" },
+        question: "还是刚才的比较，但我现在换了牌。",
+      },
+    );
+    const blueprint = { topLevel: { previous: true }, task: { subjects: ["current"] } };
+    assert.deepEqual(JSON.parse(sent[0]).catalog.compareSelectedReadings, blueprint);
+    const fix = JSON.parse(sent[1]).repair;
+    assert.deepEqual(fix.fields, ["tasks.0.subjects.1"]);
+    assert.deepEqual(fix.priorRead, blueprint);
+    assert.equal(retry.trace?.budget?.status, "complete");
+    assert.equal(retry.trace?.budget?.toolRounds, 1);
+    assert.match(retry.answer, /从 .* 到 /);
   }));
 
 test("mentioning a later street in passing cannot veto the model's bound selection", () =>

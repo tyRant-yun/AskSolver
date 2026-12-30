@@ -62,7 +62,7 @@ const help = {
   reference:
     "新对象须由本轮原文连续片段绑定。lastRequest.reusableHands 中的手牌可直接填入 subjects，无须重引。已在 current.board 的牌不能作为手牌或下一张发牌。检查引用、花色及实体牌是否重复。",
   subject:
-    "对象无法绑定到本次选择。用 current、class、range 或 references 中对应的完整实体，不为举例或排除的对象取数。",
+    '对象无法绑定。核对 repair.fields 和 current。当前选牌用 current。对照上轮已选手牌的读数且 previous 可用时，只传 subjects:["current"] 和顶层 previous:true，不把旧手再列入 subjects。重新查询另一手时需有本轮 references 或 lastRequest.reusableHands 依据。保留玩家要比较的对象，缺少绑定就澄清。',
   previous: "当前没有可直接使用的上轮对象，或缺少本轮查询项。上轮只能用于比对，不可代替本轮取数。",
   position: "查看席与目标行动席不一致，不能将两者的策略当成同一席。",
   scope: "此操作不可执行。仅使用所列研究工具，不能更改授权。没有本轮原文依据时不能请求切换面板。",
@@ -136,14 +136,9 @@ function check(raw: unknown, host: WorkflowHost, previous?: Anchor, boundary?: R
   );
   if (targets.invalid)
     return repair("reference", { blocked: targets.blocked, detail: targetProblem(targets) });
+  const bound = bindPrevious(choice, old, targets.current);
   try {
-    const batch = compile(
-      bindPrevious(choice, old, targets.current),
-      withReachHint(p, old),
-      q,
-      targets,
-      !!old,
-    );
+    const batch = compile(bound, withReachHint(p, old), q, targets, !!old);
     return {
       kind: "ready",
       batch,
@@ -155,7 +150,13 @@ function check(raw: unknown, host: WorkflowHost, previous?: Anchor, boundary?: R
       mode: choice.access,
     } as const;
   } catch (error) {
-    if (error instanceof Need) return repair(error.reason);
+    if (error instanceof Need) {
+      // Only forward host-generated paths. If folding a prior read changed
+      // task indices, do not point at a different entry in the model's plan.
+      const unchanged =
+        bound.tasks?.length === choice.tasks?.length && bound.tasks?.every((t, i) => t === choice.tasks?.[i]);
+      return repair(error.reason, { fields: error.field ? [unchanged ? error.field : "tasks"] : undefined });
+    }
     throw error;
   }
 }
@@ -168,7 +169,14 @@ export async function interpret(host: WorkflowHost, start: Position, audit: Audi
     lastRequest: priorRequest(start, host, prior),
   };
   const panelFrom = host.session ? panelSources(start) : {};
-  const catalog = { ...tools, panel: [null, ...Object.keys(panelFrom)], panelFrom };
+  const catalog = {
+    ...tools,
+    ...(packet.previous?.combo && packet.current.combo && packet.previous.available.length
+      ? { compareSelectedReadings: { topLevel: { previous: true }, task: { subjects: ["current"] } } }
+      : {}),
+    panel: [null, ...Object.keys(panelFrom)],
+    panelFrom,
+  };
   const args = { ...packet, catalog, ...(q.selection?.combo ? { fixedCombo: q.selection.combo } : {}) };
   const raw = await cloudJSON(host, audit, planInstructions, args, false);
   active(host);
@@ -185,6 +193,9 @@ export async function interpret(host: WorkflowHost, start: Position, audit: Audi
         fields: first.fields,
         blocked: first.blocked,
         help: help[first.issue],
+        ...(first.issue === "subject" && packet.previous?.combo && boundary.access === "standard"
+          ? { priorRead: catalog.compareSelectedReadings }
+          : {}),
         boundary,
       };
       const fixed = await cloudJSON(
