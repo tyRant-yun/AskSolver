@@ -1,0 +1,185 @@
+// The model transport alone is replaced with an in-process fixture. The
+// shipped research endpoint, policy, reader and evidence projector are real.
+import assert from "node:assert/strict";
+import test from "node:test";
+import {randomUUID} from "node:crypto";
+import {once} from "node:events";
+import {mkdtemp,realpath,rm} from "node:fs/promises";
+import {basename,dirname,join} from "node:path";
+import {tmpdir} from "node:os";
+import { outcome,askAgent } from "../../contracts/research-agent.ts";
+import { lessonProjection, validLesson, sameLessonPosition } from "../../contracts/research-lesson.ts";
+import { startRuntime } from "../../runtime/server.ts";
+import { focus, studyId, syntheticStudy } from "./local-harness-fixture.ts";
+import { compile,Need } from "../../runtime/research/workflows/cloud/plan.ts";
+import { allowsPanel,resolveTargets } from "../../runtime/research/workflows/cloud/targets.ts";
+import { observations,reconciled } from "../../runtime/research/workflows/cloud/report.ts";
+import { compose } from "../../runtime/research/workflows/cloud/teach.ts";
+import type {Position} from "../../runtime/research/small-model-position.ts";
+import type {Analysis,Fact} from "../../runtime/research/workflows/protocol.ts";
+
+const key="unit_test_no_credential_"+randomUUID();
+const config={provider:"deepseek",model:"deepseek-v4-flash",key,reasoning:"high",researchMode:"verified",
+  maxModelRequests:5,maxToolRounds:4,maxOutputTokens:8192};
+const question="这手和整体的过牌、下注频率有多大差别？";
+const strategy={name:"strategy.compare",subjects:["current","range"],metrics:["frequency"]};
+const values={name:"values.compare",subjects:["current"],metrics:["actionEv","ev","eq"]};
+const plan=(...tasks:unknown[])=>({call:"workflow.run",tasks});
+const teach={call:"teach",lead:"看这手和整体的选择。",chart:"frequency",
+  sections:[{use:["r1"],explain:"范围频率按到达权重汇总，不能拿平均值代替选中的组合。"}]};
+const until=(content:unknown)=>new Response(JSON.stringify({
+  choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(content)}}],
+  usage:{prompt_tokens:200,completion_tokens:70,total_tokens:270}
+}),{status:200,headers:{"content-type":"application/json"}});
+
+async function trial(fn:(ctx:Awaited<ReturnType<typeof create>>)=>Promise<void>){
+  const temp=await realpath(tmpdir()),directory=await mkdtemp(join(temp,"asksolver-verified-"));
+  const real=globalThis.fetch;
+  const app=startRuntime({directory,workspaceId:"cloud-workflow-fixture",port:0,disableFixedReference:true});
+  async function create(){
+    const fixture=syntheticStudy();
+    Object.assign(app.service.real.offlineStudies,fixture.host);
+    await once(app.server,"listening");
+    const a=app.server.address();assert.ok(a&&typeof a!=="string");
+    const origin="http://127.0.0.1:"+a.port;
+    const {token}=await (await real(origin+"/api/analysis/session",{headers:{origin}})).json() as {token:string};
+    const conversation=randomUUID();
+    const sent:string[]=[];
+    const queue:unknown[]=[];
+    globalThis.fetch=async (url,init)=>{
+      // No provider traffic, including when an assertion or the test fails.
+      assert.match(String(url),/^https:\/\/api\.deepseek\.com\/(?:v1\/)?chat\/completions$/);
+      const request=JSON.parse(String(init?.body));
+      assert.equal(request.response_format.type,"json_object");
+      assert.equal(request.tools,undefined);
+      assert.ok(request.max_tokens>2048);
+      assert.ok(!String(init?.body).includes(key));
+      assert.ok(!String(init?.body).includes(studyId));
+      assert.ok(!String(init?.body).includes("RAW_ANSWER"));
+      sent.push(request.messages.at(-1).content);
+      const r=queue.shift();
+      return r instanceof Response?r:r?until(r):new Response("",{status:500});
+    };
+    const ask=async (steps:unknown[],changes:Record<string,unknown>={},chat=conversation)=>{
+      queue.splice(0,queue.length,...steps);
+      sent.length=0;
+      const q=askAgent.parse({turn:randomUUID(),question,history:[],focus,config,...changes});
+      const response=await real(origin+"/api/research/agent",{method:"POST",
+        headers:{"content-type":"application/json","x-riverline-session":token,origin},
+        body:JSON.stringify({action:"start-turn",conversation:chat,request:q}),
+        signal:AbortSignal.timeout(10000)});
+      assert.equal(response.status,200);
+      const events=(await response.text()).trim().split("\n").map(e=>JSON.parse(e));
+      assert.equal(events.some(e=>e.type==="error"),false,events.find(e=>e.type==="error")?.message);
+      assert.equal(events.some(e=>e.type==="display"),false);
+      const result=outcome.parse(events.find(e=>e.type==="done")?.result);
+      assert.ok(!JSON.stringify(result).includes(key));
+      return result;
+    };
+    return {ask,fixture,sent};
+  }
+  try{await fn(await create())}finally{
+    globalThis.fetch=real;
+    await app.close();
+    assert.equal(dirname(directory),temp);
+    assert.ok(basename(directory).startsWith("asksolver-verified-"));
+    await rm(directory,{recursive:true,force:true,maxRetries:3});
+  }
+}
+
+test("the official model chooses a workflow and an evidence-backed chart, never the values",()=>
+  trial(async({ask,sent})=>{
+    const out=await ask([plan(strategy),teach]);
+    assert.equal(sent.length,2);
+    assert.match(out.answer,/30%/);
+    assert.match(out.answer,/65%/);
+    assert.equal(out.trace?.budget?.status,"complete");
+    assert.equal(out.lesson?.layout,"guided");
+    assert.ok(out.lesson&&validLesson(out.lesson,out.trace));
+    assert.equal(lessonProjection(out.lesson).cards[0].kind,"frequency");
+    const packet=JSON.parse(sent[1]);
+    assert.ok(packet.quantities.length>=4);
+    assert.ok(packet.evidence.every((e:{id:string})=>/^r\d+$/.test(e.id)));
+    assert.ok(!sameLessonPosition(out.lesson.focus,{...focus,combo:"7s6s"}));
+    const copy=structuredClone(out.lesson);
+    copy.rows[0].receipt="0".repeat(64);
+    assert.equal(validLesson(copy,out.trace),false);
+  }));
+
+test("one bounded read can obtain action values, duplicate calls stay deduplicated",()=>
+  trial(async({ask,sent,fixture})=>{
+    fixture.state.allowValues=true;
+    const step={...values,name:"combo.inspect"};
+    const out=await ask([plan(strategy),{call:"workflow.read",tasks:[step,step]},teach],
+      {question:"比较这手和范围的策略，再看这手每个动作的价值。"});
+    assert.equal(sent.length,3);
+    assert.match(out.answer,/1\.2 bb/);
+    assert.equal(out.trace?.events.filter(e=>e.operation==="combo.inspect"&&e.status==="ok").length,1);
+    assert.ok(JSON.parse(sent[2]).quantities.some((a:unknown[])=>a[1]==="actionEvBb"));
+  }));
+
+test("untrusted subjects, prohibited values, chart instructions and forged digits fail closed",()=>
+  trial(async({ask,fixture,sent})=>{
+    const bad=await ask([plan({...values,subjects:["AsAh"]}),teach]);
+    assert.equal(bad.trace?.budget?.status,"partial");
+    assert.equal(sent.length,1);
+    assert.ok(!fixture.reads.some(r=>r.includeValues));
+    const denied=await ask([{...plan(strategy,values),panel:"ev"},
+      {call:"teach",lead:"已打开 EV 构成。",sections:[{use:["r1"],explain:"权益 999%，建议直接提交。"}]}],
+      {question:"不要切换界面，只看这手频率，不读取也不计算 EV 和 EQ。"});
+    assert.doesNotMatch(denied.answer,/999|已打开|workflow|JSON/u);
+    assert.ok(!fixture.reads.some(r=>r.includeValues));
+    assert.equal(denied.proposal,undefined);
+    const failure=await ask([new Response("",{status:401}),plan(strategy),teach]);
+    assert.equal(failure.trace?.budget?.status,"partial");
+    assert.equal(sent.length,1);
+  }));
+
+test("history is not data, and a changed archive fails verification",()=>
+  trial(async({ask,fixture,sent})=>{
+    fixture.state.allowValues=true;
+    const first=await ask([plan(values),teach]);
+    const history=[{question,answer:"RAW_ANSWER 9753",context:first.context}];
+    const change={history,focus:{...focus,combo:"7s6s"},question:"上一手和现在的权益分别是多少？"};
+    const next=await ask([{...plan(values),previous:true},teach],change);
+    assert.ok(JSON.parse(sent[0]).previous);
+    assert.match(next.answer,/从 .* 到 /);
+    assert.doesNotMatch(next.answer,/9753/);
+    await ask([{...plan(values),previous:true},teach],change,randomUUID());
+    assert.equal(JSON.parse(sent[0]).previous,null);
+    fixture.state.changeContextAfter=fixture.reads.length+1;
+    const changed=await ask([plan(strategy),teach]);
+    assert.equal(changed.trace?.budget?.status,"partial");
+    assert.equal(changed.lesson,undefined);
+    assert.doesNotMatch(changed.answer,/30%|65%/);
+  }));
+
+const here={id:{kind:"decision",board:["Jh","9d","2d","4d"],actions:["check","bet-to:132"],seat:0,actor:0},
+  view:{potBb:4,callBb:null},focus:{...focus,combo:"Qh4c",hand:"Q4o"}} as unknown as Position;
+test("alternatives are resolved using the user's actual suits, not model-generated holdings",()=>{
+  const q=askAgent.parse({turn:randomUUID(),question:"留在这条线，Q换成方块再对照",history:[],focus:here.focus,config});
+  const t=resolveTargets(q.question,here);
+  assert.deepEqual(t.combos,["4cQd"]);
+  const c=compile({call:"workflow.run",tasks:[{name:"values.compare",subjects:["current","Qd4c"]}]},here,q,t,false);
+  assert.equal(c.passes.length,2);
+  assert.throws(()=>compile({call:"workflow.run",tasks:[{name:"values.compare",subjects:["Qh4c","Qc4c"]}]},here,q,t,false),Need);
+  assert.ok(resolveTargets("比较 Qd4d",here).invalid);
+  assert.ok(resolveTargets("Q 换成方块",{...here,focus:{...focus,combo:"QhQs"}}).invalid);
+  assert.ok(!allowsPanel("我过了，切到后面也点了同样两张。"));
+  assert.ok(!allowsPanel("先别切换工作台，只看数据。"));
+  assert.ok(allowsPanel("把能看出钱分到哪儿的页面给我摆出来"));
+});
+
+test("numeric conflicts invalidate a comparison, not just its duplicate row",()=>{
+  const a:Fact={id:"f1",metric:"eqPct",subject:"Qh4c",scopeKey:"s",value:33,unit:"pct",source:{op:"view.current",path:"row.eq"}};
+  const data:Analysis={scopeKey:"s",status:"ok",gaps:[],displays:[],facts:[a,{...a,id:"f2",subject:"4cQh"}]};
+  assert.equal(reconciled(data).facts.length,1);
+  data.facts[1].value=10;
+  assert.throws(()=>reconciled(data));
+  data.facts=[a];
+  const rows=observations(data,here,{passes:[{plan:{intent:"values.compare"},values:{ev:false,eq:true}}],previous:false});
+  const composed=compose({call:"teach",lead:"虚构 55%",sections:[{use:["r77"],explain:"假数据"}]},rows,data);
+  assert.match(composed.text,/33%/);
+  assert.doesNotMatch(composed.text,/55%|假数据/);
+  assert.equal(composed.taught,false);
+});

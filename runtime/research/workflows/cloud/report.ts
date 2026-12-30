@@ -103,6 +103,7 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
   for(const name of primary){
     const local=subjectFacts(facts,name);
     const group=local.filter(f=>f.source.op!=="action.response");
+    if(!group.some(f=>["frequencyPct","eqPct","evBb","actionEvBb","sharePct"].includes(f.metric)))continue;
     const combo=physical(name);
     const current=combo && comboKey(name)===selected;
     const shape=combo?geometry(name,board):undefined;
@@ -185,14 +186,23 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
     include("difference",x.ev===y.ev?"两手策略 EV 相同。":x.name+" 的策略 EV 比 "+y.name+" 高 "+chips(x.ev-y.ev)+"。");
   }
   const points=facts.filter(f=>f.metric==="equityPercentilePct");
-  if(points.length)include("curve","按相容到达权重排序，"+points.map(f=>f.action!.toUpperCase()+" 为 "+pct(Number(f.value))).join("，")+"。");
-  const bins=facts.filter(f=>f.metric==="equityBinSharePct"&&Number(f.value)>0);
-  if(bins.length)include("bins","有权重的权益区间为 "+bins.map(f=>f.action+" 占 "+pct(Number(f.value))).join("、")+"。",false);
+  if(points.length)include("curve","把有权重的组合按权益从低到高排列，按相容到达权重累加。"+
+    points.map(f=>f.action!.toUpperCase()+" 为 "+pct(Number(f.value))).join("，")+"。"+
+    (new Set(points.map(f=>f.value)).size<points.length?"相同分位读数可能来自同一权益值上集中的权重。":""));
+  const bins=facts.filter(f=>f.metric==="equityBinSharePct"&&Number(f.value)>0).sort((a,b)=>Number(b.value)-Number(a.value));
+  if(bins.length)include("bins","按权重最大的几个权益区间看，"+bins.slice(0,3).map(f=>f.action+" 占 "+pct(Number(f.value))).join("、")+"。",false);
   const deal=facts.filter(f=>f.metric==="absoluteReachPct").at(-1);
   const line=facts.find(f=>f.metric==="actionLineReachPct");
   if(deal)include("line","自研究根节点到此处的绝对到达率为 "+pct(Number(deal.value))+"（含发牌）。");
   if(line)include("line","在已知公共牌的条件下，这条行动线的到达率为 "+pct(Number(line.value))+"。");
-  const response=facts.filter(f=>f.metric==="responsePct");
-  if(response.length)include("response","面对实际下注范围，对手回应为 "+response.map(f=>move(f.action!,facts)+" "+pct(Number(f.value))).join("、")+"。");
+  const responses=facts.filter(f=>f.metric==="responsePct");
+  const choices=facts.filter(f=>f.metric==="responseCoveragePct"&&f.action);
+  for(const bet of choices){
+    const group=responses.filter(r=>r.subject===bet.subject&&r.source.ref===bet.source.ref);
+    if(!group.length)continue;
+    include("response",who(bet.subject)+" 实际"+move(bet.action!,facts)+"时，在与其相容的对手范围内，"+
+      group.map(f=>move(f.action!,[])+" "+pct(Number(f.value))).join("、")+
+      "（覆盖 "+pct(Number(bet.value))+"）。");
+  }
   return rows;
 }

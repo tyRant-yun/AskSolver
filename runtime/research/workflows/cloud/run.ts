@@ -111,6 +111,10 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
       return done.size>count;
     }
     await run(batch);
+    // A method question is answered by describing the necessary control.
+    // It does not ask for a payoff estimate. A measured effect still needs
+    // an authenticated paired solution and is marked missing without one.
+    if(batch.methodOnly)data.gaps=data.gaps.filter(g=>g.reason!=="PAIRED_SOLUTION_REQUIRED");
     const priorEvidence=batch.previous?old:undefined;
     const allFacts=()=>reconciled(data);
     const project=()=>observations(allFacts(),p,batch,priorEvidence);

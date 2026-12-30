@@ -21,6 +21,7 @@ export const proposal = z.strictObject({
   call:z.enum(["workflow.run","agent","clarify"]),
   tasks:z.array(parameters).max(5).optional(),
   previous:z.boolean().optional(),
+  purpose:z.enum(["method","measure"]).optional(),
   panel:presentationPanel.nullable().optional(),
   reason:z.enum(["subject","street","action","position","previous","scope"]).optional()
 });
@@ -29,7 +30,7 @@ export const supplement = z.strictObject({
 });
 export type Planned = z.infer<typeof proposal>;
 export type Pass = {plan:WorkflowPlan; values:{ev:boolean;eq:boolean}};
-export type Batch = {passes:Pass[]; previous:boolean; panel?:z.infer<typeof presentationPanel>};
+export type Batch = {passes:Pass[]; previous:boolean; methodOnly?:boolean; panel?:z.infer<typeof presentationPanel>};
 export class Need extends Error {
   constructor(readonly reason: NonNullable<Planned["reason"]>){super(reason)}
 }
@@ -91,6 +92,9 @@ export function compile(
     if(task.name==="combo.inspect"&&subjects.some(v=>!physical(v)))throw new Need("subject");
     if(name==="ev.contributions" && subjects.some(v=>handClass.safeParse(v).success))throw new Need("subject");
     let metrics=unique(task.metrics??[]);
+    if(task.name==="action.response")metrics=["response"];
+    if(name==="line.explain" && action && name!==task.name && task.name!=="action.response")
+      throw new Need("action");
     // A routine values read on a selected, already valued combo bundles EQ,
     // mixed EV and action EV without an extra lookup. Keep EQ-only reads
     // cheap and never expand a restricted request at the service boundary.
@@ -115,13 +119,27 @@ export function compile(
       for(const who of subjects)add(name,[who],metrics,action);
     }else add(name,subjects,metrics,action);
   }
+  // Outcome accounting and showdown equity answer different questions.
+  // A selected combo's report is the default companion for outcome studies.
+  // Reuse any explicit value pass and never expand a supplemental read.
+  if(!follow)for(const pass of [...passes]){
+    if(pass.plan.intent!=="ev.contributions")continue;
+    const who=pass.plan.subjects?.[0];
+    if(!who||!physical(who))continue;
+    const value=passes.find(x=>x.plan.intent==="values.compare"&&x.plan.subjects?.[0]===who);
+    if(value){
+      value.values.eq=true;
+      value.plan.metrics=unique([...(value.plan.metrics??[]),"eq"]);
+    }else if(passes.length<8)add("values.compare",[who],["eq","ev"]);
+  }
   if(!follow){
     const all=passes.flatMap(x=>x.plan.subjects??[]);
     for(const c of t.combos)if(!all.some(x=>physical(x)&&comboKey(x)===comboKey(c)))throw new Need("subject");
     if(t.deals.length && !passes.some(v=>v.plan.intent==="chance.compare"))throw new Need("street");
   }
   const panel=!follow && input.panel && allowsPanel(q.question)?input.panel:undefined;
-  return {passes,previous:!!input.previous,panel};
+  const methodOnly=input.purpose==="method" && passes.some(v=>v.plan.intent==="counterfactual.preview");
+  return {passes,previous:!!input.previous,methodOnly,panel};
 }
 
 export const planInstructions = [
@@ -129,7 +147,7 @@ export const planInstructions = [
   '{"call":"workflow.run","tasks":[{"name":"values.compare","subjects":["current"],"metrics":["actionEv"]}],"previous":false,"panel":null}。只用这些字段，tasks 一至五项。优先最少必要任务。',
   "subjects 只可取 current 所选、class 所选牌类、range 行动方范围、targets 中的实体/牌类。问多手就一起传，替换花色的对照含 current 和替换后的实体。问手牌和范围，两者分清。metrics 只可用下列英文词。不需要的字段省略。",
   "strategy.compare 选 frequency 行动频率或 share 在本方范围里的占比。values.compare 选 eq 权益、ev 策略收益、actionEv 各动作收益和差、price 跟注价格。actionEv 同时给 eq、ev、frequency，其它价值也附频率。少拿多少、值得、亏、弃错、接不接都用 actionEv。解释打法优先查这手的 actionEv 及范围 frequency。",
-  "ev.contributions 拆解结局的发生率与加权收益，选 current 或 range，省略 metrics。equity.distribution 权益曲线，选 range。line.explain 追溯到达，若问下注后对手回应，另传 action 为菜单下注或加注 ID。counterfactual.preview 只讨论未重解的假设。以上均可省略 metrics。",
+  "ev.contributions 拆解结局的发生率与加权收益，选 current 或 range，省略 metrics。equity.distribution 权益曲线，选 range。line.explain 追溯到达，若问下注后对手回应，另传 action 为菜单下注或加注 ID。counterfactual.preview 只讨论未重解的假设。明确只问实验设计、验证办法时在顶层填 purpose 为 method。索取实际量化影响时省略，不能假设已做重解。以上均可省略 metrics。",
   '等待发牌节点的发牌机会、空栏、牌面报告用 {"name":"chance.compare","subjects":["range"]}，程序自动比较目标发牌。无需挑牌。只有补问哪类牌更适合下/过才另传 action 为 bet 或 check。',
   "策略栏空白或组合占比很低时查 strategy.compare 的 share，并同查 range 的 frequency 以识别显示过滤。仅需和上轮读数比较时 previous=true，旧手不用再传。换席核对要复查上回的指标。没有上轮证据仍查当前。panel 默认 null，仅用户明确要求切换工作台才填 strategy 策略、ev 收益构成、report 公共牌报告、ranges 范围、lineage 行动线。已经切换或回答里画图不等于请你切换。",
   '求解、编辑、设置锁定、导航其他研究、查其他库及其余通用任务返回 {"call":"agent"}。确实无法识别目标时 {"call":"clarify","reason":"subject"}。'

@@ -190,14 +190,16 @@ export function AgentResult({
   if (lesson?.layout==="guided" && inline) {
     // Keep the answer, evidence at question time, and optional live source
     // separate. Changing a chart tab must not change the user's workbench.
-    const intro=lead || text;
+    const intro=splitAnswerLead(text);
+    const first=lead||intro.lead||text;
+    const detail=lead?rest:intro.rest;
     return (
       <div ref={copyRoot} className="rl-agent-result rl-guided-answer">
         {copy}
-        {answerBlock(intro, true)}
+        {answerBlock(first, true)}
         {notice}
         {inline}
-        {lead && rest.trim() && answerBlock(rest)}
+        {first!==text && detail.trim() && answerBlock(detail)}
         {(rich || hasVisuals) && (
           <details className="rl-answer-support">
             <summary>{aiUi("核对策略与数据")}</summary>

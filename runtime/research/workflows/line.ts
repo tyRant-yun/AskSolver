@@ -88,6 +88,14 @@ export async function explainLine(s: Session) {
   if (s.id.path.length > 24) throw new Issue("line", "PREFIX_LIMIT");
   const target = targets[0],
     key = label(target);
+  // A bounded supplemental response lookup must not consume its single
+  // available read on unrelated line history.
+  if (s.requestedValues && s.plan.metrics?.includes("response") && !s.plan.metrics.includes("reach")) {
+    if (actions.length !== 1 || !actions[0].includes("-to:"))
+      throw new Issue("response", "AMBIGUOUS_ACTION_SIZE");
+    await response(s,target,actions[0]);
+    return;
+  }
   const query = lineageQuery.parse({ ...s.at, target, includeValues: false, includeActionReach: true });
   const ledger = s.ledger;
   if (!ledger || ledger.status !== "verified") throw new Issue("line", "LEDGER_UNAVAILABLE");
