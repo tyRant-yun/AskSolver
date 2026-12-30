@@ -35,20 +35,19 @@ import { decimal, percent } from "../../../contracts/research-lesson.ts";
 export { decimal, percent };
 
 function permissions(ctx: WorkflowContext) {
-  const computed = valuePolicy(ctx.question);
+  const computed = ctx.interpretation ? undefined : valuePolicy(ctx.question);
   const policy = object(ctx.policy);
-  const restricted = policy.frequencyOnly !== false || computed.frequencyOnly;
+  const restricted = policy.frequencyOnly !== false || !!computed?.frequencyOnly;
   function access(k: "ev" | "eq") {
     const rule = object(policy[k]);
     if (
       restricted ||
       rule.show !== true ||
-      !computed[k].show ||
-      computed[k].access === "none"
+      (computed && (!computed[k].show || computed[k].access === "none"))
     )
       return "none";
     if (rule.access === "existing" || rule.access === "on-demand") {
-      return rule.access === "on-demand" && computed[k].access === "on-demand"
+      return rule.access === "on-demand" && (!computed || computed[k].access === "on-demand")
         ? "on-demand"
         : "existing";
     }

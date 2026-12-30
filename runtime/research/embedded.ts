@@ -89,9 +89,8 @@ import {hash} from "../store.ts";
 import { productWorkflows } from "./workflows/bindings.ts";
 import { compileLessonPresentation } from "./workflows/presentation.ts";
 import { runWorkflow } from "./workflows/orchestrator.ts";
-import { disputedDeal } from "./deal-claims.ts";
 import { runCloud } from "./workflows/cloud/run.ts";
-import { resolveTargets } from "./workflows/cloud/targets.ts";
+import { researchPolicy } from "./workflows/cloud/plan.ts";
 import type { Anchor } from "./workflows/cloud/context.ts";
 import type { WorkflowHost } from "./workflows/reads.ts";
 import { auditWorkflow } from "./workflows/model.ts";
@@ -409,9 +408,16 @@ export function embeddedAgent(
     const experiment=small==="grounded" && process.env.ASKSOLVER_CODE_COACH==="2";
     const v2=experiment && !attachment && !q.resultJobId && !lifecycle?.recovery;
     let questionPosition:Position|undefined;
-    const rules = valuePolicy(q.question);
-    const limitedOutput = hiddenValues(rules);
-    const withoutHistory = noValueHistory(rules);
+    const eligibleForPlan = !!(!small && !attachment && !q.resultJobId && !lifecycle?.recovery &&
+      q.focus && q.config.researchMode==="verified" && q.config.provider!=="compatible" &&
+      q.config.grant?.read!=="dialogue" && q.uiLocale!=="en" && q.config.maxToolRounds!==0);
+    // The planner sees position metadata only. Don't classify the same
+    // sentence a second time with the classic coaching path.
+    let rules = eligibleForPlan ? researchPolicy("standard") : valuePolicy(q.question);
+    let limitedOutput = hiddenValues(rules);
+    let withoutHistory = noValueHistory(rules);
+    let inlineReadings = true;
+    let comparedHands: Set<string> | undefined;
     if(withoutHistory && !attachment) q={...q,history:[],memory:undefined,digest:undefined};
     if((attachment?.source.kind==="practice" || q.resultJobId) && limitedOutput)
       throw Error("此复盘包含价值回执，按本轮限制未读取。可单独打开策略节点查看频率。");
@@ -429,7 +435,7 @@ export function embeddedAgent(
     const trace = evidenceTrace(q.turn);
     let distributionReceipt: unknown;
     const knowledgeRequest={...q,verifiedSolver:false};
-    const knowledge = knowledgeContext(q.question, knowledgeRequest);
+    let knowledge = knowledgeContext(eligibleForPlan ? "" : q.question, knowledgeRequest);
     const charts = evidenceCards();
     const registry = presentationRegistry();
     if (q.config.profileId) {
@@ -447,9 +453,8 @@ export function embeddedAgent(
     }
     const grant=q.config.grant??currentOnly;
     lifecycle?.resolved(q.config);
-    let cloud=!!(!small && !attachment && !q.resultJobId && !lifecycle?.recovery &&
-      q.focus && q.config.researchMode==="verified" && q.config.provider!=="compatible" &&
-      grant.read!=="dialogue" && q.uiLocale!=="en" && q.config.maxToolRounds!==0);
+    let cloud=eligibleForPlan && q.config.researchMode==="verified" &&
+      q.config.provider!=="compatible" && grant.read!=="dialogue";
     const budget = turnBudget(
       q.config,
       q.question,
@@ -870,7 +875,7 @@ export function embeddedAgent(
       if(!rules.eq.show)hand.eq=null;
       emit({...step,hand});
     }
-    if (lifecycle && local.focus && initialRef) {
+    if (!cloud && lifecycle && local.focus && initialRef) {
       const step = verifiedStep(q.turn,lifecycle.id,local.focus,initialRef,current);
       publishStep(step);
     }
@@ -878,7 +883,15 @@ export function embeddedAgent(
     cloud=cloud && !!(first?.ok && initialRevision && local.focus && evidenceIdentity(current));
     const researchSubject=v2||cloud?{kind:"none" as const}:resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
-    const groupChecks=groupRequirements(q.question,rules);
+    function classicRules() {
+      rules=valuePolicy(q.question);
+      limitedOutput=hiddenValues(rules);
+      withoutHistory=noValueHistory(rules);
+      if (withoutHistory) q={...q,history:[],memory:undefined,digest:undefined};
+      knowledge=knowledgeContext(q.question,knowledgeRequest);
+    }
+    if(eligibleForPlan && !cloud) classicRules();
+    let groupChecks=groupRequirements(cloud?"":q.question,rules);
     if(researchSubject.kind==="clarify"){
       lifecycle?.noteMissing(researchSubject.reason==="source-changed"?"REFERENCE_SCOPE_CHANGED":"REFERENCE_SUBJECT_UNRESOLVED");
       lifecycle?.markFailure(researchSubject.reason==="source-changed"?"stale-context":"tool-failure");
@@ -905,11 +918,19 @@ export function embeddedAgent(
         trace: snapshot(),
       };
     }
-    const currentValuePlan = currentNumericPlan(q, current);
-    const stored = storedValueCheck(q, current);
-    const handConflict = unresolvedCurrentHand(q, current);
-    const direct = currentValuePlan ?? stored;
-    const directCombo = direct?.target.kind === "combo" ? direct.target.combo : undefined;
+    function classicTargets() {
+      const currentValuePlan=currentNumericPlan(q,current);
+      const stored=storedValueCheck(q,current);
+      const direct=currentValuePlan??stored;
+      return {
+        currentValuePlan,stored,direct,directCombo:direct?.target.kind==="combo"?direct.target.combo:undefined,
+        handConflict:unresolvedCurrentHand(q,current),
+        coachStudy:coachReadIntent(q,current)?q.focus?.studyId:undefined,
+        defense:defenseRequest(q,current),requestedValue:requestedNumeric(q.question),suitTargets:suitNavigation(q),
+      };
+    }
+    let {currentValuePlan,stored,handConflict,direct,directCombo,coachStudy,defense,requestedValue,suitTargets}:
+      Partial<ReturnType<typeof classicTargets>>=cloud?{}:classicTargets();
     const initialMatches = !handConflict &&
       (!directCombo || keyOf(directCombo) === keyOf(q.focus?.combo));
     const initialCharts = evidenceCards();
@@ -945,7 +966,6 @@ export function embeddedAgent(
       };
 
     // Catalog discovery restores schemas, never expands this question’s authorized subject.
-    const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
     const currentIdentity = evidenceIdentity(current);
     const currentPolicy=currentIdentity?.archiveKind==="policy-lossless-1";
     const origin=(current as {node?:{assessment?:unknown;harnessSourceQuality?:string;lockReference?:{sourcePolicySha256?:string}}}|null)?.node;
@@ -955,16 +975,7 @@ export function embeddedAgent(
     if(!sessionKey||sessionKey!==receiptCache?.session)receiptCache=undefined;
     let verifiedEquity:number|undefined;
     const failedSupplements = new Set<string>();
-    const defense = defenseRequest(q,current);
     const reusedValues=new Set<string>();
-    const requestedValue=requestedNumeric(q.question);
-    const suitTargets=suitNavigation(q);
-    // Only the host compiles physical alternatives from the user's words.
-    // A model cannot opt in by manufacturing a tool name or a different ID.
-    const planningPosition=cloud?position(current,rules,q.focus??undefined):undefined;
-    const named=planningPosition&&!q.selection?resolveTargets(q.question,planningPosition):undefined;
-    const comparedHands=named&&!named.invalid&&named.combos.length
-      ?new Set([...named.combos,named.current].map(c=>keyOf(c)).filter(Boolean)):undefined;
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
@@ -1010,7 +1021,7 @@ export function embeddedAgent(
         !!requestedValue?.needsEq && /双方|两边|两家|两方|咱俩|咱们俩|我俩|我们俩|我和对手|对手和我|both (?:players|ranges|seats|sides)|OOP.{0,12}IP|IP.{0,12}OOP/iu.test(q.question) &&
         operations["range.equity"].parse(valid.data).target.kind === "range";
       const crossComparison = name==="node.compare" && grant.read==="library" && comparisonIntent(q);
-      const selected=specifiedTarget(q);
+      const selected=cloud ? undefined : specifiedTarget(q);
       const selectedCombo=selected?.kind==="combo"?selected.combo:q.focus?.combo;
       const rule=lane==="eq"?rules.eq:rules.ev;
       // Resuming an interrupted turn must not silently start another
@@ -1032,7 +1043,7 @@ export function embeddedAgent(
         currentIdentity && currentIdentity.actor===currentIdentity.seat &&
         local.revision===initialRevision && currentIdentity.studyId===valueInput.studyId &&
         currentIdentity.seat===valueInput.seat && hash(currentIdentity.path)===hash(valueInput.path) &&
-        !!valueInput.combo && comparedHands?.has(keyOf(valueInput.combo));
+        !!valueInput.combo && comparedHands?.has(keyOf(valueInput.combo)!);
       if (handConflict && !verifiedAlternate && (handRead || parentRead || (lane && !bothRanges && !crossComparison)))
         return failure("Clarify the physical hand and seat before requesting values.");
       if (handRead && stored?.gap === "NUMERIC_TARGET_BOARD_BLOCKED")
@@ -1090,9 +1101,9 @@ export function embeddedAgent(
               : selectedCombo ? [keyOf(selectedCombo)!] : undefined;
           if(hand && ((!verifiedAlternate&&permitted&&!permitted.includes(keyOf(hand)!))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
             return failure("Use the selected compatible physical hand.");
-          if(!requestedValue && selectedCombo && !hand && name!=="range.equity" && name!=="view.show")
+          if(!cloud && !requestedValue && selectedCombo && !hand && name!=="range.equity" && name!=="view.show")
             return failure("Read the selected physical combo before substituting a wider range.");
-          if(!requestedValue && ((local.focus.seat===0?/\bIP\b/i:/\bOOP\b/i).test(q.question)))
+          if(!cloud && !requestedValue && ((local.focus.seat===0?/\bIP\b/i:/\bOOP\b/i).test(q.question)))
             return failure("The question and the displayed seat differ. Clarify the seat.");
         }
         if(stored && !verifiedAlternate && valueInput.includeValues && name==="combo.inspect" && stored.target.kind==="combo"&&keyOf(valueInput.combo)!==keyOf(stored.target.combo))
@@ -1130,7 +1141,7 @@ export function embeddedAgent(
             hash(inspected.path)!==hash(currentIdentity.path.slice(0,-1)) ||
             !/^(?:bet|raise)-to:/.test(inspected.actions[last]??""))
           return failure("Only the verified immediately preceding bet can be inspected.");
-      } else if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
+      } else if(!cloud && (String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
         /(?:这里|当前|这个节点|这手|this node|here|current)/i.test(q.question)&&
         !/(?:另一|其它|其他节点|切换|换到|different node|another node|switch)/i.test(q.question)){
         const group=valid.data as {studyId?:string;path?:unknown;seat?:0|1};
@@ -1163,7 +1174,7 @@ export function embeddedAgent(
         if(String(name)==="range.analyze"||String(name)==="range.contrast"){
           const group=valid.data as {seat?:0|1};
           if(group.seat!==q.selection.seat)return failure("Use the explicitly selected seat for this range comparison.");
-          if(q.selection.combo&&!/(群|范围|所有|哪些|同类|对比|比较|前门|后门|range|group|compare|frontdoor|backdoor)/i.test(q.question))
+          if(q.selection.combo&&(cloud||!/(群|范围|所有|哪些|同类|对比|比较|前门|后门|range|group|compare|frontdoor|backdoor)/i.test(q.question)))
             return failure("An explicitly selected combo cannot be replaced by a broader range without clarification.");
         }
         const issue = selectionError(q.selection, name, valid.data);
@@ -1588,7 +1599,7 @@ export function embeddedAgent(
         if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(randomUUID());
       }
       if (recorded && result.ok) {
-        if (name === "range.equity" && !limitedOutput && !noChart(q.question)) {
+        if (name === "range.equity" && !limitedOutput && (cloud ? inlineReadings : !noChart(q.question))) {
           const eq = equityResult.safeParse(result.data).data;
           if (eq?.distribution && eq.query.target.kind === "range") distributionReceipt = result.data;
         }
@@ -1774,6 +1785,15 @@ export function embeddedAgent(
         if(session)anchors.delete(session);
         const host:WorkflowHost={
           q,view:first.data,policy:rules,session,signal,budget,latency,activity,guard:check,
+          bindInterpretation:(limits,combos,inline)=>{
+            check();
+            rules=limits;
+            limitedOutput=hiddenValues(rules);
+            withoutHistory=noValueHistory(rules);
+            inlineReadings=inline;
+            if(withoutHistory)receiptCache=undefined;
+            if(!q.selection)comparedHands=new Set(combos);
+          },
           sameTarget:()=>local.revision===initialRevision && local.focus!==null,
           issued:()=>workflowReceipt,
           incompleteRange:()=>lifecycle?.missing.includes("RANGE_EVIDENCE_INCOMPLETE")??false,
@@ -1816,20 +1836,24 @@ export function embeddedAgent(
             ].includes(code)))lifecycle.markBlocked();
           }
           if(result.antecedent)stageSubject?.(result.antecedent);
-          if(limitedOutput && result.plan && !result.shown && withheldMetric(result.answer,rules)){
+          if(!cloud && limitedOutput && result.plan && !result.shown && withheldMetric(result.answer,rules)){
             budget.noteMissing("WORKFLOW_RESTRICTED_PROSE");
             budget.markIncomplete();
             result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
               result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
           }
-          const {visuals,presentation,lesson:cards}=result.lesson && result.visual && (!limitedOutput||cloud) && !noChart(q.question)
+          const suppress=cloud ? !inlineReadings : noChart(q.question);
+          const {visuals,presentation,lesson:cards}=result.lesson && result.visual && (!limitedOutput||cloud) && !suppress
             ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),limitedOutput?[]:charts.items,cloud)
             :{visuals:[],presentation:undefined,lesson:undefined};
-          layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
+          layoutDecision={model:suppress?"suppressed":"absent",selected:presentation||cards?"application":"none"};
           return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,
             ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
         }
         cloud=false;
+        classicRules();
+        groupChecks=groupRequirements(q.question,rules);
+        ({currentValuePlan,stored,handConflict,direct,directCombo,coachStudy,defense,requestedValue,suitTargets}=classicTargets());
       }
       if (small === "grounded" && process.env.ASKSOLVER_CODE_COACH === "1" &&
           researchSubject.kind === "none" && !lifecycle?.recovery && !review &&
@@ -1941,13 +1965,7 @@ export function embeddedAgent(
       const cleaned =
         removeModelCitationLabels(extracted.answer) ||
         "模型未给出文字结论，请核对本机证据。";
-      const correction = q.focus && !card && !review && !limitedOutput && initialRevision===local.revision
-        ? disputedDeal(cleaned,q.question,q.focus,charts.items,q.uiLocale==="en") : undefined;
-      if(correction){
-        budget.markIncomplete();
-        budget.noteMissing("DEAL_PROBABILITY_MISMATCH");
-      }
-      const answer = correction ?? (
+      const answer = (
         unwrapped !== rawAnswer ? knowledge.disclose(cleaned,()=>budget.markIncomplete("public-text-limit")) : cleaned
       );
       const context = [
@@ -2234,14 +2252,17 @@ export function embeddedAgent(
           antecedents.set(lifecycle.scope,subject);
         }
         if(save && lifecycle)anchors.delete(lifecycle.scope);
-        // A provider interruption after every requested measurement has
+        // A missing explanation after every requested measurement has
         // been rechecked is not a failed read. Retain only the fact anchor,
         // never the unfinished assistant answer, a job ticket or a cache.
-        const measuredOnly=anchor?.interruptedLesson && end?.state==="partial" &&
+        const lessonOnly=b?.missingEvidence?.includes("WORKFLOW_LESSON_UNVERIFIED") &&
+          b.missingEvidence.every(code=>code==="WORKFLOW_LESSON_UNVERIFIED") &&
+          !lifecycle?.missing.some(code=>code!=="WORKFLOW_LESSON_UNVERIFIED");
+        const measuredOnly=anchor?.interruptedLesson && end?.state==="partial" && lessonOnly && (
           (end.failure==="provider-incomplete" || end.failure==="provider-network-unknown-spend") &&
-          (b?.stop==="provider-incomplete" || b?.stop==="provider-error") &&
-          !lifecycle?.missing.length &&
-          !b.missingEvidence?.some(code=>code!=="WORKFLOW_LESSON_UNVERIFIED");
+          (b?.stop==="provider-incomplete" || b?.stop==="provider-error") ||
+          end.failure==="tool-failure" && b?.stop==="answer"
+        );
         if(anchor && lifecycle && ((!partial && end?.state==="complete") || measuredOnly) && authorized() && !res.destroyed && !res.writableEnded){
           if(anchors.size>=32)anchors.delete(anchors.keys().next().value!);
           anchors.set(lifecycle.scope,anchor);

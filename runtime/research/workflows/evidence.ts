@@ -181,14 +181,14 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
   )
     throw new Issue("scope", "INFORMATION_RESTRICTED");
   verify(ask.question === ctx.question);
-  const rules = restrictions(host, ctx.question);
+  const rules = ctx.interpretation ? host : restrictions(host, ctx.question);
   const base = snapshot.safeParse(ctx.view).data,
     p = position(ctx.view, rules, ask.focus);
   verify(base && p);
   const { id, view } = p,
     { facts, node } = base,
     { seat, studyId, path } = id;
-  const numeric = plan.intent === "values.compare" ? currentNumericPlan(ask, ctx.view) : undefined;
+  const numeric = !ctx.interpretation && plan.intent === "values.compare" ? currentNumericPlan(ask, ctx.view) : undefined;
   const initialScope = ctx.scopeKey;
   const sameScope = (final = false) => {
     const revision = z.object({ revision: z.string() }).safeParse(ctx.view).data?.revision;

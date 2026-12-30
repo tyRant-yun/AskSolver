@@ -60,7 +60,7 @@ function prepare(data: Analysis, plan: WorkflowPlan, ctx: WorkflowContext): Anal
     )
       throw new WorkflowError("stale");
   }
-  const options = cardOptions({ ...mapped, displays: [] }, rows, p, ctx.question).filter(
+  const options = cardOptions({ ...mapped, displays: [] }, rows, p, ctx.question, ctx.interpretation?.layout).filter(
     (c) => plan.intent !== "ev.contributions" || c.kind === "contributions",
   );
   const displays = options.map((c) => ({
@@ -72,7 +72,7 @@ function prepare(data: Analysis, plan: WorkflowPlan, ctx: WorkflowContext): Anal
   // A strategy answer alone does not authorize an evaluation. The question,
   // its server-side policy and the selected metric must all independently
   // allow this exact supplementary observation. Never offer a failed read.
-  if (plan.intent === "strategy.compare" && data.status === "ok" && !gaps.length && p.focus.combo) {
+  if (!ctx.interpretation && plan.intent === "strategy.compare" && data.status === "ok" && !gaps.length && p.focus.combo) {
     const requested = requestedNumeric(ctx.question);
     const rules = ctx.policy as ValuePolicy;
     if (

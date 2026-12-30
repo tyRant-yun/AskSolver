@@ -2,7 +2,7 @@ import { bindPrevious, withReachHint, type Anchor } from "../../runtime/research
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { readingCombo } from "../../contracts/research-lesson.ts";
 import { explanationScope } from "../../runtime/research/workflows/cloud/claims.ts";
-import { disputedDeal, heldPct } from "../../runtime/research/deal-claims.ts";
+import { heldPct } from "../../runtime/research/deal-claims.ts";
 // The model transport alone is replaced with an in-process fixture. The
 // shipped research endpoint, policy, reader and evidence projector are real.
 import assert from "node:assert/strict";
@@ -18,13 +18,8 @@ import { lessonProjection, validLesson, sameLessonPosition } from "../../contrac
 import { startRuntime } from "../../runtime/server.ts";
 import { focus, studyId, syntheticStudy } from "./local-harness-fixture.ts";
 import { compile, Need } from "../../runtime/research/workflows/cloud/plan.ts";
-import {
-  allowsPanel,
-  resolveTargets,
-  targetProblem,
-} from "../../runtime/research/workflows/cloud/targets.ts";
+import { quoted, resolveTargets, targetProblem } from "../../runtime/research/workflows/cloud/targets.ts";
 import { observations, reconciled } from "../../runtime/research/workflows/cloud/report.ts";
-import { noChart } from "../../contracts/research-composition.ts";
 import { projections } from "../../runtime/research/workflows/cloud/projections.ts";
 import { compose } from "../../runtime/research/workflows/cloud/teach.ts";
 import type { Position } from "../../runtime/research/small-model-position.ts";
@@ -44,7 +39,7 @@ const config = {
 const question = "这手和整体的过牌、下注频率有多大差别？";
 const strategy = { name: "strategy.compare", subjects: ["current", "range"], metrics: ["frequency"] };
 const values = { name: "values.compare", subjects: ["current"], metrics: ["actionEv", "ev", "eq"] };
-const plan = (...tasks: unknown[]) => ({ call: "workflow.run", tasks });
+const plan = (...tasks: unknown[]) => ({ call: "workflow.run", access: "standard", layout: "inline", tasks });
 const teach = {
   call: "teach",
   lead: "看这手和整体的选择。",
@@ -204,7 +199,9 @@ test("a failed explanation keeps the fixed-action difference without another mod
     assert.ok(JSON.parse(sent[0]).previous);
     assert.match(follow.answer, /从 .* 到 /);
     assert.doesNotMatch(follow.answer, /9753/);
-    await ask([plan(strategy), teach], { question: "只展示行动频率，不看 EV 和 EQ。" });
+    await ask([{ ...plan(strategy), access: "frequency" }, teach], {
+      question: "只展示行动频率，不看 EV 和 EQ。",
+    });
     assert.equal(previews.length, 0);
     await ask([new Response("", { status: 401 })]);
     assert.equal(previews.length, 0);
@@ -249,7 +246,7 @@ test("untrusted subjects, prohibited values, chart instructions and forged digit
     assert.ok(!fixture.reads.some((r) => r.includeValues));
     const denied = await ask(
       [
-        { ...plan(strategy, values), panel: "ev" },
+        { ...plan(strategy, values), access: "frequency", layout: "text" },
         {
           call: "teach",
           lead: "已打开 EV 构成。",
@@ -308,7 +305,7 @@ test("alternatives are resolved using the user's actual suits, not model-generat
     focus: here.focus,
     config,
   });
-  const t = resolveTargets(q.question, here);
+  const t = resolveTargets(q.question, here, [{ value: "Qd4c", quote: "Q换成方块" }]);
   assert.deepEqual(t.combos, ["4cQd"]);
   const c = compile(
     { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current", "Qd4c"] }] },
@@ -329,14 +326,29 @@ test("alternatives are resolved using the user's actual suits, not model-generat
       ),
     Need,
   );
-  assert.ok(resolveTargets("比较 Qd4d", here).invalid);
-  assert.ok(resolveTargets("Q 换成方块", { ...here, focus: { ...focus, combo: "QhQs" } }).invalid);
-  assert.ok(!allowsPanel("我过了，切到后面也点了同样两张。"));
-  assert.ok(!allowsPanel("先别切换工作台，只看数据。"));
-  assert.ok(allowsPanel("打开行动线给我看，别挪到别的节点。"));
-  assert.ok(!noChart("画张能看出差别的图"));
-  assert.ok(noChart("别画图"));
-  assert.ok(allowsPanel("把能看出钱分到哪儿的页面给我摆出来"));
+  assert.ok(resolveTargets("比较 Qd4d", here, [{ value: "Qd4d", quote: "Qd4d" }]).invalid);
+  assert.ok(resolveTargets(q.question, here, [{ value: "AsAh", quote: "a made up request" }]).invalid);
+  assert.deepEqual(resolveTargets(q.question, here).combos, []);
+  assert.ok(quoted(q.question, "再对照"));
+  assert.ok(!quoted(q.question, "打开工作台"));
+  assert.throws(
+    () =>
+      compile(
+        {
+          call: "workflow.run",
+          tasks: [{ name: "values.compare", subjects: ["current"] }],
+          access: "standard",
+          layout: "inline",
+          panel: "ev",
+          openQuote: "打开工作台",
+        },
+        here,
+        q,
+        t,
+        false,
+      ),
+    Need,
+  );
 });
 
 test("numeric conflicts invalidate a comparison, not just its duplicate row", () => {
@@ -397,7 +409,7 @@ test("one contract repair never reruns verified reads, a second failure is final
 
 test("frequency-only cards contain no hidden metric, and a no-chart turn returns no visuals", () =>
   trial(async ({ ask, fixture }) => {
-    const a = await ask([plan(strategy), teach], {
+    const a = await ask([{ ...plan(strategy), access: "frequency" }, teach], {
       question: "这手和范围差别大吗？只看策略频率，别查 EV、EQ，也不要切走。",
     });
     assert.ok(a.lesson && validLesson(a.lesson, a.trace));
@@ -405,7 +417,9 @@ test("frequency-only cards contain no hidden metric, and a no-chart turn returns
     assert.ok(a.lesson.cards.every((c) => c.kind === "frequency"));
     assert.equal(a.visuals?.length ?? 0, 0);
     assert.ok(!fixture.reads.some((r) => r.includeValues));
-    const b = await ask([plan(strategy), teach], { question: "只用文字说这手和范围的策略，不要图表。" });
+    const b = await ask([{ ...plan(strategy), layout: "text" }, teach], {
+      question: "只用文字说这手和范围的策略，不要图表。",
+    });
     assert.equal(b.lesson, undefined);
     assert.equal(b.presentation, undefined);
   }));
@@ -484,9 +498,12 @@ test("the child response is separate from the selected holding and cannot submit
   assert.throws(() => projections({ ...data, facts: [a, { ...a, id: "c", value: 99 }] }, here));
 });
 test("invalid cards have a specific explanation and explicit current never becomes a range", () => {
-  const blocked = resolveTargets("把 Qd4d 和现在这手比较", here);
+  const blocked = resolveTargets("把 Qd4d 和现在这手比较", here, [{ value: "Qd4d", quote: "Qd4d" }]);
   assert.match(targetProblem(blocked) ?? "", /4d.*公共牌/u);
-  assert.match(targetProblem(resolveTargets("拿 QdQd 比比", here)) ?? "", /两次/u);
+  assert.match(
+    targetProblem(resolveTargets("拿 QdQd 比比", here, [{ value: "QdQd", quote: "QdQd" }])) ?? "",
+    /两次/u,
+  );
   const blank = {
     ...here,
     focus: { ...here.focus, hand: undefined, combo: undefined },
@@ -516,7 +533,7 @@ test("invalid cards have a specific explanation and explicit current never becom
   );
 });
 
-test("uncited headlines, invented sizing, actions and unverified claims are not player copy", () => {
+test("uncited headlines and unbound numeric literals are not player copy", () => {
   const data: Analysis = { scopeKey: "s", status: "ok", gaps: [], displays: [], facts: [] };
   const rows = [{ id: "r1", kind: "policy", text: "核准的策略。", required: true }];
   const invalid = compose(
@@ -525,13 +542,7 @@ test("uncited headlines, invented sizing, actions and unverified claims are not 
     data,
   );
   assert.equal(invalid.text, "核准的策略。");
-  for (const s of [
-    "已经帮你提交计算。",
-    "对手弃牌率是八成。",
-    "建议打九个大盲。",
-    "下注半个底池。",
-    "足以证明这就是GTO。",
-  ]) {
+  for (const s of ["99% 全下。", "５ 盲注", "♣", "<div>answer</div>", '{"call":"submit"}']) {
     const result = compose({ ...teach, lead: s, sections: [{ use: ["r1"], explain: s }] }, rows, data);
     assert.equal(result.text, "核准的策略。");
     assert.equal(result.taught, false);
@@ -593,23 +604,6 @@ test("a price is not a realized equity calculation unless the river payoff recon
 test("deal probability is checked against the same physical report, never post-deal actions", () => {
   const question = "方块四和方块七一样容易发吗？";
   const board = ["Jh", "9d", "2d"];
-  const visual = {
-    kind: "chance" as const,
-    studyId: focus.studyId,
-    path: focus.path,
-    board,
-    cards: [
-      { card: "4d", probability: 1 / 45 },
-      { card: "7d", probability: 0.67365 / 45 },
-    ],
-  };
-  const wrong = "4♦被发出的概率是 22.22%，7♦是 14.97%。";
-  const corrected = disputedDeal(wrong, question, focus, [visual], false);
-  assert.match(corrected!, /2\.222%.*1\.497%/);
-  assert.doesNotMatch(corrected!, /22\.22%|14\.97%/);
-  assert.equal(disputedDeal("4♦ 发出后下注率为 22.22%。", question, focus, [visual], false), undefined);
-  assert.equal(disputedDeal("方块四发牌概率约为 2.22%", question, focus, [visual], false), undefined);
-  assert.equal(disputedDeal(wrong, question, focus, [{ ...visual, path: [1, 0, 1, 1] }], false), undefined);
   assert.equal(heldPct(3, 49, 100 / 45), 0);
   assert.ok(Math.abs(heldPct(3, 49, 1.497)! - 32.635) < 1e-8);
   assert.equal(heldPct(3, 49, 22.2), undefined);
@@ -621,7 +615,10 @@ test("deal probability is checked against the same physical report, never post-d
     focus: { ...focus, combo: undefined, hand: undefined },
   };
   const q = askAgent.parse({ turn: randomUUID(), question, history: [], focus, config });
-  const targets = resolveTargets(question, p);
+  const targets = resolveTargets(question, p, [
+    { value: "4d", quote: "方块四" },
+    { value: "7d", quote: "方块七" },
+  ]);
   const plain = compile({ call: "workflow.run", tasks: [{ name: "chance.compare" }] }, p, q, targets, false);
   assert.deepEqual(plain.passes[0].plan.subjects, ["4d", "7d"]);
   assert.deepEqual(plain.passes[0].plan.metrics, ["probability"]);
@@ -635,53 +632,13 @@ test("deal probability is checked against the same physical report, never post-d
   assert.deepEqual(follow.passes[0].plan.metrics, ["probability", "frequency"]);
 });
 
-test("an explanation cannot invent a suit or distinguish holdings by the shared card", () => {
-  const rows = [
-    { kind: "difference", id: "r1", text: "4cQd 的策略 EV 比 4cQh 高 0.346 bb。", required: true },
-  ];
-  const scope = explanationScope(rows, here.id.board);
-  assert.deepEqual(
-    scope.labels.map((v) => v.distinct),
-    ["Qd", "Qh"],
-  );
-  for (const invalid of [
-    "梅花Q是纯下注",
-    "梅花那手每次都会打。",
-    "那手是黑桃皇后。",
-    "先别提 Qs。",
-    "Q♣ 也会混合。",
-  ]) {
-    assert.ok(!scope.valid(invalid), invalid);
-  }
-  for (const valid of [
-    "方块Q多了听牌。",
-    "两手都拿着梅花四。",
-    "红心皇后这手纯下。",
-    "方块那手会过牌。",
-    "过牌后仍有机会成花。",
-  ])
-    assert.ok(scope.valid(valid), valid);
-  const data: Analysis = { scopeKey: "s", status: "ok", gaps: [], displays: [], facts: [] };
-  const c = compose(
-    { call: "teach", lead: "梅花Q每次都会打。", sections: [{ use: ["r1"], explain: "方块那手更值钱。" }] },
-    rows,
-    data,
-  );
-  assert.doesNotMatch(c.text, /梅花Q/);
-  assert.equal(c.taught, false);
-  assert.match(c.text, /0\.346/);
-  assert.match(c.text, /方块那手/);
-});
-
-test("seat changes do not prove a cause for a matching equity or different EV", () => {
-  const rows = [{ kind: "physical", id: "r1", text: "同一副牌分别放在两席。", required: true }];
-  const scope = explanationScope(rows);
-  assert.equal(scope.valid("权益只取决于对手范围，因此不变。"), false);
-  assert.equal(scope.valid("换席后分母和权重都会变。"), false);
-  assert.equal(scope.valid("占比是本手相容权重除以该席位的总权重。"), true);
-  assert.equal(scope.valid("面对的公共牌也一样，所以对对手范围的权益完全相同。"), false);
-  assert.equal(scope.valid("这边行动受限，可选动作很少，因此收益下降。"), false);
-  assert.equal(scope.valid("权益相同是本次的计算结果，换席以后对手范围可能变化。"), true);
+test("wording is not an execution policy and does not veto a model explanation", () => {
+  const rows = [{ kind: "physical", id: "r1", text: "互斥的持牌假设。", required: true }];
+  const data: Analysis = { scopeKey: "k", status: "ok", facts: [], displays: [], gaps: [] };
+  const prose = "不能因为牌面相同就认为权益相同。分别核对双方的相容范围。";
+  const answer = compose({ ...teach, sections: [{ use: ["r1"], explain: prose }] }, rows, data);
+  assert.ok(answer.taught && answer.text.includes(prose));
+  assert.ok(explanationScope(rows, []).notes.length > 0);
 });
 
 test("a seat comparison can explain a changed numerator only using two bound range receipts", () => {
@@ -740,6 +697,7 @@ test("a strong deviation gets a current-position comparator without changing the
   };
   const input = {
     call: "workflow.run" as const,
+    includeRange: true,
     tasks: [{ name: "values.compare" as const, subjects: ["current"], metrics: ["price" as const] }],
   };
   const t = resolveTargets(q.question, p);
@@ -747,7 +705,7 @@ test("a strong deviation gets a current-position comparator without changing the
   assert.ok(batch.contextualRange);
   assert.ok(batch.passes.some((x) => x.plan.metrics?.includes("share")));
   assert.ok(batch.passes.some((x) => x.plan.subjects?.includes("range") && !x.values.ev && !x.values.eq));
-  const single = compile(input, p, { ...q, question: "只看这手，别看整体范围。" }, t, false);
+  const single = compile({ ...input, includeRange: false }, p, q, t, false);
   assert.ok(!single.contextualRange);
   const follow = compile(input, p, q, t, false, true);
   assert.equal(follow.passes.length, 1);
@@ -756,18 +714,17 @@ test("a strong deviation gets a current-position comparator without changing the
   assert.equal(readingCombo("range"), "range");
 });
 
-test("a restricted explanation keeps permitted response rates when one sentence attempts a withheld claim", () => {
+test("a restricted explanation cites only the available response evidence", () => {
   const rows = [{ kind: "response", id: "r1", text: "全范围弃牌 8.37%。", required: true }];
   const data: Analysis = { scopeKey: "k", status: "ok", facts: [], gaps: [], displays: [] };
   const out = compose(
     {
       call: "teach",
-      lead: "权益让策略有收益。",
+      lead: "看对手怎么接。",
       sections: [{ use: ["r1"], explain: "实际弃牌的权重很小，跟注占大部分。" }],
     },
     rows,
     data,
-    [],
     valuePolicy("只看行动频率，不要 EV 和 EQ。"),
   );
   assert.equal(out.taught, true);
@@ -791,7 +748,7 @@ test("previous named holdings stay anchored and tiny prior shares can only trigg
   );
   assert.equal(ask.previous, true);
   assert.deepEqual(ask.tasks?.[0].subjects, ["current"]);
-  const explicit = resolveTargets("把现在这手跟 Qd4c 比较", here);
+  const explicit = resolveTargets("把现在这手跟 Qd4c 比较", here, [{ value: "Qd4c", quote: "Qd4c" }]);
   const named = bindPrevious(
     { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }] },
     prev,
@@ -832,6 +789,10 @@ test("two physical hands on the same binary menu get code-derived frequency dire
   });
   const pair = rows.find((r) => r.kind === "paired-policy");
   assert.match(pair!.text, /Qh4c.*Qd4c.*100% 到 93\.75%（少 6\.25 个百分点）.*过牌从 0% 到 6\.25%/);
-  const scope = explanationScope(rows, here.id.board);
-  assert.equal(scope.valid("所以它更常下注。"), false);
+  const scope = explanationScope(rows, data.facts);
+  assert.deepEqual(
+    scope.labels.map((x) => x.distinct),
+    ["Qh", "Qd"],
+  );
+  assert.ok(scope.notes.length > 0);
 });

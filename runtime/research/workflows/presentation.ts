@@ -165,8 +165,9 @@ export function cardOptions(
   rows: Reading[],
   p: Position,
   question: string,
+  layout?: "inline" | "text",
 ): CardOption[] {
-  if (noChart(question)) return [];
+  if (layout ? layout === "text" : noChart(question)) return [];
   const byId = new Map(rows.map((r) => [r.id, r]));
   const options: CardOption[] = [];
   const add = (kind: CardKind, items: Reading[], hint?: unknown) => {

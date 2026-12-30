@@ -28,6 +28,9 @@ export type WorkflowContext = {
   signal?: AbortSignal;
   // Host-only. A validated cloud task can name the metric in the user's own
   // words. This can never override the read grant or a restrictive ValuePolicy.
+  // Attached only by the server after validating a cloud planning envelope.
+  // Shared, legacy workflows still derive their own restrictions.
+  interpretation?: Readonly<{ layout: "inline" | "text"; panel?: string }>;
   requestedValues?: Readonly<{ ev: boolean; eq: boolean }>;
 };
 export type Fact = {

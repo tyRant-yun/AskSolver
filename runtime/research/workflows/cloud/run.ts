@@ -1,10 +1,9 @@
 import { explanationScope } from "./claims.ts";
 import { hash } from "../../../store.ts";
-import { noChart } from "../../../../contracts/research-composition.ts";
 import { hiddenValues } from "../../coach-value-policy.ts";
 import { boundPublicAnswer } from "../../final-answer.ts";
 import { position } from "../../small-model-position.ts";
-import { planningContext, clarification } from "../planner.ts";
+import { clarification } from "../planner.ts";
 import { auditWorkflow, cloudJSON, WorkflowError, type Audit } from "../model.ts";
 import { active, workflowReads, workflowScope, revalidate, type WorkflowHost } from "../reads.ts";
 import { merge, verify, type Outcome } from "../orchestrator.ts";
@@ -15,7 +14,7 @@ import { present } from "../display.ts";
 import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protocol.ts";
 import { captureAnchor, planPacket, priorFor, bindPrevious, withReachHint, type Anchor } from "./context.ts";
 import { resolveTargets, targetProblem } from "./targets.ts";
-import { compile, proposal, supplement, Need, planInstructions, type Batch } from "./plan.ts";
+import { compile, proposal, supplement, Need, planInstructions, researchPolicy, type Batch } from "./plan.ts";
 import { projections } from "./projections.ts";
 import { observations, reconciled } from "./report.ts";
 import { instruction, extraInstruction, compose, earlyReadings } from "./teach.ts";
@@ -28,7 +27,7 @@ function makeLesson(
   turn: string,
   chart?: string,
 ) {
-  if (!data.facts.length || noChart(ctx.question)) return;
+  if (!data.facts.length || ctx.interpretation?.layout === "text") return;
   const p = displayPosition(ctx);
   if (!p) throw new WorkflowError("stale");
   // All rows have already been checked against the host receipt registry.
@@ -38,7 +37,13 @@ function makeLesson(
   // prepare() verifies every proposed target first. The legacy single-intent
   // layout hides companion cards when the first task is an EV breakdown.
   // Re-project all eligible rows after that check, deriving UI targets locally.
-  const options = cardOptions({ ...prepared, displays: [] }, rows, p, ctx.question);
+  const options = cardOptions(
+    { ...prepared, displays: [] },
+    rows,
+    p,
+    ctx.question,
+    ctx.interpretation?.layout,
+  );
   if (p.identity) {
     const additional = projections(data, { id: p.identity, focus: p.focus });
     options.push(...additional);
@@ -72,7 +77,7 @@ type CloudOutcome = Outcome & { anchor?: Anchor };
 // undefined explicitly hands an out-of-scope task to the full agent. Never
 // retry a failed model request, stale turn, or rejected read via this route.
 export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<CloudOutcome | undefined> {
-  const { q, budget, policy } = host;
+  const { q, budget } = host;
   const audit: Audit = { bytes: 0, supplement: "none" };
   const failed = (answer: string, reason: string, stale = false): CloudOutcome => {
     budget.noteMissing(reason);
@@ -81,9 +86,9 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
   };
   try {
     active(host);
-    const p = position(host.view, policy, q.focus ?? undefined);
+    const start = position(host.view, host.policy, q.focus ?? undefined);
     if (
-      !p?.focus ||
+      !start?.focus ||
       !q.focus ||
       q.resultJobId ||
       q.config.grant?.read === "dialogue" ||
@@ -91,17 +96,9 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       !host.receipt
     )
       throw new WorkflowError("scope");
-    const scope = workflowScope(host, host.view, p);
-    const old = priorFor(p, host, prior);
-    const targets = resolveTargets(q.question, p);
-    const packet = {
-      ...planPacket(q, p, targets, old),
-      restrictions: {
-        frequencyOnly: policy.frequencyOnly,
-        noChart: noChart(q.question),
-        metrics: { ev: policy.ev, eq: policy.eq },
-      },
-    };
+    // Planning sees typed position metadata, never prior assistant prose or
+    // numerical receipts. Subject binding happens only after interpretation.
+    const packet = planPacket(q, start, resolveTargets("", start), priorFor(start, host, prior));
     let choice = proposal.safeParse(await cloudJSON(host, audit, planInstructions, packet, false));
     active(host);
     if (!choice.success && !budget.reason() && budget.requests + 1 < budget.receipt().limitRequests) {
@@ -110,6 +107,11 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       // refusals, provider errors, clarification, or failed study reads.
       const fields = [
         "call",
+        "access",
+        "layout",
+        "references",
+        "quote",
+        "openQuote",
         "tasks",
         "name",
         "subjects",
@@ -137,15 +139,24 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     }
     if (!choice.success) throw new WorkflowError("protocol");
     if (choice.data.call === "agent") return;
+    if (choice.data.call === "clarify") throw new Need(choice.data.reason ?? "subject");
+    if (!choice.data.access || !choice.data.layout) throw new WorkflowError("protocol");
+    const policy = researchPolicy(choice.data.access);
+    const p = position(host.view, policy, q.focus);
+    if (!p?.focus) throw new WorkflowError("scope");
+    const targets = resolveTargets(q.question, p, choice.data.references);
     if (targets.invalid) {
       audit.fallback = "clarify";
       return failed(targetProblem(targets) ?? clarification("subject", false), "WORKFLOW_TARGET_UNRESOLVED");
     }
-    if (choice.data.call === "clarify") throw new Need(choice.data.reason ?? "subject");
+    host = { ...host, policy };
+    const scope = workflowScope(host, host.view, p);
+    const old = priorFor(p, host, prior);
     const selected = bindPrevious(choice.data, old, p, targets);
     const batch = compile(selected, withReachHint(p, old), q, targets, !!old);
-    const ctx = planningContext(q, p, scope);
-    const reads = workflowReads(host, ctx, scope);
+    host.interpretation = { layout: choice.data.layout, panel: batch.panel };
+    host.bindInterpretation?.(policy, targets.combos, choice.data.layout === "inline");
+    const reads = workflowReads(host, { q, p }, scope);
     const services = productWorkflows();
     const done = new Set<string>();
     const plan: WorkflowPlan = {
@@ -210,7 +221,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         if (!sources.has(source)) sources.set(source, sources.size + 1);
         return [[f.subject, f.metric, f.action ?? null, f.value, f.unit, f.source.op, sources.get(source)]];
       });
-      const { labels, notes } = explanationScope(rows, p.id.board);
+      const { labels, notes } = explanationScope(rows, allFacts().facts, priorEvidence?.combo);
       const payload = {
         ...(labels.length ? { verifiedHands: labels } : {}),
         ...(notes.length ? { limits: notes } : {}),
@@ -273,7 +284,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           }
           raw = await teach(false);
           reads.check();
-        } else if (more && !compose(raw, rows, data, p.id.board, policy).taught && budget.canSynthesize()) {
+        } else if (more && !compose(raw, rows, data, policy).taught && budget.canSynthesize()) {
           // The failed explanation is discarded. Use only verified facts
           // in the repair; no side effect or solver read is repeated.
           audit.repaired = true;
@@ -294,7 +305,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     if (host.incompleteRange?.() && !data.gaps.some((g) => g.reason === "RANGE_EVIDENCE_INCOMPLETE"))
       data.gaps.push({ metric: "coverage", reason: "RANGE_EVIDENCE_INCOMPLETE" });
     if (batch.previous && !old) data.gaps.push({ metric: "previous", reason: "PREVIOUS_EVIDENCE_MISSING" });
-    const composed = compose(raw, rows, data, p.id.board, policy);
+    const composed = compose(raw, rows, data, policy);
     if (!composed.taught) {
       audit.fallback ??= "lesson";
       budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");
@@ -343,7 +354,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     const anchor = captureAnchor(p, host, allFacts().facts);
     if (
       anchor &&
-      audit.fallback === "provider" &&
+      (audit.fallback === "provider" || audit.fallback === "protocol" || audit.fallback === "lesson") &&
       !data.gaps.length &&
       rows.length &&
       !answer.truncated &&
@@ -380,6 +391,6 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       return failed("本轮研究预算已用完，尚未取得足够证据。", "RESEARCH_BUDGET_EXHAUSTED");
     return failed("未能核实本次研究请求或读数。请核对所选手牌和节点后再试。", "WORKFLOW_PLAN_INVALID");
   } finally {
-    auditWorkflow(audit, budget, 3);
+    auditWorkflow(audit, budget, 4);
   }
 }

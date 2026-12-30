@@ -571,7 +571,7 @@ export async function compare(s: Session) {
     s.current || s.hand ? (values ? ["current"] : ["current", "range"]) : ["range"],
   );
   const single = subjects.length === 1 ? subjects[0] : undefined;
-  const numeric = requestedNumeric(s.ask.question);
+  const numeric = s.requestedValues ? undefined : requestedNumeric(s.ask.question);
   const want = {
     ev:
       values &&

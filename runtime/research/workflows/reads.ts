@@ -11,7 +11,10 @@ import { WorkflowError, type HostModel } from "./model.ts";
 import type { PlanningContext, Question } from "./planner.ts";
 import type { WorkflowContext, WorkflowPlan } from "./protocol.ts";
 
+type ReadContext = Pick<PlanningContext, "p" | "q">;
 export type WorkflowHost = HostModel & {
+  interpretation?: WorkflowContext["interpretation"];
+  bindInterpretation?: (policy: ValuePolicy, combos: readonly string[], inline: boolean) => void;
   q: Question;
   view: unknown;
   policy: ValuePolicy;
@@ -94,7 +97,7 @@ const readable = new Set<ResearchOperation>([
 function problem(code: string): never {
   throw Object.assign(Error("Unavailable workflow evidence"), { code });
 }
-function allowedSubject(ctx: PlanningContext, plan: WorkflowPlan, arg: Dict) {
+function allowedSubject(ctx: ReadContext, plan: WorkflowPlan, arg: Dict) {
   const { p, q } = ctx;
   const targets = plan.subjects ?? [];
   const hands = targets.filter((s) => handClass.safeParse(s).success);
@@ -144,7 +147,7 @@ function canonicalRead(op: ResearchOperation, arg: Dict) {
 // A capability is handed only to the current analysis pass. The lesson,
 // previous passes and the model cannot invoke it. Failed requests also stay
 // in the cache, so a failed evaluation cannot be retried by the supplement.
-export function workflowReads(host: WorkflowHost, ctx: PlanningContext, scopeKey: string) {
+export function workflowReads(host: WorkflowHost, ctx: ReadContext, scopeKey: string) {
   const { p, q } = ctx;
   const { budget, policy } = host;
   const seen = new Map<string, Promise<unknown>>();
@@ -155,6 +158,7 @@ export function workflowReads(host: WorkflowHost, ctx: PlanningContext, scopeKey
     stale = false;
   const context: WorkflowContext = {
     question: q.question,
+    interpretation: host.interpretation,
     locale: q.uiLocale ?? "zh",
     scopeKey,
     view: host.view,

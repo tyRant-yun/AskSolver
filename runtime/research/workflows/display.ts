@@ -9,7 +9,6 @@ import { WorkflowError } from "./model.ts";
 import { sameImmutable } from "../turn-recovery.ts";
 import { openingRequest, openingStatus } from "./presentation.ts";
 import { permitsNavigation } from "./planner.ts";
-import { allowsPanel } from "./cloud/targets.ts";
 import { active, type WorkflowHost } from "./reads.ts";
 import type { Lesson, WorkflowPlan } from "./protocol.ts";
 
@@ -21,7 +20,7 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
   if (!plan.show?.length) return "skipped";
   if (
     !host.session ||
-    !(q.config.researchMode === "verified" ? allowsPanel(q.question) : permitsNavigation(q.question)) ||
+    !(host.interpretation ? host.interpretation.layout === "inline" && plan.show.length === 1 && host.interpretation.panel === plan.show[0] : permitsNavigation(q.question)) ||
     hiddenValues(policy) ||
     policy.ev.access !== "on-demand" ||
     policy.eq.access !== "on-demand"

@@ -8,7 +8,6 @@ import { hiddenValues } from "../../coach-value-policy.ts";
 import type { WorkflowHost } from "../reads.ts";
 import type { Fact } from "../protocol.ts";
 import type { Targets } from "./targets.ts";
-import { privateMaterial } from "../model.ts";
 
 // History is neither a tool result nor proof of an earlier number. Only the
 // server creates an anchor at the terminal boundary of a verified turn.
@@ -108,7 +107,6 @@ export function captureAnchor(p: Position, host: WorkflowHost, facts: Fact[]): A
 
 const side = (s: number | null) => (s === 0 ? "OOP" : s === 1 ? "IP" : null);
 export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
-  const prior = q.history.at(-1)?.question;
   return {
     question: q.question,
     current: {
@@ -125,7 +123,7 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
       line: p.view.line,
       quality: p.view.quality,
     },
-    targets: { combos: t.combos, classes: t.hands, deals: t.deals },
+    ...(p.id.kind === "chance" ? { nextStreet: p.id.board.length === 3 ? "turn" : "river" } : {}),
     previous: old
       ? {
           board: old.board,
@@ -134,7 +132,6 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
           actor: side(old.actor),
           combo: old.combo,
           hand: old.hand,
-          question: prior && !privateMaterial(prior) ? prior.slice(0, 360) : undefined,
           available: [
             ...new Set(
               old.facts
