@@ -177,3 +177,9 @@ export function limitsText(p: ValuePolicy) {
 export const hiddenValues = (p: ValuePolicy) => !p.ev.show || !p.eq.show;
 export const noValueHistory = (p: ValuePolicy) =>
   p.ev.access === "none" || p.eq.access === "none";
+// A restricted strategy-only answer can still contain verified action
+// responses. Only suppress the passage that names a withheld metric.
+export function withheldMetric(text:string,policy:ValuePolicy) {
+  return (!policy.ev.show&&/\bev\b|期望|价值|收益|盈亏|expected value/iu.test(text))||
+    (!policy.eq.show&&/\beq\b|equity|权益|胜率/iu.test(text));
+}

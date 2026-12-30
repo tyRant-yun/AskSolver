@@ -1,3 +1,6 @@
+import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
+import { physical } from "./targets.ts";
+import type { Planned } from "./plan.ts";
 import { hash } from "../../../store.ts";
 import type { Question } from "../planner.ts";
 import type { Position } from "../../small-model-position.ts";
@@ -142,4 +145,54 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
         }
       : null,
   };
+}
+// A model sometimes names the earlier holding explicitly instead of using
+// the previous flag. Consume that as a request for authenticated history.
+// Never turn it into a new off-focus read. A user who explicitly named the
+// alternate combo in the current question does request a fresh inspection.
+export function bindPrevious(choice: Planned, old: Anchor | undefined, p: Position, t: Targets) {
+  if (!old || !old.combo || !t.current || !choice.tasks?.length || choice.call !== "workflow.run")
+    return choice;
+  const last = comboKey(old.combo);
+  const different = last !== comboKey(t.current);
+  let previous = choice.previous;
+  const tasks = choice.tasks.flatMap((task) => {
+    if (!task.subjects?.length || !["strategy.compare", "values.compare"].includes(task.name)) return [task];
+    const subjects = task.subjects.filter((x) => {
+      if (
+        x === "previous" ||
+        x === "prior" ||
+        (different &&
+          physical(x) &&
+          comboKey(x) === last &&
+          !t.combos.includes(last) &&
+          p.id.seat === old.seat &&
+          JSON.stringify(old.path) === JSON.stringify(p.id.path))
+      ) {
+        previous = true;
+        return false;
+      }
+      return true;
+    });
+    return subjects.length ? [{ ...task, subjects }] : [];
+  });
+  return { ...choice, tasks, previous };
+}
+
+export function withReachHint(p: Position, old: Anchor | undefined) {
+  if (
+    p.shareHint != null ||
+    !old?.combo ||
+    !p.focus?.combo ||
+    comboKey(old.combo) !== comboKey(p.focus.combo) ||
+    old.seat !== p.id.seat ||
+    JSON.stringify(old.path) !== JSON.stringify(p.id.path)
+  )
+    return p;
+  const previous = old.facts.find(
+    (f) => f.metric === "sharePct" && physical(f.subject) && comboKey(f.subject) === comboKey(old.combo!),
+  );
+  // This hint can only schedule a fresh strategy read. No old value becomes
+  // evidence in the new turn.
+  return typeof previous?.value === "number" ? { ...p, shareHint: previous.value / 100 } : p;
 }

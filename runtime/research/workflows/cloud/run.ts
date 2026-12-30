@@ -13,7 +13,7 @@ import { position as displayPosition, readings } from "../lesson-evidence.ts";
 import { cardOptions, saveLesson } from "../presentation.ts";
 import { present } from "../display.ts";
 import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protocol.ts";
-import { captureAnchor, planPacket, priorFor, type Anchor } from "./context.ts";
+import { captureAnchor, planPacket, priorFor, bindPrevious, withReachHint, type Anchor } from "./context.ts";
 import { resolveTargets, targetProblem } from "./targets.ts";
 import { compile, proposal, supplement, Need, planInstructions, type Batch } from "./plan.ts";
 import { projections } from "./projections.ts";
@@ -142,7 +142,8 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       return failed(targetProblem(targets) ?? clarification("subject", false), "WORKFLOW_TARGET_UNRESOLVED");
     }
     if (choice.data.call === "clarify") throw new Need(choice.data.reason ?? "subject");
-    const batch = compile(choice.data, p, q, targets, !!old);
+    const selected = bindPrevious(choice.data, old, p, targets);
+    const batch = compile(selected, withReachHint(p, old), q, targets, !!old);
     const ctx = planningContext(q, p, scope);
     const reads = workflowReads(host, ctx, scope);
     const services = productWorkflows();
@@ -229,7 +230,9 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         (repair
           ? "\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。确保每个指代符合 verifiedHands 和 limits。改用原手和另一手，不写花色、牌码、数字或声称操作。"
           : "") +
-        (hiddenValues(policy) ? "\n只解释允许的策略事实，禁止讨论或提及被排除的指标。" : "");
+        (hiddenValues(policy)
+          ? "\n只讲允许的行动频率、范围权重、到达率与对手回应。不要提到胜率、权益、价值、EV、收益、盈亏等排除指标，连不确定的表述也不要。"
+          : "");
       return cloudJSON(host, audit, prompt, payload, final);
     };
     try {
@@ -253,7 +256,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           }
           raw = await teach(false);
           reads.check();
-        } else if (more && !compose(raw, rows, data, p.id.board).taught && budget.canSynthesize()) {
+        } else if (more && !compose(raw, rows, data, p.id.board, policy).taught && budget.canSynthesize()) {
           // The failed explanation is discarded. Use only verified facts
           // in the repair; no side effect or solver read is repeated.
           audit.repaired = true;
@@ -274,7 +277,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     if (host.incompleteRange?.() && !data.gaps.some((g) => g.reason === "RANGE_EVIDENCE_INCOMPLETE"))
       data.gaps.push({ metric: "coverage", reason: "RANGE_EVIDENCE_INCOMPLETE" });
     if (batch.previous && !old) data.gaps.push({ metric: "previous", reason: "PREVIOUS_EVIDENCE_MISSING" });
-    const composed = compose(raw, rows, data, p.id.board);
+    const composed = compose(raw, rows, data, p.id.board, policy);
     if (!composed.taught) {
       audit.fallback ??= "lesson";
       budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");
@@ -291,7 +294,19 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     const visualData = allFacts();
     if (hiddenValues(policy)) {
       visualData.facts = visualData.facts.filter((f) =>
-        ["frequencyPct", "sharePct", "dealProbabilityPct"].includes(f.metric),
+        [
+          "frequencyPct",
+          "sharePct",
+          "dealProbabilityPct",
+          "responseBet",
+          "responsePct",
+          "childResponsePct",
+          "responseCoveragePct",
+          "actionLineReachPct",
+          "absoluteReachPct",
+          "actionSizePct",
+          "actionToBb",
+        ].includes(f.metric),
       );
       visualData.displays = [];
       plan.show = [];

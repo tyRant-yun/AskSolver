@@ -5,7 +5,7 @@ import {responseRequest} from "../../contracts/research-response-sheet.ts";
 import {readResponseSheet} from "./coach-response-sheet.ts";
 import {closeReportEv, EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
 import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
-import {valuePolicy,hiddenValues,noValueHistory,valueLane,requestedValueLine,verifiedDefense} from "./coach-value-policy.ts";
+import {valuePolicy,hiddenValues,withheldMetric,noValueHistory,valueLane,requestedValueLine,verifiedDefense} from "./coach-value-policy.ts";
 import {visibleStrategy} from "./coach-strategy-answer.ts";
 import {groupRequirements} from "./coach-group-requirements.ts";
 import {specifiedTarget, suitNavigation} from "./action-coach-coverage.ts";
@@ -1816,10 +1816,9 @@ export function embeddedAgent(
             ].includes(code)))lifecycle.markBlocked();
           }
           if(result.antecedent)stageSubject?.(result.antecedent);
-          if(limitedOutput && result.plan && !result.shown && (
-              !rules.ev.show && /\bev\b|期望|价值|收益|盈亏|expected value/iu.test(result.answer) ||
-              !rules.eq.show && /\beq\b|equity|权益|胜率/iu.test(result.answer)
-          )){
+          if(limitedOutput && result.plan && !result.shown && withheldMetric(result.answer,rules)){
+            budget.noteMissing("WORKFLOW_RESTRICTED_PROSE");
+            budget.markIncomplete();
             result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
               result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
           }

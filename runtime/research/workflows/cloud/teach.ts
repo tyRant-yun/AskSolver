@@ -1,3 +1,4 @@
+import { withheldMetric, type ValuePolicy } from "../../coach-value-policy.ts";
 import { explanationScope } from "./claims.ts";
 import { z } from "zod";
 import type { Observation } from "./report.ts";
@@ -19,7 +20,7 @@ export const instruction = [
   "分清频率、范围占比、混合 EV、固定动作 EV、到达率以及按概率加权的总贡献。只用所给事实，不猜对手具体手牌、范围、未读的分支或重解结果。数据不能识别原因时，明确区分合理解释和已验证事实，给出可验证的条件。",
 ].join("\n");
 export const extraInstruction =
-  '\n若回答确实缺少关键数据且可用以下工具取得，代替 teach 返回 {"call":"workflow.read","tasks":[{"name":"工具","subjects":["current"],"metrics":["ev","eq","actionEv"]}]}。最多两项。可调用 combo.inspect、range.equity、range.lineage、action.response（必须带 action）、combo.contributions、chance.report 或已有工作流。不要重复已查或不可用的数据。无需补查时直接 teach。';
+  '\n如果用户设置先后条件，用已提供的数值先判定是否满足。假如达到门槛且还缺少后半段的证据，要在本轮用 workflow.read 补查。例如拆收益来源用 {"call":"workflow.read","tasks":[{"name":"combo.contributions","subjects":["current"]}]}。没有满足门槛就停止取数并直接解读。若回答确实缺少关键数据且可用以下工具取得，代替 teach 返回 {"call":"workflow.read","tasks":[{"name":"工具","subjects":["current"],"metrics":["ev","eq","actionEv"]}]}。最多两项。可调用 combo.inspect、range.equity、range.lineage、action.response（必须带 action）、combo.contributions、chance.report 或已有工作流。不要重复已查或不可用的数据。无需补查时直接 teach。';
 const answer = z.strictObject({
   call: z.literal("teach"),
   chart: z
@@ -55,10 +56,17 @@ function clean(s: string) {
     return "";
   return withoutDisplayClaims(s).trim();
 }
-export function compose(raw: unknown, rows: Observation[], data: Analysis, board: readonly string[] = []) {
+export function compose(
+  raw: unknown,
+  rows: Observation[],
+  data: Analysis,
+  board: readonly string[] = [],
+  policy?: ValuePolicy,
+) {
   const scope = explanationScope(rows, board);
   let disputed = false;
   const checked = (s: string) => {
+    if (policy && withheldMetric(s, policy)) return "";
     if (!scope.valid(s)) {
       disputed = true;
       return "";

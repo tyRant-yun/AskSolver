@@ -120,6 +120,50 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
     ),
   ];
   const compared: { name: string; ev: number }[] = [];
+  // When two physical hands have a binary menu, let the host say both
+  // directions and sizes once, directly from the unrounded strategy rows.
+  const pair = primary.filter(physical);
+  let paired = false;
+  if (
+    pair.length === 2 &&
+    selected &&
+    pair.some((h) => comboKey(h) === selected) &&
+    p.id.actions.length === 2 &&
+    (match("strategy.compare") || match("values.compare"))
+  ) {
+    const same = pair.find((h) => comboKey(h) === selected)!;
+    const other = pair.find((h) => comboKey(h) !== selected);
+    const choices = [...p.id.actions].sort(
+      (a, b) => Number(/^(?:check|fold)$/.test(a)) - Number(/^(?:check|fold)$/.test(b)),
+    );
+    if (other) {
+      const a = subjectFacts(facts, same),
+        b = subjectFacts(facts, other);
+      const changes = choices.flatMap((act) => {
+        const old = first(a, "frequencyPct", act),
+          next = first(b, "frequencyPct", act);
+        if (old == null || next == null) return [];
+        const difference = next - old;
+        return [
+          move(act, facts) +
+            "从 " +
+            pct(old) +
+            " 到 " +
+            pct(next) +
+            (Math.abs(difference) < 1e-7
+              ? "（不变）"
+              : "（" + (difference > 0 ? "多" : "少") + " " + decimal(Math.abs(difference)) + " 个百分点）"),
+        ];
+      });
+      if (changes.length === choices.length) {
+        paired = true;
+        include(
+          "paired-policy",
+          "从原手 " + who(same) + " 换成 " + who(other) + "，" + changes.join("，") + "。",
+        );
+      }
+    }
+  }
   if (match("chance.compare") && p.id.kind === "chance") {
     const deals = facts.filter((f) => f.metric === "dealProbabilityPct");
     if (deals.length) {
@@ -268,7 +312,7 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
           "“显示近零原值”只切换显示，不改变策略或范围，原值不宜直接作实战建议。",
       );
     }
-    if (rates.length && showFrequency) {
+    if (rates.length && showFrequency && !(paired && combo)) {
       const context = name === "range" && batch.contextualRange;
       // Keep the range comparator next to the selected hand only if the
       // distributions visibly differ. Otherwise it remains an optional tab.

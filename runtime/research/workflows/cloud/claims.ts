@@ -15,6 +15,7 @@ export function explanationScope(rows: Observation[], board: readonly string[] =
   const unique = hands.map((h) => pair(h).filter((c) => !hands.some((k) => k !== h && pair(k).includes(c))));
   const distinguishing = new Set(unique.flat().map((c) => c[1]));
   const change = hands.length === 2 && unique.every((a) => a.length === 1);
+  const paired = rows.some((r) => r.kind === "paired-policy");
   const comparison = rows.some((r) => r.kind === "physical");
   const labels = hands.map((hand, i) => ({
     hand,
@@ -22,6 +23,10 @@ export function explanationScope(rows: Observation[], board: readonly string[] =
     ...(change ? { distinct: unique[i][0] } : {}),
   }));
   const notes = [];
+  if (paired)
+    notes.push(
+      "paired-policy 已给出两个动作的比较方向。正文只讲牌力、听牌、赔率或权重的含义，不自行复述哪手更常下注。权益高不推出下注更频繁。",
+    );
   if (change)
     notes.push(
       "换花色的两手只能按 distinct 标识的牌区分。共同持有的牌不能用来命名其中一手。优先称原手和换过花色的那手。",
@@ -46,6 +51,13 @@ export function explanationScope(rows: Observation[], board: readonly string[] =
           return false;
       }
     }
+    if (
+      paired &&
+      /(?:更常|更频繁|更少|更高频|更低频|更多地)(?:选择|地)?(?:下注|跟注|弃牌|过牌)|(?:下注|跟注|弃牌|过牌)(?:的)?频率(?:更高|更低)/u.test(
+        s,
+      )
+    )
+      return false;
     if (comparison) {
       // The opponent distribution changes identity when the seat changes.
       // Equal observed EQs only establish equality at these two queries.

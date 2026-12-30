@@ -269,6 +269,7 @@ export const planInstructions = [
   "strategy.compare 选 frequency 行动频率或 share 在本方范围里的占比。values.compare 选 eq 权益、ev 策略收益、actionEv 各动作收益和差、price 跟注价格。actionEv 同时给 eq、ev、frequency，其它价值也附频率。少拿多少、值得、亏、弃错、接不接都用 actionEv。解释打法优先查这手的 actionEv 及范围 frequency。",
   "ev.contributions 拆解结局的发生率与加权收益，选 current 或 range，省略 metrics。equity.distribution 权益曲线，选 range。line.explain 追溯到达，全线选 range，问手牌选 current。同时问两者就两个都传。问在某注下对手怎么接、弃跟加比例，使用 line.explain，subjects 选 current、metrics 选 response、action 照抄菜单中的下注或加注 ID，自动返回持有本手与全范围口径。counterfactual.preview 只讨论未重解的假设。明确只问实验设计、验证办法时在顶层填 purpose 为 method。索取实际量化影响时省略，不能假设已做重解。以上均可省略 metrics。",
   '等待发牌节点的发牌机会、空栏、牌面报告用 {"name":"chance.compare","subjects":["range"]}，程序自动比较目标发牌。无需挑牌。仅在明确问发牌后的策略时，再传 metrics 中的 frequency，action 照问题选 bet 或 check。单问发牌概率不要传 action 和 frequency。',
+  "多步有条件的研究只调第一步。禁止提前取出后续条件尚未成立的数据。教学阶段看见实际读数再决定是否调用 workflow.read。新旧手牌的对照用 previous=true 并只查 current。问这个显示开关或原值，检查当前组合的 share。",
   "策略栏空白或组合占比很低时查 strategy.compare 的 share，并同查 range 的 frequency 以识别显示过滤。仅需和上轮读数比较时 previous=true，旧手不用再传。换席核对要复查上回的指标。没有上轮证据仍查当前。panel 默认 null，仅用户明确要求切换工作台才填 strategy 策略、ev 收益构成、report 公共牌报告、ranges 范围、lineage 行动线。同一节点打开面板和切换节点是两回事。已经切换或只在回答里画图不等于请你切换。",
   '求解、编辑、设置锁定、导航其他研究、查其他库及其余通用任务返回 {"call":"agent"}。确实无法识别目标时 {"call":"clarify","reason":"subject"}。',
 ].join("\n");

@@ -1,3 +1,5 @@
+import { bindPrevious, withReachHint, type Anchor } from "../../runtime/research/workflows/cloud/context.ts";
+import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { readingCombo } from "../../contracts/research-lesson.ts";
 import { explanationScope } from "../../runtime/research/workflows/cloud/claims.ts";
 import { disputedDeal, heldPct } from "../../runtime/research/deal-claims.ts";
@@ -640,4 +642,84 @@ test("a strong deviation gets a current-position comparator without changing the
   assert.equal(readingCombo("4cQh"), "Qh4c");
   assert.equal(readingCombo("AdAc"), "AdAc");
   assert.equal(readingCombo("range"), "range");
+});
+
+test("a restricted explanation keeps permitted response rates when one sentence attempts a withheld claim", () => {
+  const rows = [{ kind: "response", id: "r1", text: "全范围弃牌 8.37%。", required: true }];
+  const data: Analysis = { scopeKey: "k", status: "ok", facts: [], gaps: [], displays: [] };
+  const out = compose(
+    {
+      call: "teach",
+      lead: "权益让策略有收益。",
+      sections: [{ use: ["r1"], explain: "实际弃牌的权重很小，跟注占大部分。" }],
+    },
+    rows,
+    data,
+    [],
+    valuePolicy("只看行动频率，不要 EV 和 EQ。"),
+  );
+  assert.equal(out.taught, true);
+  assert.match(out.text, /8\.37%.*跟注占大部分/);
+  assert.doesNotMatch(out.text, /权益|收益/);
+});
+
+test("previous named holdings stay anchored and tiny prior shares can only trigger a fresh read", () => {
+  const prev = {
+    combo: "Qd4c",
+    seat: 0,
+    path: here.id.path,
+    facts: [{ subject: "4cQd", metric: "sharePct", value: 1e-10 }],
+  } as unknown as Anchor;
+  const t = resolveTargets("新旧两手差多少？", here);
+  const ask = bindPrevious(
+    { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }] },
+    prev,
+    here,
+    t,
+  );
+  assert.equal(ask.previous, true);
+  assert.deepEqual(ask.tasks?.[0].subjects, ["current"]);
+  const explicit = resolveTargets("把现在这手跟 Qd4c 比较", here);
+  const named = bindPrevious(
+    { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }] },
+    prev,
+    here,
+    explicit,
+  );
+  assert.equal(named.previous, undefined);
+  assert.equal(withReachHint(here, prev).shareHint, undefined);
+  assert.equal(withReachHint({ ...here, focus: { ...focus, combo: "Qd4c" } }, prev).shareHint, 1e-12);
+});
+
+test("two physical hands on the same binary menu get code-derived frequency directions", () => {
+  const fact = (subject: string, action: string, value: number): Fact => ({
+    id: subject + action,
+    metric: "frequencyPct",
+    subject,
+    value,
+    unit: "pct",
+    action,
+    source: { op: "combo.inspect", path: "row" },
+    scopeKey: "k",
+  });
+  const data: Analysis = {
+    scopeKey: "k",
+    status: "ok",
+    facts: [
+      fact("4cQh", "check", 0),
+      fact("4cQh", "bet-to:132", 100),
+      fact("4cQd", "check", 6.25),
+      fact("4cQd", "bet-to:132", 93.75),
+    ],
+    gaps: [],
+    displays: [],
+  };
+  const rows = observations(data, here, {
+    passes: [{ plan: { intent: "strategy.compare" }, values: { ev: false, eq: false } }],
+    previous: false,
+  });
+  const pair = rows.find((r) => r.kind === "paired-policy");
+  assert.match(pair!.text, /Qh4c.*Qd4c.*100% 到 93\.75%（少 6\.25 个百分点）.*过牌从 0% 到 6\.25%/);
+  const scope = explanationScope(rows, here.id.board);
+  assert.equal(scope.valid("所以它更常下注。"), false);
 });
