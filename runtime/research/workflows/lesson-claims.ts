@@ -84,6 +84,18 @@ function compare(p: Position, a: Reading, b: Reading) {
       "，前者" +
       difference(a.value, b.value, true)
     );
+  if (a.measure === "ev" && !sameSubject && a.source.op === b.source.op)
+    return (
+      a.label +
+      " 为 " +
+      a.display +
+      "，" +
+      b.label +
+      " 为 " +
+      b.display +
+      "，前者" +
+      difference(a.value, b.value, false)
+    );
   if (a.measure === "equity" && a.source.op === b.source.op)
     return (
       a.label +
@@ -194,6 +206,65 @@ export function claimsFor(
     .slice(0, 24);
   const lock = lockRecord(view, p, rows);
   if (lock) add("重解记录", lock.phrase, lock.row);
+  if (plan.intent === "equity.distribution") {
+    const at = (x: number) =>
+      sorted.find((r) => r.measure === "quantile" && r.percentile === x);
+    const low = at(10),
+      middle = at(50),
+      high = at(90);
+    if (middle) {
+      const sameCurve =
+        low &&
+        high &&
+        low.source.ref === middle.source.ref &&
+        high.source.ref === middle.source.ref &&
+        !!middle.source.ref;
+      if (sameCurve)
+        add(
+          "观测",
+          "按相容到达权重排序，当前范围的权益中位数为 " +
+            middle.display +
+            "，第 10 和第 90 百分位分别为 " +
+            low.display +
+            " 和 " +
+            high.display,
+          middle,
+          low,
+          high,
+        );
+      else add("观测", "当前范围的权益中位数为 " + middle.display, middle);
+    }
+  }
+  if (plan.intent === "strategy.compare") {
+    const first = sorted.find((r) => r.measure === "frequency");
+    if (first) {
+      const group = [
+        ...new Map(
+          sorted
+            .filter(
+              (r) => r.measure === "frequency" && r.action === first.action,
+            )
+            .map((r) => [r.subject, r]),
+        ).values(),
+      ];
+      if (group.length >= 3 && group.length <= 6)
+        add(
+          "对照",
+          "同一节点的" +
+            actionText(p, first.action!) +
+            "频率为 " +
+            group
+              .map(
+                (r) =>
+                  (r.subject === "范围" ? "当前范围" : r.subject) +
+                  " " +
+                  r.display,
+              )
+              .join("、"),
+          ...group,
+        );
+    }
+  }
   let pairs = 0;
   const pairKeys = new Set<string>();
   for (const [i, a] of sorted.entries()) {

@@ -140,6 +140,7 @@ export function evidenceNotes(data: Analysis, plan: WorkflowPlan, combo?: string
 }
 
 const missing: Record<string, string> = {
+  RANGE_EVIDENCE_INCOMPLETE: "这份分组回执只覆盖存档中可核验的部分，未覆盖的组合不能按零处理。",
   NO_EXPLICIT_VALUE_PERMISSION: "这次提问没有明确授权读取所需数值。请指定想核对的指标和手牌或范围。",
   REACHED_EQUITY_UNSUPPORTED: "当前档不支持按到达权重计算权益分布，不能从平均值推算分位点。",
   REACHED_EQUITY_NOT_AUTHORIZED: "本轮限制不允许按需计算权益。没有用其他指标代替。",

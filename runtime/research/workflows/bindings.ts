@@ -102,9 +102,15 @@ export function productWorkflows(): WorkflowServices {
       if (plan.intent === "open" || plan.intent === "counterfactual.preview") {
         const current = position(ctx);
         if (!current) throw new WorkflowError("stale");
-        const subjects = current.focus.combo ? ["combo", "range"] : ["range"];
+        const subjects = plan.subjects?.length
+          ? plan.subjects
+          : current.focus.combo
+            ? ["combo", "range"]
+            : current.focus.hand
+              ? ["class", "range"]
+              : ["range"];
         const data = await runAnalysis(
-          { intent: "strategy.compare", subjects, metrics: ["frequency"] },
+          { intent: "strategy.compare", subjects, action: plan.action, metrics: ["frequency"] },
           ctx,
         );
         if (plan.intent === "counterfactual.preview" && data.status !== "stale")
