@@ -14,7 +14,7 @@ import {
 import { comboHand, comboKey } from "../../../src/modules/analysis/workbench-data.ts";
 import { hash } from "../../store.ts";
 import { currentNumericPlan } from "../numeric-coach.ts";
-import { position } from "./position.ts";
+import { position } from "../small-model-position.ts";
 import { sameImmutable } from "../turn-recovery.ts";
 import { valuePolicy, type ValuePolicy } from "../coach-value-policy.ts";
 import type { Analysis, Fact, WorkflowContext, WorkflowPlan } from "./protocol.ts";
@@ -183,7 +183,7 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
   verify(ask.question === ctx.question);
   const rules = restrictions(host, ctx.question);
   const base = snapshot.safeParse(ctx.view).data,
-    p = position(ctx.view, ask.focus);
+    p = position(ctx.view, rules, ask.focus);
   verify(base && p);
   const { id, view } = p,
     { facts, node } = base,

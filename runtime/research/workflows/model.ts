@@ -1,0 +1,250 @@
+import type { ResearchActivity } from "../../../contracts/research-progress.ts";
+import { localHarness } from "../local-harness.ts";
+import { AgentError, providerEndpoint, providerRequest, readProvider } from "../provider-transport.ts";
+import type { TurnBudget } from "../turn-budget.ts";
+import type { TurnLatency } from "../turn-latency.ts";
+import { secretText } from "../turn-recovery.ts";
+import { parseChoice, planningRequest, type PlanningContext } from "./planner.ts";
+import type { Intent } from "./protocol.ts";
+
+export type HostModel = {
+  budget: TurnBudget;
+  latency: TurnLatency;
+  signal: AbortSignal;
+  guard: () => void;
+  activity: (a: ResearchActivity) => void;
+  send?: typeof fetch;
+};
+type Skip = "recovery" | "source" | "job" | "position" | "unbound" | "unavailable";
+export type Fallback =
+  | "protocol"
+  | "scope"
+  | "stale"
+  | "clarify"
+  | "read"
+  | "budget"
+  | "provider"
+  | "lesson"
+  | "cancelled";
+export class WorkflowError extends Error {
+  constructor(readonly reason: Fallback) {
+    super("Workflow stopped");
+  }
+}
+type Audit = {
+  skip?: Skip;
+  intent?: Intent;
+  fallback?: Fallback;
+  bytes?: number;
+  facts?: number;
+  gaps?: number;
+  supplement?: "none" | "invalid" | "budget" | "duplicate" | "read" | "unavailable";
+  display?: "skipped" | "shown" | "unconfirmed";
+};
+// No free-form fields. Never serialize provider payloads, text, node identifiers,
+// raw provider stop reasons, error messages, account data or trace objects.
+export function auditWorkflow(a: Audit, budget: TurnBudget) {
+  if (process.env.ASKSOLVER_CODE_COACH_AUDIT !== "1") return;
+  const r = budget.receipt();
+  console.info(
+    JSON.stringify({
+      event: "coach.workflow",
+      version: 2,
+      ...a,
+      requests: r.providerRequests,
+      rounds: r.toolRounds,
+      tools: r.semanticCalls,
+      local: r.localReads,
+      reused: r.reusedReads,
+      input: r.inputTokens,
+      output: r.completionTokens,
+      elapsedMs: r.elapsedMs,
+      finishes: r.providerFinishes,
+      stop: r.stop,
+      status: r.status,
+    }),
+  );
+}
+export function privateMaterial(s: string) {
+  return (
+    secretText(s) ||
+    /(?:[a-f0-9]{64}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|[A-Z]:[\\/]|(?:api[_-]?key|authorization|password|profileId|studyId|contextId|gameId|scopeKey)["']?\s*[:=])/iu.test(
+      s,
+    )
+  );
+}
+
+// The local compatible server can constrain both stages. Keep the fallback
+// parser in teaching.ts authoritative for servers that ignore response_format.
+function lessonFormat(material: string) {
+  let data;
+  try {
+    data = JSON.parse(material);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(data?.claims) || !Array.isArray(data?.cards) || !Array.isArray(data?.gaps)) return;
+  const ids = (rows: { id: string }[], pattern: RegExp) =>
+    rows.map((r) => r.id).filter((id) => pattern.test(id));
+  const clauses = ids(data.claims, /^s[1-9]\d?$/).map((id) => "【" + id + "】。");
+  if (!clauses.length) return;
+  const cards = ids(data.cards, /^d[1-8]$/),
+    gaps = ids(data.gaps, /^g[1-9]$/);
+  return {
+    type: "json_schema",
+    json_schema: {
+      name: "coach_lesson",
+      strict: true,
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["lines", "cards", "need"],
+        properties: {
+          lines: {
+            type: "array",
+            minItems: 1,
+            maxItems: Math.min(4, clauses.length),
+            items: { type: "string", enum: clauses },
+          },
+          cards: {
+            type: "array",
+            maxItems: Math.min(4, cards.length),
+            items: cards.length ? { type: "string", enum: cards } : { type: "string" },
+          },
+          need: gaps.length
+            ? { anyOf: [{ type: "null" }, { type: "string", enum: gaps }] }
+            : { type: "null" },
+        },
+      },
+    },
+  };
+}
+export function workflowModel(host: HostModel, audit: Audit) {
+  const { guard, budget, signal, latency, activity } = host;
+  const config = budget.config;
+  async function request(messages: { role: string; content: string }[], format: unknown, final = false) {
+    guard();
+    if (localHarness(config) !== "grounded" || process.env.ASKSOLVER_CODE_COACH !== "2")
+      throw new WorkflowError("scope");
+    const endpoint = providerEndpoint(config);
+    if (endpoint !== config.endpoint || messages.some((m) => privateMaterial(m.content)))
+      throw new WorkflowError("scope");
+    const allowance = budget.begin(final, final ? 1280 : 448);
+    if (!allowance) throw new WorkflowError("budget");
+    let body: string;
+    try {
+      body = JSON.stringify({
+        ...providerRequest(config, messages, undefined, false, {
+          outputTokens: allowance.outputTokens,
+          final,
+          stream: !!config.compatibleStream,
+        }),
+        temperature: 0,
+        ...(format ? { response_format: format } : {}),
+      });
+      if (Buffer.byteLength(body) > 16384) throw new WorkflowError("budget");
+    } catch {
+      budget.discardPending();
+      budget.markIncomplete("input-limit");
+      throw new WorkflowError("budget");
+    }
+    const pending = latency.beginProvider(final);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(allowance.timeoutMs)]);
+    const phase = final ? "synthesis" : "model";
+    const request = budget.requests;
+    try {
+      activity({ phase, progress: "waiting", request });
+      audit.bytes = (audit.bytes ?? 0) + Buffer.byteLength(body);
+      const res = await (host.send ?? fetch)(endpoint, {
+        method: "POST",
+        body,
+        signal: deadline,
+        redirect: "error",
+        headers: { "Content-Type": "application/json" },
+      });
+      pending.mark("headersMs");
+      pending.transport(res.headers.get("content-type")?.includes("text/event-stream") ? "sse" : "json");
+      let first = true;
+      const message = await readProvider(res, config, undefined, () => {
+        if (!first) return;
+        first = false;
+        pending.mark("firstFrameMs");
+        activity({ phase, progress: "receiving", request });
+      });
+      deadline.throwIfAborted();
+      guard();
+      budget.finish(message.usage);
+      budget.providerFinish(
+        message.tool_calls?.length
+          ? "tool_calls"
+          : !message.content?.trim()
+            ? "empty"
+            : message.providerStop === "stop"
+              ? "stop"
+              : "other",
+        message.providerStop,
+      );
+      pending.finish("ok", message.usage);
+      return message;
+    } catch (error) {
+      const e = error instanceof AgentError ? error : undefined;
+      const kind = e?.failure;
+      budget.finish(e?.usage);
+      budget.providerFinish(
+        signal.aborted
+          ? "cancelled"
+          : deadline.aborted || kind === "provider-network-unknown-spend"
+            ? "network"
+            : kind === "provider-rate-limit"
+              ? "rate-limit"
+              : kind === "provider-auth"
+                ? "auth"
+                : kind === "provider-server"
+                  ? "server"
+                  : kind === "provider-length"
+                    ? "length"
+                    : e?.incomplete
+                      ? "incomplete"
+                      : error instanceof TypeError
+                        ? "network"
+                        : "protocol",
+        e?.providerStop,
+      );
+      pending.finish(signal.aborted ? "cancelled" : "error", e?.usage);
+      guard();
+      budget.markIncomplete(e?.incomplete ? "provider-incomplete" : "provider-error");
+      audit.fallback = "provider";
+      throw new WorkflowError("provider");
+    }
+  }
+  return {
+    async select(ctx: PlanningContext) {
+      const req = planningRequest(ctx);
+      return parseChoice(await request(req.messages, req.format), ctx);
+    },
+    async generate(instructions: string, material: string) {
+      const message = await request(
+        [
+          { role: "system", content: instructions },
+          { role: "user", content: material },
+        ],
+        lessonFormat(material),
+        true,
+      );
+      if (
+        message.tool_calls?.length ||
+        !message.content?.trim() ||
+        Buffer.byteLength(message.content) > 12288 ||
+        privateMaterial(message.content) ||
+        /<\s*\/?\s*(?:think|tool_call|analysis)\b/iu.test(message.content) ||
+        (message.reasoning_content?.trim() && message.content.includes(message.reasoning_content.trim()))
+      ) {
+        if (message.tool_calls?.length) budget.rejectedAttempt();
+        budget.markIncomplete("provider-incomplete");
+        audit.fallback = "protocol";
+        throw new WorkflowError("protocol");
+      }
+      return message.content;
+    },
+  };
+}

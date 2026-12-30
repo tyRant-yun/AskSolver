@@ -1,10 +1,10 @@
-import assert from "node:assert/strict";
-import { evidenceNotes } from "../../runtime/research/workflows/observations.ts";
 import { bindEvidence, evidenceTrace } from "../../runtime/research/evidence.ts";
 import { equitySnapshot } from "../../runtime/research/workflows/equity-snapshot.ts";
 import { lessonProjection } from "../../contracts/research-lesson.ts";
 import { savedTurn } from "../../contracts/research-notebook.ts";
 import { restore, savedTurns } from "../../src/modules/analysis/agent-history.ts";
+import assert from "node:assert/strict";
+import { evidenceNotes } from "../../runtime/research/workflows/observations.ts";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { askAgent } from "../../contracts/research-agent.ts";
@@ -14,10 +14,11 @@ import { hash } from "../../runtime/store.ts";
 import { viewEvidence } from "../../runtime/research/context.ts";
 import { observations } from "../../runtime/research/observe.ts";
 import { researchService } from "../../runtime/research/service.ts";
+import { codeCoach } from "../../runtime/research/code-coach.ts";
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { runAnalysis } from "../../runtime/research/workflows/analysis.ts";
 import type { Analysis, WorkflowContext, WorkflowPlan } from "../../runtime/research/workflows/protocol.ts";
-import { syntheticStudy, focus } from "./analysis-study-fixture.ts";
+import { syntheticStudy, focus } from "./local-harness-fixture.ts";
 
 // The two synthetic rows enter through the product observer, ledger and
 // research service. Explicit edits below are receipt fault injections.
@@ -90,7 +91,8 @@ async function fixture(t: TestContext, text = question) {
     consistent(a);
     return a;
   };
-  return { run, ctx, controller, read, policy, calls, view, ask, study };
+  const v1 = (r: WorkflowContext["read"] = read) => codeCoach(ask, view, revision, policy, r);
+  return { run, ctx, v1, controller, read, policy, calls, view, ask, study };
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -145,6 +147,8 @@ test("stored-deferred resolves once, archived-ready reuses the authenticated vie
   assert.equal(metric(b, "actionEvDeltaBb"), -2.5);
   assert.equal(b.facts.find((x) => x.metric === "evBb")?.source.path, "facts.combo.ev");
   assert.equal(f.calls.length, 1);
+  assert.match((await f.v1())!, /组合 EV -2.25 bb/);
+  assert.equal(f.calls.length, 1);
 });
 
 test("fixed policy: deferred and already materialized values both require the native receipt", async (t) => {
@@ -164,15 +168,19 @@ test("fixed policy: deferred and already materialized values both require the na
   assert.equal(metric(a, "actionEvDeltaBb"), 0.5);
   assert.equal(metric(a, "cacheHit"), true);
   assert.equal(reads, 1);
+  assert.match((await f.v1(read))!, /组合 EV 1.55 bb.*43%.*1.9 bb.*1.4 bb.*过牌 的记录 EV 高 0.5 bb/s);
+  assert.equal(reads, 2);
   policySource(f.view, true);
   Object.assign(f.view.facts.combo!, { ev: 1.55, eq: 0.43, actionEv: [1.9, 1.4] });
   const b = await f.run(values, { read });
   assert.equal(metric(b, "evBb"), 1.55);
   assert.equal(b.facts.find((x) => x.metric === "eqPct")?.source.op, "view.current");
-  assert.equal(reads, 1);
+  assert.match((await f.v1(read))!, /组合 EV 1.55 bb/);
+  assert.equal(reads, 2);
   Object.assign(f.view.node.evaluation!, { evaluatorSha256: "c".repeat(64) });
   assert.equal((await f.run(values, { read })).status, "stale");
-  assert.equal(reads, 1);
+  assert.doesNotMatch((await f.v1(read))!, /1.55 bb|43%/);
+  assert.equal(reads, 2);
 });
 
 test("facts point to real receipt hashes even after presentation offers have been attached", async (t) => {
@@ -212,6 +220,7 @@ test("a new source, evaluator, menu, row, reach or strategy invalidates the enti
     const a = await f.run(values, { read });
     assert.equal(a.status, "stale", String(change));
     assert.deepEqual(a.facts, []);
+    assert.doesNotMatch((await f.v1(read))!, /1.55 bb|43%/, String(change));
   }
 });
 
@@ -225,14 +234,10 @@ test("metric gaps are independent; an unavailable EV or EQ is not zero", async (
   assert.equal(metric(a, "evBb"), undefined);
   assert.equal(metric(a, "actionEvDeltaBb"), undefined);
   assert.equal(metric(a, "actionEvBb", undefined, "bet-to:600"), 1.4);
-  const b = await f.run(values, { read: async (op) => {
-    if (op === "combo.inspect") return { ...raw, eq: null };
-    assert.equal(op, "range.equity");
-    throw Object.assign(new Error("distribution unavailable"), { code: "REPORT_UNAVAILABLE" });
-  } });
-  assert.equal(b.status, "partial");
-  assert.equal(metric(b, "actionEvDeltaBb"), 0.5);
-  assert.equal(metric(b, "eqPct"), undefined);
+  const b = await f.v1(async () => ({ ...raw, eq: null }));
+  assert.match(b!, /过牌 的记录 EV 高 0.5 bb/);
+  assert.match(b!, /EQ 未完整核实/);
+  assert.doesNotMatch(b!, /EQ 约/);
 });
 
 test("changing focus or cancelling before/during/after a read discloses no stale facts", async (t) => {
@@ -302,6 +307,7 @@ test("no tool or calculation for zero mass, unsupported street, invented plan pa
   assert.equal((await f.run({ ...values, street: "river" })).gaps[0].reason, "DIFFERENT_STREET");
   Object.assign(f.view.facts.combo!, { jointMass: 0, reach: 0 });
   assert.equal((await f.run()).gaps[0].reason, "ZERO_COMBO_REACH");
+  assert.doesNotMatch((await f.v1())!, /EQ 约|记录 EV 高/);
   assert.deepEqual(f.calls, []);
 });
 
@@ -435,13 +441,18 @@ test("a leading cache-only restriction is not lost before the metric", () => {
   assert.equal(valuePolicy("EV，别重算。").eq.access, "on-demand");
 });
 
-test("a cache qualifier cannot bypass a dialogue-only grant", async (t) => {
+test("only an enforced cache qualifier can lead to v1 stored reads, and a dialogue grant cannot", async (t) => {
   const f = await fixture(t, "仅用已有结果，当前组合的行动 EV 和权益分别是多少？");
   assert.equal(f.policy.ev.access, "existing");
   assert.equal(f.policy.eq.access, "existing");
-  f.ask.config.grant = { read: "dialogue", plans: false };
-  assert.equal((await f.run()).status, "unavailable");
+  const normal = valuePolicy(question);
+  assert.equal(await codeCoach(f.ask, f.view, f.view.revision, normal, f.read), undefined);
   assert.equal(f.calls.length, 0);
+  assert.match((await f.v1())!, /组合 EV 1.2 bb.*EQ 约 48%/s);
+  assert.equal(f.calls.length, 1);
+  f.ask.config.grant = { read: "dialogue", plans: false };
+  assert.equal(await f.v1(), undefined);
+  assert.equal(f.calls.length, 1);
   const no = await fixture(t, "不要读取档案，只讲权益分布的理论");
   policySource(no.view);
   assert.equal((await no.run({ intent: "equity.distribution" })).status, "unavailable");
@@ -454,6 +465,7 @@ test("a mixed EV inconsistent with its physical row is rejected; a group need no
   bad.ev = 9;
   const read = async () => bad;
   assert.equal((await f.run(values, { read })).status, "stale");
+  assert.doesNotMatch((await f.v1(read))!, /9 bb|43%/);
   const denied = await f.run({ ...values, action: "bet-to:2300" }, { read });
   assert.equal(denied.gaps[0].reason, "ACTION_NOT_IN_MENU");
 });

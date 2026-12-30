@@ -1,4 +1,4 @@
-// Host-owned scope and read capabilities are never taken from an analysis plan.
+// R6 internal seam. Trusted context and read capabilities never come from the model.
 export const workflows = [
   "strategy.compare", "values.compare", "line.explain", "equity.distribution",
   "chance.compare", "ev.contributions", "counterfactual.preview", "clarify", "open"
@@ -22,7 +22,7 @@ export type WorkflowContext = {
   view: unknown;
   ask: unknown;
   policy: unknown;
-  // The host maps requests to permission-checked read operations.
+  // Only B may map to allowlisted existing permissioned read operations.
   read: (op: string, input: unknown) => Promise<unknown>;
   isCurrent: () => Promise<boolean>;
   signal?: AbortSignal;
@@ -45,4 +45,12 @@ export type Analysis = {
   gaps: { metric: string; reason: string }[];
   displays: { kind: string; factIds: string[]; target?: unknown }[];
 };
+export type Lesson = {
+  text: string;
+  factIds: string[];
+  displays: Analysis["displays"];
+  supplement?: WorkflowPlan;
+};
 export type RunAnalysis = (plan: WorkflowPlan, ctx: WorkflowContext) => Promise<Analysis>;
+export type ComposeLesson = (plan: WorkflowPlan, data: Analysis, ctx: WorkflowContext,
+  generate: (instructions: string, material: string) => Promise<string>) => Promise<Lesson>;

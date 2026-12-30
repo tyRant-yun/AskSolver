@@ -25,6 +25,9 @@ import { inspectClass, classQuery, checkClass } from "../../src/modules/analysis
 import { physicalBoard } from "../../contracts/research-harness.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
 import { equitySnapshot } from "./workflows/equity-snapshot.ts";
+import { codeCoach } from "./code-coach.ts";
+import { smallModel } from "./local-harness.ts";
+import { position, samePosition, type Position } from "./small-model-position.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import {
@@ -83,6 +86,11 @@ import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations
 import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
+import { productWorkflows } from "./workflows/bindings.ts";
+import { compileLessonPresentation } from "./workflows/presentation.ts";
+import { runWorkflow } from "./workflows/orchestrator.ts";
+import { auditWorkflow } from "./workflows/model.ts";
+import { clarification, type Antecedent } from "./workflows/planner.ts";
 import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} from "./research-subject.ts";
 
 export type LocalView = {
@@ -180,10 +188,14 @@ export function embeddedAgent(
   // on the evaluator queue, so a cache miss never falls through to a read.
   type SavedValue={session:string;key:string;expires:number;result:ResearchReply};
   let receiptCache:SavedValue|undefined;
+  // Keep validated subjects, never provider prose or prior facts. The key
+  // includes the conversation and resolved permission/model boundary.
+  const antecedents=new Map<string,Antecedent>();
   const localReads=new Set<AbortController>();
   const lineReads=new Map<string,AbortController>();
   function authorized(){
     if(allowed())return true;
+    antecedents.clear();
     receiptCache=undefined;
     for(const r of localReads)r.abort();
     for(const r of lineReads.values())r.abort();
@@ -214,6 +226,7 @@ export function embeddedAgent(
     const q = action.parse(raw);
     switch (q.action) {
       case "revoke-access": {
+        antecedents.clear();
         receiptCache=undefined;
         for(const entry of live.values()){
           if(entry.conversation!==q.conversation)continue;
@@ -377,12 +390,18 @@ export function embeddedAgent(
     attachment?:AttachedSource,
     readTeaching?:ReadTeaching,
     stageValue?:(v:SavedValue|undefined)=>void,
+    stageSubject?:(v:Antecedent)=>void,
   ) {
     function check() {
       signal.throwIfAborted();
       if (!authorized()) throw Object.assign(Error("研究权限已关闭"),{code:"INFORMATION_RESTRICTED"});
     }
     check();
+    // Validate the local endpoint pin before profile resolution or study reads.
+    const small = smallModel(q.config);
+    const experiment=small==="grounded" && process.env.ASKSOLVER_CODE_COACH==="2";
+    const v2=experiment && !attachment && !q.resultJobId && !lifecycle?.recovery;
+    let questionPosition:Position|undefined;
     const rules = valuePolicy(q.question);
     const limitedOutput = hiddenValues(rules);
     const withoutHistory = noValueHistory(rules);
@@ -427,8 +446,11 @@ export function embeddedAgent(
       () => performance.now(),
       (text) => emit({ type: "progress", text }),
       q.fixedReasoning,
+      !!small,
     );
     lifecycle?.setBudget(budget.receipt());
+    if(experiment && !v2)
+      auditWorkflow({skip:attachment?"source":q.resultJobId?"job":"recovery"},budget);
     let layoutDecision: ResearchTrace["layoutDecision"];
     let endFinalize: ReturnType<typeof latency.begin> | undefined;
     const failedReads=new Map<string,string>();
@@ -488,11 +510,13 @@ export function embeddedAgent(
     const decisionPots = new Map<string,number>();
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     let latestHand:unknown;
+    let verifyingWorkflow=false;
+    let workflowReceipt:{id:string;issuedRevision:string;proof:PresentationAck["target"];ack:PresentationAck}|undefined;
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
       signal,
-      admitRead: () => budget.localRead(),
+      admitRead: () => budget.localRead(verifyingWorkflow),
       authorizationScopeSha256:lifecycle?.scope,
       revision: randomUUID(),
       show: async (target, path) => {
@@ -531,6 +555,7 @@ export function embeddedAgent(
           if (prior && !sameImmutable({...prior,seat:proof.identity.seat},proof.identity))
             throw problem("EVIDENCE_MISMATCH","The research position changed before display.");
         }
+        const issuedRevision=local.revision!;
         const endAck = latency.begin("displayAck", undefined, undefined, id);
         type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
         let published=false;
@@ -538,6 +563,7 @@ export function embeddedAgent(
           if(!proof||published)return;
           const ack=presentationAck.parse({version:harnessVersion,turn:q.turn,requestId:id,viewRevision:local.revision!,target:proof,status,actual});
           published=true;
+          if(v2)workflowReceipt={id,issuedRevision,proof,ack};
           emit({type:"presentation-ack",ack});
         }
         const result = await new Promise<DisplayResult>((resolve) => {
@@ -645,7 +671,7 @@ export function embeddedAgent(
     ): Promise<ResearchReply> {
       view.guardRead?.();
       if(!researchOpAllowed(q,name,input))return failure("本轮未授权该读取或预检，请在教练权限中选择所需范围。");
-      if (!budget.localRead())
+      if (!budget.localRead(verifyingWorkflow))
         return {
           ok: false,
           code: "RESEARCH_BUDGET_EXHAUSTED",
@@ -663,6 +689,19 @@ export function embeddedAgent(
       });
       try {
         bindEvidence(name, input, result.data);
+        if (small && q.focus && !q.resultJobId) {
+          if (!questionPosition && name==="view.current") {
+            questionPosition=position(result.data,rules,q.focus);
+            if (!questionPosition) return invalid();
+          } else if (questionPosition && ["node.inspect","range.report","combo.inspect","view.current"].includes(name)) {
+            const here=questionPosition.id;
+            const target=name==="view.current"?view.focus:input as {studyId?:string;path?:unknown};
+            if (target?.studyId===here.studyId && JSON.stringify(target.path)===JSON.stringify(here.path)) {
+              const fresh=position(result.data,rules);
+              if(!fresh || !samePosition(questionPosition,fresh))return invalid();
+            }
+          }
+        }
         if (
           z.object({ truncated: z.literal(true) }).safeParse(result.data)
             .success
@@ -826,7 +865,7 @@ export function embeddedAgent(
       publishStep(step);
     }
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
-    const researchSubject=resolveResearchSubject(q,current);
+    const researchSubject=v2?{kind:"none" as const}:resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
     const groupChecks=groupRequirements(q.question,rules);
     if(researchSubject.kind==="clarify"){
@@ -839,10 +878,10 @@ export function embeddedAgent(
       return {answer:clarifySubject(researchSubject,q.uiLocale),context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
     }
     const localAnswer =
-      first?.ok && current && initialRevision && !limitedOutput && !budget.reason()
+      !v2 && first?.ok && current && initialRevision && !limitedOutput && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
         : undefined;
-    const missingAnswer = unboundCurrentNode(q);
+    const missingAnswer = !v2 ? unboundCurrentNode(q) : undefined;
     if (researchSubject.kind==="none"&&!lifecycle?.recovery&&(localAnswer || missingAnswer)) {
       endContext();
       endFinalize = latency.begin("finalize");
@@ -1039,12 +1078,16 @@ export function embeddedAgent(
       }
       const existingArchive = currentIdentity?.valueAvailability==="stored-deferred" &&
         ["combo.inspect","node.inspect","range.report"].includes(name)&&!partsRead;
-      const useSaved = !!lane && (existingOnly||lane!=="eq"&&rules.eq.access==="existing") && !existingArchive;
+      const requireSaved = !!lane && (existingOnly||lane!=="eq"&&rules.eq.access==="existing") && !existingArchive;
       const receiptKey = numericIdentity===currentIdentity && name==="combo.inspect" && valueInput.includeValues && sessionKey && currentPolicy
         ? hash([sessionKey,valid.data]) : undefined;
-      const saved=useSaved && receiptKey && receiptCache?.key===receiptKey && receiptCache.expires>Date.now()?receiptCache:undefined;
-      if(useSaved && !saved)
+      const saved=(requireSaved || scenario==="workflow") && receiptKey && receiptCache?.key===receiptKey && receiptCache.expires>Date.now()?receiptCache:undefined;
+      const useSaved=!!saved;
+      if(requireSaved && !saved){
+        // A cache-only miss does not mean the live grant was revoked.
+        if(scenario==="workflow")return {ok:false,code:"NO_VERIFIED_VALUE_CACHE",message:"No matching value was cached. No computation started."};
         return failure("No verified existing value for this selection. Do not compute or retry; answer with available frequencies.");
+      }
       if(name==="range.equity"&&q.selection){const eq=operations["range.equity"].parse(valid.data);if(eq.seat!==q.selection.seat||q.selection.combo&&(eq.target.kind!=="combo"||keyOf(eq.target.combo)!==keyOf(q.selection.combo)))return failure("Reached equity must use the explicitly selected physical target.");}
       if(name==="action.response"){
         const qAction=operations["action.response"].parse(valid.data);
@@ -1172,7 +1215,7 @@ export function embeddedAgent(
       const isWait=numericRead&&!useSaved&&name!=="range.lineage";
       const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:partsRead?"contributions":name==="range.equity"?"equity":"ev"});
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
-      const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
+      const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue || scenario==="workflow"?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
       const boundedView=deadline||bothRanges?{...local,signal:deadline?AbortSignal.any([signal,deadline]):signal,compareSeatRanges:bothRanges}:local;
       let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,boundedView);
       check();
@@ -1418,7 +1461,7 @@ export function embeddedAgent(
           "range.preview",
           "solve.preview",
           "view.show",
-        ].includes(name)
+        ].includes(name) && !(small && (scenario==="local-coach"||scenario==="code-coach") && name==="range.report")
       )
         projectionAttempted = true;
       const projected: Parameters<typeof charts.collect>[] = [];
@@ -1504,7 +1547,9 @@ export function embeddedAgent(
       if(recorded&&lifecycle){
         lifecycle.setBudget(budget.receipt());
         const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision,reusedValues.has(hash(input))?"verified-reuse":"authenticated");
-        if (result.ok && ref && local.focus) {
+        // A code-coach supplement still needs a quality and row check.
+        // Do not flash unchecked values in a transient step.
+        if (result.ok && ref && local.focus && scenario !== "code-coach" && scenario !== "workflow") {
           const step=verifiedStep(q.turn,lifecycle.id,local.focus,ref,result.data);
           publishStep(step);
         }
@@ -1688,6 +1733,97 @@ export function embeddedAgent(
             }
             budget.verified(name);replayed.push({name,input:e.input,result});
           }
+        }
+      }
+      if(v2){
+        const services=productWorkflows();
+        const context=()=>["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n");
+        if(!first?.ok || !initialRevision || !local.focus || !currentIdentity){
+          budget.noteMissing("WORKFLOW_POSITION_UNVERIFIED");
+          budget.markIncomplete();
+          lifecycle?.markBlocked();
+          auditWorkflow({skip:"position"},budget);
+          return {answer:clarification("scope",q.uiLocale==="en"),context:context(),trace:snapshot()};
+        }
+        if(!limitedOutput)charts.items.push(...initialCharts.items);
+        const session=lifecycle?.scope;
+        const prior=session?antecedents.get(session):undefined;
+        if(session)antecedents.delete(session);
+        const result=await runWorkflow({
+          q,view:first.data,policy:rules,session,signal,budget,latency,activity,guard:check,
+          sameTarget:()=>local.revision===initialRevision && local.focus!==null,
+          issued:()=>workflowReceipt,
+          incompleteRange:()=>lifecycle?.missing.includes("RANGE_EVIDENCE_INCOMPLETE")??false,
+          receipt:(op,ref)=>!!ref && trace.snapshot().events.some(e=>
+            e.operation===op && e.status==="ok" && e.receiptSha256===ref),
+          recheck:()=>{
+            verifyingWorkflow=true;
+            return checkedCall("view.current",{});
+          },execute,
+        },services,prior);
+        check();
+        endFinalize=latency.begin("finalize");
+        activity({phase:"verifying"});
+        if(result.stale){
+          lifecycle?.markBlocked();
+          lifecycle?.markFailure("stale-context");
+          stageValue?.(undefined);
+          receiptCache=undefined;
+        }
+        // A missing observation is not a request-budget failure. In particular,
+        // retrying the same immutable archive cannot fill absent legal rows.
+        const receipt=budget.receipt();
+        if(lifecycle && lifecycle.failure==="none" && receipt.status==="partial" && receipt.stop==="answer"){
+          lifecycle.markFailure("tool-failure");
+          const missing=receipt.missingEvidence??[];
+          if(!lifecycle.missing.length) {
+            for(const code of missing)if(code!=="WORKFLOW_EVIDENCE_INCOMPLETE")lifecycle.noteMissing(code);
+          }
+          if(missing.some(code=>[
+            "LEGAL_ROWS_NOT_ARCHIVED","REACHED_EQUITY_UNSUPPORTED","PAIRED_SOLUTION_REQUIRED",
+            "NO_EXPLICIT_VALUE_PERMISSION","REACHED_EQUITY_NOT_AUTHORIZED","INFORMATION_RESTRICTED",
+            "DIFFERENT_STREET","BOARD_BLOCKED","NO_ARCHIVED_MASS","ZERO_COMBO_REACH","ZERO_REACH",
+            "NO_VERIFIED_VALUE_CACHE","NO_VERIFIED_GROUP_CACHE",
+            "CHANCE_NODE_REQUIRED","TURN_OR_RIVER_REQUIRED",
+          ].includes(code)))lifecycle.markBlocked();
+        }
+        if(result.antecedent)stageSubject?.(result.antecedent);
+        if(limitedOutput && result.plan && !result.shown && (
+            !rules.ev.show && /\bev\b|期望|价值|收益|盈亏|expected value/iu.test(result.answer) ||
+            !rules.eq.show && /\beq\b|equity|权益|胜率/iu.test(result.answer)
+        )){
+          result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
+            result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
+        }
+        const {visuals,presentation,lesson:cards}=result.lesson && result.visual && !limitedOutput && !noChart(q.question)
+          ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),charts.items)
+          :{visuals:[],presentation:undefined,lesson:undefined};
+        layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
+        return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,
+          ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
+      }
+      if (small === "grounded" && process.env.ASKSOLVER_CODE_COACH === "1" &&
+          researchSubject.kind === "none" && !lifecycle?.recovery && !review &&
+          first?.ok && initialRevision && !budget.reason()) {
+        const answer = await codeCoach(q,current,initialRevision,rules,async (name,input)=>{
+          if (budget.reason() || !budget.countSemantic()) return;
+          const result = await execute(name,input,"code-coach");
+          if (!result.ok) {
+            budget.noteMissing(result.code);
+            budget.markIncomplete();
+            return;
+          }
+          budget.verified(name);
+          return result.data;
+        },()=>{
+          budget.noteMissing("COACH_SUPPLEMENT_UNVERIFIED");
+          budget.markIncomplete();
+        });
+        if (answer) {
+          check();
+          endFinalize = latency.begin("finalize");
+          activity({phase:"verifying"});
+          return {answer,context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
         }
       }
       const rawAnswer = await engine(
@@ -2034,10 +2170,11 @@ export function embeddedAgent(
     }
     try{
       const attachment=envelope.success&&envelope.data.action!=="continue-turn"?envelope.data.attachment:undefined;
-      let candidate:SavedValue|undefined;
+      let candidate:SavedValue|undefined,subject:Antecedent|undefined;
       const save=envelope.success&&envelope.data.action==="start-turn"&&!attachment
         ?(value:SavedValue|undefined)=>{candidate=value;}:undefined;
-      const turn=(signal:AbortSignal)=>ask(q,signal,emit,latency,binding,lifecycle,attachment,readTeaching,save);
+      const turn=(signal:AbortSignal)=>ask(q,signal,emit,latency,binding,lifecycle,attachment,readTeaching,save,
+        save?v=>{subject=v;}:undefined);
       const result=platform ? await platform.run<Awaited<ReturnType<typeof turn>>>({
         kind:"research",priority:"normal",signal:controller.signal,interruptible:true,
         outcome:answer=>({status:answer.trace?.budget?.status==="partial"?"failed":"succeeded"}),
@@ -2056,6 +2193,10 @@ export function embeddedAgent(
         const end=terminal(partial?"partial":"complete",failure);
         if(candidate&&!partial&&end?.state==="complete"&&authorized()&&!res.destroyed&&!res.writableEnded)
           receiptCache=candidate;
+        if(subject && lifecycle && !partial && end?.state==="complete" && authorized() && !res.destroyed && !res.writableEnded){
+          if(antecedents.size>=32)antecedents.delete(antecedents.keys().next().value!);
+          antecedents.set(lifecycle.scope,subject);
+        }
         if("proposal" in result && result.proposal){
           if(!authorized() || partial || (end && end.state!=="complete") || res.destroyed || res.writableEnded){
             tickets.reject(result.proposal.id);
@@ -2094,6 +2235,7 @@ export function embeddedAgent(
   return {
     serve,
     close() {
+      antecedents.clear();
       receiptCache=undefined;
       for (const c of live.values()) c.controller.abort();
       for (const c of localReads) c.abort();
