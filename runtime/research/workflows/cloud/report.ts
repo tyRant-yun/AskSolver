@@ -7,6 +7,7 @@ import { decimal, readingCombo } from "../../../../contracts/research-lesson.ts"
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import type { Position } from "../../small-model-position.ts";
 import type { Fact, Analysis } from "../protocol.ts";
+import { missingNote } from "../observations.ts";
 import { geometry } from "../lesson-evidence.ts";
 import { physical } from "./targets.ts";
 import type { Anchor } from "./context.ts";
@@ -627,5 +628,23 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
         "）。",
     );
   }
+  // A verified absence is a constraint on the answer, not on what the
+  // player meant. Let the model explain a method or request a different
+  // permitted read. Never use this path for stale, invalid or denied data.
+  if (
+    !rows.length &&
+    data.gaps.length &&
+    data.gaps.every((g) =>
+      [
+        "NO_VERIFIED_VALUE_CACHE",
+        "NO_VERIFIED_GROUP_CACHE",
+        "NO_DISPLAYED_ACTION_VALUES",
+        "COMBINED_READ_FORBIDDEN",
+        "REPORT_UNAVAILABLE",
+        "PAIRED_SOLUTION_REQUIRED",
+      ].includes(g.reason),
+    )
+  )
+    include("availability", missingNote(data));
   return rows;
 }

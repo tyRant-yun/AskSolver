@@ -45,7 +45,8 @@ const fields = new Set([
 ]);
 const help = {
   format: "字段未通过工具格式校验。按工具清单填写指定字段，移除多余字段。",
-  reference: "对象须由本轮原文连续片段绑定。检查引用、花色、公共牌及实体牌是否重复。",
+  reference:
+    "对象须由本轮原文连续片段绑定。已在 current.board 的牌不能作为手牌或下一张发牌。检查引用、花色及实体牌是否重复。",
   subject:
     "对象无法绑定到本次选择。用 current、class、range 或 references 中对应的完整实体，不为举例或排除的对象取数。",
   previous: "当前没有可直接使用的上轮对象，或缺少本轮查询项。上轮只能用于比对，不可代替本轮取数。",

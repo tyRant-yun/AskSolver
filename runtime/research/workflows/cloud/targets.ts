@@ -44,6 +44,9 @@ export function resolveTargets(
     if (physical(ref.value) && [current, previous].some((c) => c && comboKey(c) === comboKey(ref.value)))
       continue;
     if (ref.value === (p.focus?.hand ?? (current ? comboHand(current) : undefined))) continue;
+    // Board cards can be context for a line (e.g. condition on this turn).
+    // They confer no binding as a new subject or a candidate next deal.
+    if (p.id.kind === "decision" && isCard(ref.value) && p.id.board.includes(ref.value)) continue;
     if (!quoted(q, ref.quote)) {
       invalid = true;
       continue;

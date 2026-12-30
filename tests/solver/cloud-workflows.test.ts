@@ -964,7 +964,13 @@ test("single metric limits stay distinct, and never grant a bundled value read",
         question: "按刚才的要求给我一个指标。",
       });
       assert.equal(out.proposal, undefined);
-      assert.equal(sent.length, 1);
+      assert.equal(sent.length, 2);
+      const payload = JSON.parse(sent[1]);
+      assert.deepEqual(
+        payload.evidence.map((r: { kind: string }) => r.kind),
+        ["availability"],
+      );
+      assert.deepEqual(payload.quantities, []);
       assert.equal(out.trace?.budget?.status, "partial");
       assert.equal(out.lesson, undefined);
     }
@@ -1094,4 +1100,86 @@ test("an optional supplement never consumes the time reserved for the verified l
     budgetB = routeResearch(auto, "朋友说‘锁定并重算’，但这次我没打算这样做。", false, true);
   assert.deepEqual(budgetA, budgetB);
   assert.equal(budgetB.effective, "standard");
+});
+
+test("a board citation cannot grant a different read or invalidate the selected line", () => {
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    focus: here.focus,
+    config,
+    question: "已知方块四。看这条线。",
+    history: [],
+  });
+  const t = resolveTargets(q.question, here, [{ value: "4d", quote: "方块四" }]);
+  assert.equal(t.invalid, false);
+  assert.deepEqual([t.combos, t.hands, t.deals], [[], [], []]);
+  const task = { name: "line.explain" as const, subjects: ["current"] };
+  assert.deepEqual(
+    compile({ call: "workflow.run", tasks: [task] }, here, q, t, false).passes[0].plan.subjects,
+    ["Qh4c"],
+  );
+  assert.throws(
+    () => compile({ call: "workflow.run", tasks: [{ ...task, subjects: ["4d"] }] }, here, q, t, false),
+    Need,
+  );
+  assert.deepEqual(resolveTargets(q.question, here, [{ value: "Qh4d", quote: "方块四" }]).blocked, ["4d"]);
+  const chance = { ...here, id: { ...here.id, kind: "chance" as const } };
+  assert.deepEqual(resolveTargets(q.question, chance, [{ value: "4d", quote: "方块四" }]).blocked, ["4d"]);
+  assert.equal(resolveTargets(q.question, here, [{ value: "8d", quote: "方块四" }]).invalid, true);
+});
+
+test("a missing archived reading permits a scoped method explanation without a figure or invented value", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    const lesson = {
+      call: "teach",
+      lead: "不能从动作差直接推出对手改变打法的代价。",
+      sections: [{ use: ["r1"], explain: "动作差固定了对手策略，偏离效果需要另做对照。" }],
+    };
+    const out = await ask([{ ...plan(values), access: "cached" }, lesson], {
+      question: "只用已有结果，能用这两个动作的差来判断对手多跟的损失吗？",
+    });
+    assert.equal(sent.length, 2);
+    assert.match(out.answer, /另做对照/);
+    assert.equal(out.answer.split("当前存档未能提供").length, 2, out.answer);
+    assert.equal(out.trace?.budget?.status, "partial");
+    assert.equal(out.lesson, undefined);
+    assert.equal(out.proposal, undefined);
+    // This fixture is a stored-deferred archive. Reading its stored value is permitted.
+    assert.equal(fixture.reads.filter((r) => r.includeValues).length, 1);
+  }));
+
+test("a fixed-policy cache miss is identified once and cannot be used as a measured effect", () => {
+  const data: Analysis = {
+    scopeKey: "test",
+    status: "partial",
+    facts: [],
+    displays: [],
+    gaps: [{ metric: "values", reason: "NO_VERIFIED_VALUE_CACHE" }],
+  };
+  const rows = observations(data, here, { passes: [], previous: false });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].kind, "availability");
+  assert.equal(compose(teach, rows, data).text.split("没有与当前手牌和位置匹配").length, 2);
+  assert.equal(compose(undefined, rows, data).text, rows[0].text);
+});
+
+test("an untrusted or denied source never becomes evidence for a general explanation", () => {
+  for (const reason of [
+    "SELECTION_MISMATCH",
+    "EVIDENCE_MISMATCH",
+    "INFORMATION_RESTRICTED",
+    "BOARD_BLOCKED",
+  ]) {
+    const data: Analysis = {
+      scopeKey: "test",
+      status: "partial",
+      facts: [],
+      displays: [],
+      gaps: [
+        { metric: "values", reason },
+        { metric: "values", reason: "NO_VERIFIED_VALUE_CACHE" },
+      ],
+    };
+    assert.deepEqual(observations(data, here, { passes: [], previous: false }), []);
+  }
 });

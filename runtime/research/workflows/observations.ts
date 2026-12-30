@@ -242,7 +242,7 @@ const missing: Record<string, string> = {
   NO_VERIFIED_VALUE_CACHE: "这里没有与当前手牌和位置匹配的已核验缓存。本轮只用已有值，没有启动计算。",
   DEAL_PROBABILITIES_ONLY: "这个报告只提供发牌概率，缺少各张牌后续的完整行动分布。",
   CONDITIONAL_ACTION_UNAVAILABLE: "部分发牌后的行动分布不可用，不能用发牌概率代替。",
-  REPORT_UNAVAILABLE: "当前存档没有可核验的构成报告。",
+  REPORT_UNAVAILABLE: "当前存档未能提供这一项的可核验读数。",
   VALUE_REPORT_NOT_AUTHORIZED: "本轮没有获准读取这份数值报告。",
   NO_VERIFIED_GROUP_CACHE: "本轮只用已有值，当前没有核验过的分组读数。",
   NO_DISPLAYED_ACTION_VALUES: "当前手牌没有匹配的已显示行动 EV。这里的常规计算会同时读取权益，本轮未启动。",
