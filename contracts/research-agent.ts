@@ -5,6 +5,7 @@ import { researchLatency } from "./research-latency.ts";
 import { z } from "zod";
 import { spot } from "./research-solve.ts";
 import { researchFocus } from "./research.ts";
+import { researchLesson } from "./research-lesson.ts";
 import { researchBudgetMode, turnBudgetReceipt } from "./research-budget.ts";
 import {
   researchPresentation,
@@ -380,6 +381,7 @@ export function validPresentation(
 }
 
 export const outcome = z.object({
+  lesson: researchLesson.optional(),
   presentation: researchPresentation.optional(),
   trace: researchTrace.optional(),
   answer: z.string(),

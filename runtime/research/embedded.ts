@@ -24,6 +24,7 @@ import { turnLatency } from "./turn-latency.ts";
 import { inspectClass, classQuery, checkClass } from "../../src/modules/analysis/coach-class.ts";
 import { physicalBoard } from "../../contracts/research-harness.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
+import { equitySnapshot } from "./workflows/equity-snapshot.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import {
@@ -400,6 +401,7 @@ export function embeddedAgent(
     let card: Proposal | undefined;
     const refs: string[] = [];
     const trace = evidenceTrace(q.turn);
+    let distributionReceipt: unknown;
     const knowledgeRequest={...q,verifiedSolver:false};
     const knowledge = knowledgeContext(q.question, knowledgeRequest);
     const charts = evidenceCards();
@@ -1519,6 +1521,10 @@ export function embeddedAgent(
         if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(randomUUID());
       }
       if (recorded && result.ok) {
+        if (name === "range.equity" && !limitedOutput && !noChart(q.question)) {
+          const eq = equityResult.safeParse(result.data).data;
+          if (eq?.distribution && eq.query.target.kind === "range") distributionReceipt = result.data;
+        }
         if(name==="combo.inspect")latestHand=result.data;
         if(name==="range.equity" && currentValuePlan?.metric==="equity" && !numericProof(currentValuePlan,result).code){
           const r=equityResult.safeParse(result.data);
@@ -1938,8 +1944,18 @@ export function embeddedAgent(
         budget.markIncomplete("public-text-limit");
         if(card){tickets.reject(card.id);card=undefined;}
       }
+      const distribution = distributionReceipt && first?.ok && initialRevision &&
+        local.revision === initialRevision && !review && !card && !withoutHistory
+        ? await equitySnapshot({
+            question: q.question, locale: q.uiLocale ?? "zh-CN", scopeKey: q.turn,
+            view: first.data, ask: q, policy: rules, signal,
+            isCurrent: async () => authorized() && local.revision === initialRevision,
+          }, distributionReceipt, trace.snapshot())
+        : undefined;
+      check();
       return {
         answer: combined.text,
+        ...(distribution ? { lesson: distribution } : {}),
         context,
         trace: snapshot(),
         ...(charts.items.length

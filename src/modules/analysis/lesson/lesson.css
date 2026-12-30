@@ -1,0 +1,196 @@
+.rl-lesson {
+  --rl-lesson-accent: var(--study-accent, #20826e);
+  --rl-lesson-soft: color-mix(in srgb, currentColor 8%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-block: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--study-panel, #fff);
+  color: var(--study-text, #23364a);
+  border: 1px solid var(--line, #d8e1e7);
+  border-radius: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.rl-lesson :where(header, footer, .rl-lesson-tabs, .rl-lesson-board) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rl-lesson header small {
+  margin-inline-start: auto;
+}
+.rl-lesson small,
+.rl-lesson figcaption {
+  opacity: 0.78;
+  font-size: 12px;
+}
+.rl-lesson .rl-lesson-board {
+  gap: 3px;
+}
+.rl-lesson-card {
+  font-weight: 700;
+  background: #f4f6f9;
+  border: 1px solid #d7e0e7;
+  border-radius: 4px;
+  padding: 0 4px;
+  color: #23364a;
+}
+.rl-lesson-h {
+  color: #be3349;
+}
+.rl-lesson-d {
+  color: #1a61be;
+}
+.rl-lesson-c {
+  color: #18744e;
+}
+.rl-lesson button {
+  font: inherit;
+  border: 1px solid var(--line, #d8e1e7);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.rl-lesson button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rl-lesson button:hover:enabled,
+.rl-lesson button[aria-pressed="true"] {
+  border-color: var(--rl-lesson-accent);
+  background: color-mix(in srgb, var(--rl-lesson-accent) 10%, transparent);
+}
+.rl-lesson button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.rl-lesson :is(button, summary):focus-visible {
+  outline: 2px solid var(--rl-lesson-accent);
+  outline-offset: 3px;
+}
+.rl-lesson figure {
+  margin: 0;
+  text-align: center;
+}
+.rl-equity-focus {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--rl-lesson-soft);
+}
+.rl-equity-focus strong {
+  font-size: 18px;
+  color: var(--rl-lesson-accent);
+}
+.rl-equity-points {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-block: 6px;
+}
+#rl-research-assistant .rl-lesson .rl-equity-points button {
+  display: grid;
+  height: auto;
+  min-height: 48px;
+  flex: 1 0 50px;
+  line-height: 1.45;
+  white-space: normal;
+  padding: 5px 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rl-lesson svg {
+  display: block;
+  width: 100%;
+  max-width: 430px;
+  margin-inline: auto;
+}
+.rl-lesson svg text {
+  font-size: 10px;
+  fill: currentColor;
+}
+.rl-lesson ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 22rem;
+  overflow: auto;
+}
+.rl-lesson li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: baseline;
+}
+.rl-lesson li strong {
+  white-space: nowrap;
+}
+.rl-lesson-bar {
+  grid-column: 1/-1;
+  position: relative;
+  height: 6px;
+  background: var(--rl-lesson-soft);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.rl-lesson-bar i {
+  position: absolute;
+  height: 100%;
+  background: var(--rl-lesson-accent);
+  border-radius: 4px;
+}
+.rl-lesson-bar[data-zero]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  inset-block: 0;
+  border-left: 1px solid currentColor;
+}
+.rl-lesson-bar i[data-loss] {
+  background: #c26940;
+}
+.rl-lesson footer {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.rl-lesson [data-status]:not([data-status="inline"]) {
+  font-weight: 700;
+}
+.rl-lesson details {
+  border-top: 1px solid var(--rl-lesson-soft);
+  padding-block-start: 8px;
+}
+.rl-lesson summary {
+  cursor: pointer;
+}
+.rl-lesson .rl-lesson-refs {
+  margin-top: 8px;
+}
+.rl-lesson-refs code {
+  font-size: 12px;
+  white-space: normal;
+}
+.rl-lesson-refs small {
+  grid-column: 1/-1;
+}
+@media (max-width: 520px) {
+  .rl-lesson .rl-lesson-refs li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rl-lesson {
+    padding: 10px;
+  }
+}

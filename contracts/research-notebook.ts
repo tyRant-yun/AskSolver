@@ -2,6 +2,7 @@ import {readingArchive} from "./research-recall.ts";
 import {researchGrant} from "./research-grant.ts";
 import {lineNote} from "./research-study-note.ts";
 import { z } from "zod";
+import { researchLesson } from "./research-lesson.ts";
 import { researchPresentation } from "./research-presentation.ts";
 import {
   exchange,
@@ -23,6 +24,7 @@ export const savedTurn = exchange
     originAccess:researchGrant.shape.read.optional(),
     trace: researchTrace.optional(),
     presentation: researchPresentation.optional(),
+    lesson: researchLesson.optional(),
     visuals: visuals.optional(),
     explanation: z.string().max(16000).optional(),
   })
