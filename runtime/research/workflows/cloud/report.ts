@@ -707,9 +707,48 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
           (f) =>
             f.subject === choice.subject && f.source.ref === choice.source.ref && f.action === moveRow.action,
         );
-        return found ? [{ name: who(choice.subject), value: Number(found.value) }] : [];
+        return found ? [{ name: who(choice.subject), value: Number(found.value), response: found }] : [];
       });
       if (!points.length || points.length !== choices.length) continue;
+      // Evaluate each conditional distribution against its own response
+      // receipt. A range aggregate is never a substitute for a missing hand.
+      if (
+        choices.length === 2 &&
+        choices.every((c) => physical(c.subject)) &&
+        comboKey(choices[0].subject) !== comboKey(choices[1].subject)
+      ) {
+        const [left, right] = points.map(({ response }) => currentMade(facts, response));
+        if (left && right) {
+          const difference = left.better - right.better;
+          const compared =
+            Math.abs(difference) < 1e-7
+              ? "两手相同"
+              : "拿" +
+                points[difference > 0 ? 0 : 1].name +
+                "时我方当前落后的比例高 " +
+                decimal(Math.abs(difference)) +
+                " 个百分点";
+          include(
+            "response-strength-contrast",
+            "我方" +
+              move(bet, facts) +
+              "后，只看对手" +
+              move(moveRow.action!, []) +
+              "的部分。按当前成牌比较，我方拿" +
+              points[0].name +
+              "时对手领先 " +
+              pct(left.better) +
+              "，拿" +
+              points[1].name +
+              "时对手领先 " +
+              pct(right.better) +
+              "。" +
+              compared +
+              "。",
+            false,
+          );
+        }
+      }
       const whole = { name: "整个下注范围", value: Number(moveRow.value) };
       const [a, b = whole] = points;
       const diff = Math.abs(a.value - b.value);

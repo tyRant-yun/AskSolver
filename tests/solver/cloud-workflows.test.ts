@@ -1271,6 +1271,32 @@ test("an optional supplement never consumes the time reserved for the verified l
   assert.equal(budgetB.effective, "standard");
 });
 
+test("a response comparison keeps the model's order and reuses its child without injecting the current hand", () => {
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    focus: here.focus,
+    config,
+    question: "拿方块那手，和整个下注范围比。",
+    history: [],
+  });
+  const targets = resolveTargets(q.question, here, [{ value: "Qd4c", quote: "方块那手" }]);
+  const requests = (subjects: string[]) =>
+    compile(
+      {
+        call: "workflow.run",
+        tasks: [{ name: "line.explain", subjects, action: "bet-to:132", metrics: ["response"] }],
+      },
+      here,
+      q,
+      targets,
+      false,
+    ).passes.map((x) => x.plan.subjects);
+  assert.deepEqual(requests(["Qd4c", "range"]), [["4cQd"]]);
+  assert.deepEqual(requests(["range", "Qd4c", "current"]), [["4cQd"], ["Qh4c"]]);
+  assert.deepEqual(requests(["range"]), [["Qh4c"]]);
+  assert.throws(() => requests(["range", "8s8c"]), Need);
+});
+
 test("a board citation cannot grant a different read or invalidate the selected line", () => {
   const q = askAgent.parse({
     turn: randomUUID(),
@@ -1776,6 +1802,42 @@ test("two exclusions explain the observed difference in response mass and cancel
   assert.match(reverse ?? "", /QdTc（合计权重 6）.*Qh7d（合计权重 2）.*call权重从 2 变为 6，净增 4/);
   assert.ok(!result?.includes("QhQd"));
   assert.deepEqual(currentMade(facts, a.call), { worse: 70, tie: 10, better: 20 });
+  const proof = structuredClone(facts);
+  const old = proof.find((x) => x.subject === "Qd4c" && x.metric === "opponentMade.betterPct")!;
+  old.value = 32.2294;
+  proof.find((x) => x.subject === "Qd4c" && x.metric === "opponentMade.worsePct")!.value = 57.7706;
+  const paired = (rows: Fact[]) =>
+    observations(
+      {
+        scopeKey: "s",
+        status: "ok",
+        displays: [],
+        gaps: [],
+        facts: [
+          ...rows,
+          { ...a.coverage, subject: "range", metric: "responseBet", value: "bet-to:132", unit: "text" },
+          { ...a.call, subject: "range", metric: "childResponsePct", value: 80 },
+        ],
+      },
+      here,
+      { passes: [], previous: false },
+    ).filter((r) => r.kind === "response-strength-contrast");
+  const leads = paired(proof);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0].required, false);
+  assert.match(
+    leads[0].text,
+    /Qh4c时对手领先 20%.*Qd4c时对手领先 32.229%.*拿Qd4c时我方当前落后的比例高 12.229 个百分点/,
+  );
+  assert.match(
+    paired([...proof.filter((f) => f.subject === "Qd4c"), ...proof.filter((f) => f.subject === "Qh4c")])[0]
+      .text,
+    /Qd4c时对手领先 32.229%.*Qh4c时对手领先 20%.*拿Qd4c/,
+  );
+  assert.deepEqual(
+    paired(proof.filter((f) => f.subject !== "Qd4c" || !f.metric.startsWith("opponentMade."))),
+    [],
+  );
   const forged = structuredClone(facts);
   forged.find((x) => x.metric === "opponentMade.worsePct")!.value = 50;
   assert.throws(() => currentMade(forged, a.call));
