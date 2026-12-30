@@ -76,6 +76,11 @@ function GuidedReadings({rows}:{rows:readonly LessonRow[]}){
           {selected===r && <span className="rl-guided-origin">
             <span>{readingName(r.label)}</span>
             {r.detail?.kind==="response" && <span>{r.detail.subject==="range"?"该回应权重 ÷ 下注后的联合权重":"该回应权重 ÷ 相容对手总权重"}<br/>{decimal(r.value*r.detail.mass,6)} ÷ {decimal(r.detail.mass,6)} ≈ {r.display}</span>}
+            {r.detail?.kind==="response" && r.detail.compatible && <span>相容且有正权重的对手组合 · {r.detail.compatible} 个</span>}
+            {r.detail?.kind==="response" && r.detail.made && <span className="rl-response-made">
+              <span>这项回应中的对手成牌 · 按当前牌面比较</span>
+              <span>落后 {decimal(r.detail.made.worse)}%　打平 {decimal(r.detail.made.tie)}%　领先 {decimal(r.detail.made.better)}%</span>
+            </span>}
             <code>[{r.reference}] {r.raw}{r.unit==="pct"?"%":r.unit==="bb"?" bb":"（比例）"} · {r.operation}</code>
           </span>}
         </button>;

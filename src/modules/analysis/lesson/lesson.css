@@ -194,6 +194,8 @@
     padding: 10px;
   }
 }
+.rl-response-made {display:grid;gap:2px;padding-block:5px;font-variant-numeric:tabular-nums}
+.rl-response-made span:first-child {opacity:.82}
 /* The assistant has a compact default button height. A source can span
    multiple lines and must expand its row without covering the next one. */
 #rl-research-assistant .rl-lesson .rl-guided-point {

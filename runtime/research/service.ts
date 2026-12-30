@@ -415,7 +415,8 @@ export function researchService(
           local?.guardRead?.();
           if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Action response must use the authenticated current parent position.");
         };
-        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead);
+        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead,
+          local?.removalProof===true && !!attemptScope(local));
       }
       case "range.equity": {
         const q=parse(tool),focus=local?.focus,revision=local?.revision;

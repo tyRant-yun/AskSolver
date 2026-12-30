@@ -104,6 +104,8 @@ export type LocalView = {
   displayedEvOnly?: true;
   /** Internal request for the current row denominator and display availability, never the values. */
   workflowMetadata?: boolean;
+  /** Only the internal verified workflow can request the exclusion witness. */
+  removalProof?: true;
   /** Scoped to a single range.equity read. Never supplied by a provider. */
   compareSeatRanges?: boolean;
   focus: ResearchFocus | null;
@@ -1263,7 +1265,9 @@ export function embeddedAgent(
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
       const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue || scenario==="workflow"?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
       const boundedView=deadline||bothRanges?{...local,signal:deadline?AbortSignal.any([signal,deadline]):signal,compareSeatRanges:bothRanges}:local;
-      let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,column?{...boundedView,displayedEvOnly:true}:boundedView);
+      const readView:LocalView = column ? {...boundedView,displayedEvOnly:true} :
+        cloud && scenario==="workflow" && name==="action.response" ? {...boundedView,removalProof:true} : boundedView;
+      let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,readView);
       check();
       if(useSaved){
         budget.reused();

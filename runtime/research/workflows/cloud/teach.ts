@@ -179,7 +179,12 @@ export function compose(
       paragraphs.unshift(title);
     }
   }
-  const summary = added && rows.some((x) => x.kind === "response-contrast" && used.has(x.id));
+  const summary =
+    added &&
+    rows.some(
+      (x) =>
+        ["response-contrast", "response-strength", "response-removal"].includes(x.kind) && used.has(x.id),
+    );
   const essential = added
     ? rows.filter(
         (x) => x.required && !(summary && ["response", "range-response", "response-menu"].includes(x.kind)),

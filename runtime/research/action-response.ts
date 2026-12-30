@@ -99,6 +99,7 @@ export async function actionResponse(
   guard = () => {},
   signal?: AbortSignal,
   admitChild = () => true,
+  withRemovalProof = false,
 ): Promise<ActionResponseResult> {
   const q = actionResponseQuery.parse(input);
   const checked = () => {
@@ -291,7 +292,20 @@ export async function actionResponse(
         ? "partial"
         : "complete-observed";
   checked();
+  // Filter only the already validated child. An exact hand blocks at most
+  // two cards. Keep zero-joint strategies unknown, never assume a fold.
+  const hero = heroes[0];
+  const hole = hero && pair(hero.combo);
+  const removal = withRemovalProof && q.target.kind==="combo" && status==="complete-observed" &&
+    hole && child.actions.length<=12 && actual.expectedCompatibleMass>0 ? {
+      live:foes.length,
+      reach:foes.reduce((sum,v)=>sum+v.row.reach,0),
+      excluded:foes.filter(v=>v.cards.some(c=>hole.includes(c))).map(({row})=>({
+        combo:row.combo,reach:row.reach,strategy:row.strategy,
+      })),
+    } : undefined;
   return actionResponseResult.parse({
+    ...(removal ? {removal} : {}),
     version: harnessVersion,
     method: "fixed-archived-child-response/1",
     comparison: "current-made-rank-not-showdown-equity",

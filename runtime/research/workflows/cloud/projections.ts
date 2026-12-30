@@ -1,3 +1,4 @@
+import { currentMade } from "./response.ts";
 import { studyCombo } from "../../../../contracts/solver/offline-study.ts";
 import { operations } from "../../../../contracts/research.ts";
 import { actionId } from "../../../../contracts/research-harness.ts";
@@ -179,7 +180,15 @@ export function projections(data: Analysis, p: Pick<Position, "id" | "focus">) {
                 source.denominator === "opponent-reach-compatible-with-combo" &&
                 studyCombo.safeParse(f.subject).success),
         );
-        row.detail = { kind: "response", subject: f.subject, mass: Number(source.value) };
+        const made = overall ? undefined : currentMade(facts, f);
+        const compatible = source.removal ? source.removal.live - source.removal.excluded.length : undefined;
+        row.detail = {
+          kind: "response",
+          subject: f.subject,
+          mass: Number(source.value),
+          ...(made ? { made } : {}),
+          ...(compatible ? { compatible } : {}),
+        };
       }
       response.push(row);
     }

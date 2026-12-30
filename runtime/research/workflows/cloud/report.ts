@@ -10,6 +10,7 @@ import type { Fact, Analysis } from "../protocol.ts";
 import { missingNote } from "../observations.ts";
 import { geometry } from "../lesson-evidence.ts";
 import { physical } from "./targets.ts";
+import { currentMade, removalComparison } from "./response.ts";
 import type { Anchor } from "./context.ts";
 import type { Batch } from "./plan.ts";
 import { WorkflowError } from "../model.ts";
@@ -697,6 +698,8 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
     publicBets.every((p) => p.action === bet) &&
     !data.gaps.length
   ) {
+    const changes = removalComparison(facts, choices, (a) => move(a, []));
+    if (changes) include("response-removal", changes, false);
     const range = facts.filter((f) => f.metric === "childResponsePct" && f.action);
     for (const moveRow of range) {
       const points = choices.flatMap((choice) => {
@@ -742,6 +745,26 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
         f.source.ref === bet.source.ref,
     );
     if (mass && Number(mass.value) > 0 && Number(bet.value) >= 99.99999) {
+      for (const response of group) {
+        const rank = currentMade(facts, response);
+        if (!rank) continue;
+        include(
+          "response-strength",
+          who(bet.subject) +
+            " " +
+            move(bet.action!, facts) +
+            " 后，在对手" +
+            move(response.action!, []) +
+            "的权重中，按当前成牌比较，对手落后 " +
+            pct(rank.worse) +
+            "、打平 " +
+            pct(rank.tie) +
+            "、领先 " +
+            pct(rank.better) +
+            "。",
+          false,
+        );
+      }
       const d = Number(mass.value);
       include(
         "response-denominator",

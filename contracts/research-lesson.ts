@@ -25,6 +25,9 @@ const index = z.int().min(1).max(160);
 // A detail belongs to the same authenticated sheet as its scalar. A
 // likelihood and its weighted contribution always travel together. The
 // renderer never extracts an outcome, seat or denominator from a label.
+const percentShare=z.number().finite().min(0).max(100);
+const madeShares=z.strictObject({worse:percentShare,tie:percentShare,better:percentShare})
+  .refine(x=>Math.abs(x.worse+x.tie+x.better-100)<=1e-5);
 const detail = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("payoff"),
@@ -36,6 +39,8 @@ const detail = z.discriminatedUnion("kind", [
     kind:z.literal("response"),
     subject:z.union([studyCombo,z.literal("range")]),
     mass:z.number().finite().positive(),
+    compatible:z.number().int().positive().max(1326).optional(),
+    made:madeShares.optional(),
   }),
 ]);
 export type LessonDetail=z.infer<typeof detail>;
@@ -70,7 +75,8 @@ const row = z
   .refine((r) => {
     if(!r.detail) return true;
     if(r.percentile!==undefined) return false;
-    if(r.detail.kind==="response")return r.operation==="action.response" && r.unit==="pct" && Number.isFinite((r.raw/100)*r.detail.mass);
+    if(r.detail.kind==="response")return r.operation==="action.response" && r.unit==="pct" && Number.isFinite((r.raw/100)*r.detail.mass) &&
+      (r.detail.subject!=="range"||(!r.detail.made&&!r.detail.compatible)) && (!r.detail.made||r.raw>0);
     return r.unit==="bb" && (r.detail.subject==="range" ? r.operation==="range.report" : r.operation==="combo.contributions") && (r.detail.percent>0 || Math.abs(r.raw)<1e-8);
   })
   .refine((r) =>

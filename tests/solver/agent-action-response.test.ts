@@ -1125,3 +1125,31 @@ test("negative controls: omitted tool expands only next request; missing/wrong t
  const rejected=projectPublicEvidence(invalid,{compactActionResponse:true,maxBytes:48000});
  assert.equal(rejected.complete,false);assert.equal((rejected.data as any).reason,"invalid-shape");
  });
+
+test("only an internal attempt may request the bounded physical exclusion witness, without another archive read", async () => {
+  const ordinary=await direct("normal");
+  assert.equal(ordinary.r.removal,undefined);
+  assert.ok(!actionResponseQuery.safeParse({...q,removalProof:true}).success);
+  const f=fixture();
+  try {
+    const result=await f.service.call("action.response",q,false,local({removalProof:true,authorizationScopeSha256:"c".repeat(64)}));
+    assert.ok(result.ok);
+    const r=actionResponseResult.parse(result.data);
+    assert.equal(f.reads.length,2);
+    const proof=r.removal!;
+    assert.equal(proof.live,5);
+    assert.equal(proof.reach,108);
+    assert.equal(proof.excluded.length,1);
+    assert.equal(comboKey(proof.excluded[0].combo),comboKey("8hAs"));
+    assert.deepEqual(proof.excluded[0].strategy,[1,0,0]);
+    for(const forged of [
+      {...proof,reach:110},
+      {...proof,live:1},
+      {...proof,excluded:[{...proof.excluded[0],combo:"AhTh"}]},
+      {...proof,excluded:[{...proof.excluded[0],combo:"8h2c"}]},
+      {...proof,excluded:[{...proof.excluded[0],strategy:[.2,.2,.2]}]},
+      {...proof,excluded:[{...proof.excluded[0],strategy:[1]}]},
+      {...proof,excluded:[...proof.excluded,...proof.excluded]},
+    ]) assert.ok(!actionResponseResult.safeParse({...r,removal:forged}).success);
+  } finally {await f.service.close();}
+});

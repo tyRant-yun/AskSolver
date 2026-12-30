@@ -4,6 +4,7 @@ import type { StudyNode } from "../../contracts/solver/offline-study.ts";
 import { bindPrevious, withReachHint, type Anchor } from "../../runtime/research/workflows/cloud/context.ts";
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { readingCombo } from "../../contracts/research-lesson.ts";
+import { currentMade, removalComparison } from "../../runtime/research/workflows/cloud/response.ts";
 import { panelSources } from "../../runtime/research/workflows/cloud/interpret.ts";
 import { explanationScope } from "../../runtime/research/workflows/cloud/claims.ts";
 import { heldPct } from "../../runtime/research/deal-claims.ts";
@@ -1703,4 +1704,83 @@ test("a jam is determined by the verified stack and contribution, never by the s
   assert.equal(lookup(12, false), false);
   assert.equal(lookup(4, null), false);
   assert.throws(() => lookup(12, true));
+});
+
+test("two exclusions explain the observed difference in response mass and cancel common blockers", () => {
+  const facts: Fact[] = [];
+  const add = (subject: string, combo: string, otherWeight: number, observed: number) => {
+    const creates = (metric: string, value: number, unit: string, action: string, path: string): Fact => {
+      const f: Fact = {
+        id: "r" + facts.length,
+        subject,
+        metric,
+        value,
+        unit,
+        action,
+        scopeKey: "s",
+        source: { op: "action.response", path, ref: subject },
+      };
+      facts.push(f);
+      return f;
+    };
+    const coverage = creates("responseCoveragePct", 100, "pct", "bet-to:132", "actualSelectedBet.coverage");
+    const mass = creates(
+      "responseOpponentMass",
+      observed,
+      "weight",
+      "bet-to:132",
+      "hero.combos[0].compatibleOpponentMass",
+    );
+    mass.removal = {
+      live: 4,
+      reach: 10,
+      excluded: [
+        { combo, reach: otherWeight, strategy: [0, 1] },
+        { combo: "QhQd", reach: 1, strategy: null },
+      ],
+    };
+    creates(
+      "responsePct",
+      100 / observed,
+      "pct",
+      "fold",
+      "actualSelectedBet.actions[0].shareOfExpectedCompatibleMass",
+    );
+    const call = creates(
+      "responsePct",
+      100 - 100 / observed,
+      "pct",
+      "call",
+      "actualSelectedBet.actions[1].shareOfExpectedCompatibleMass",
+    );
+    ["worse", "tie", "better"].forEach((name, i) =>
+      creates(
+        "opponentMade." + name + "Pct",
+        [70, 10, 20][i],
+        "pct",
+        "call",
+        "actualSelectedBet.actions[1].made[" + i + "].shareWithinAction",
+      ),
+    );
+    return { coverage, call, mass };
+  };
+  const a = add("Qh4c", "Qh7d", 2, 7),
+    b = add("Qd4c", "QdTc", 6, 3);
+  const change = () => removalComparison(facts, [a.coverage, b.coverage], (x) => x);
+  const result = change();
+  assert.match(result ?? "", /从 2 到 2.*Qh7d.*QdTc.*fold权重不变.*call权重从 6 变为 2/);
+  assert.ok(!result?.includes("QhQd"));
+  assert.deepEqual(currentMade(facts, a.call), { worse: 70, tie: 10, better: 20 });
+  const forged = structuredClone(facts);
+  forged.find((x) => x.metric === "opponentMade.worsePct")!.value = 50;
+  assert.throws(() => currentMade(forged, a.call));
+  b.call.value = 100;
+  assert.throws(change);
+  b.call.value = 100 - 100 / 3;
+  b.mass.removal!.excluded[0].strategy = [0.1, 0.9];
+  assert.throws(change);
+  b.mass.removal!.excluded[0].strategy = null;
+  assert.equal(change(), undefined);
+  b.mass.removal = undefined;
+  assert.equal(change(), undefined);
 });

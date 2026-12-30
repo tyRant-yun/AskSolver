@@ -58,7 +58,7 @@ async function response(s: Session, t: Target, action: string) {
     if(t.kind==="combo" && h.combos.length===1) {
       const row=h.combos[0];
       verify(comboKey(row.combo)===subject && row.compatibleOpponentMass>0 && near(row.compatibleOpponentMass*row.reach*(row.betProbability??0),d.expectedCompatibleMass));
-      s.fact(source,"hero.combos[0].compatibleOpponentMass",subject,"responseOpponentMass",row.compatibleOpponentMass,"weight","opponent-reach-compatible-with-combo",action);
+      s.fact(source,"hero.combos[0].compatibleOpponentMass",subject,"responseOpponentMass",row.compatibleOpponentMass,"weight","opponent-reach-compatible-with-combo",action,r.removal);
     }
     if (r.actualChildRange.recordedJointMass>0 && r.actualChildRange.recordedFrequencies)
       s.fact(source,"actualChildRange.recordedJointMass","range","responseJointMass",r.actualChildRange.recordedJointMass,"weight","whole-bet-child-joint-mass",action);

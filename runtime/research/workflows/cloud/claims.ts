@@ -48,9 +48,17 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     notes.push(
       "所有 response 里的弃牌和跟注都是对手的行动。每手的分母是与这手相容的对手权重，全范围的分母是实际下注后的双方联合权重。权重不是组合个数。若要解释换牌差异，先核对相同下注下两手的分子分母，不凭一手断言具体阻断牌。",
     );
+  if (kinds.has("response-strength"))
+    notes.push(
+      "response-strength 已在对手选定动作的权重内比较当前成牌，含踢脚。从对手视角读落后、打平、领先。它不是发完后续公共牌的权益。问当前谁领先时可选这行作 lead。",
+    );
+  if (kinds.has("response-removal"))
+    notes.push(
+      "response-removal 计算了换牌后对手范围新增和移除的实体组合，包含名称、组合数和权重。解释阻断时请直接引用该行，以它和 response-denominator 为准。改变的是相容性，不是对手改变策略。",
+    );
   if (kinds.has("response-contrast"))
     notes.push(
-      "按用户关心的对手动作选择一条 response-contrast 直接当 lead，分子与分母的解释用 response-denominator。无需再用口头方向、其他行动或席位提示重复答案。",
+      "若问的是对手某一动作多常发生，选择对应的 response-contrast 直接当 lead，分子与分母的解释用 response-denominator。无需再用口头方向、其他行动或席位提示重复答案。",
     );
   if (kinds.has("paired-policy"))
     notes.push(

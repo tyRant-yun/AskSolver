@@ -333,6 +333,7 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
     unit: string,
     denominator?: string,
     action?: string,
+    removal?: Fact["removal"],
   ) {
     verify(typeof value !== "number" || Number.isFinite(value));
     if (factsOut.length >= 157 && subject !== "node") throw new Issue("facts", "OUTPUT_LIMIT");
@@ -359,6 +360,7 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
       unit,
       ...(action ? { action } : {}),
       ...(denominator ? { denominator } : {}),
+      ...(removal ? { removal } : {}),
       source: { ...source, path },
     };
     if (!factsOut.some((f) => f.id === id)) factsOut.push(item);

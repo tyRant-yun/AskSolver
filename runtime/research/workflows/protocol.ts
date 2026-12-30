@@ -34,6 +34,8 @@ export type WorkflowContext = {
   requestedValues?: Readonly<{ ev: boolean; eq: boolean }>;
 };
 export type Fact = {
+  /** Local-only, bound to the same action.response receipt as the denominator. */
+  removal?: import("../../../contracts/research-action-response.ts").RemovalProof;
   id: string;
   metric: string;
   subject: string;
