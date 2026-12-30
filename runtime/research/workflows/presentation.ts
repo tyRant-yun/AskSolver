@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { researchLesson, validLesson, type ResearchLesson } from "../../../contracts/research-lesson.ts";
+import { comboHand } from "../../../src/modules/analysis/workbench-data.ts";
 import { matchesSheet } from "../../../contracts/research-contributions.ts";
 import { noChart } from "../../../contracts/research-composition.ts";
 import {
@@ -554,11 +555,15 @@ export function openingStatus(
     focus.combo && comboKey(focus.combo) === comboKey(request.proof.combo)
       ? request.proof.combo
       : focus.combo;
+  // A workbench focus may include the selected matrix class as well as
+  // its physical combo. The proof carries only the most specific target.
+  // Check the class before projecting, never drop a conflicting selection.
+  if (actualCombo && focus.hand && focus.hand !== comboHand(actualCombo)) return "stale";
   const checked = presentationTarget.safeParse({
     identity,
     panel: focus.panel,
     ...(actualCombo ? { combo: actualCombo } : {}),
-    ...(focus.hand ? { hand: focus.hand } : {}),
+    ...(!actualCombo && focus.hand ? { hand: focus.hand } : {}),
   }).data;
   if (
     // The embedded runtime publishes the rendered revision after its
