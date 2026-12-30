@@ -6,6 +6,7 @@ import {
   sourceIntent,
   type SourceIntent,
 } from "./coach-source-context";
+import { validLesson } from "../../../contracts/research-lesson";
 import { taskState } from "../../../contracts/research-agent";
 import type { Exchange, Outcome } from "../../../contracts/research-agent";
 import type { SavedTurn } from "../../../contracts/research-notebook";
@@ -78,6 +79,7 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
         steps: steps.slice(-30).map((s) => s.slice(0, 100)),
         answer: outcome.answer,
         ...(trace && { trace }),
+        ...(outcome.lesson && validLesson(outcome.lesson,trace) && {lesson:outcome.lesson}),
         ...(outcome.presentation && { presentation: outcome.presentation }),
         ...(outcome.visuals && { visuals: outcome.visuals }),
         ...(outcome.explanation && { explanation: outcome.explanation }),
@@ -110,6 +112,7 @@ export function restore(saved: SavedTurn, id: number): Turn {
       answer,
       context,
       ...(saved.trace && { trace: saved.trace }),
+      ...(saved.lesson && validLesson(saved.lesson,saved.trace) && {lesson:saved.lesson}),
       ...(saved.presentation && { presentation: saved.presentation }),
       ...(saved.visuals && { visuals: saved.visuals }),
       ...(saved.explanation && { explanation: saved.explanation }),

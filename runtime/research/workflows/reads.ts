@@ -16,6 +16,15 @@ export type WorkflowHost = HostModel & {
   view: unknown;
   policy: ValuePolicy;
   session?: string;
+  receipt?: (op: string, ref: string | undefined) => boolean;
+  issued?: () =>
+    | {
+        id: string;
+        issuedRevision: string;
+        proof: import("../../../contracts/research-harness.ts").PresentationAck["target"];
+        ack: unknown;
+      }
+    | undefined;
   sameTarget: () => boolean;
   recheck: () => Promise<ResearchReply>;
   execute: (name: ResearchOperation, input: unknown, scenario: "workflow") => Promise<ResearchReply>;
@@ -151,7 +160,10 @@ export function workflowReads(host: WorkflowHost, ctx: PlanningContext, scopeKey
     ask: q,
     policy,
     signal: host.signal,
-    isCurrent: async () => !stale && !host.signal.aborted && host.sameTarget(),
+    isCurrent: async () => {
+      host.guard();
+      return !stale && !host.signal.aborted && host.sameTarget();
+    },
     read: async () => problem("INFORMATION_RESTRICTED"),
   };
   const check = () => {

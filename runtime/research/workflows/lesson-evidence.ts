@@ -31,15 +31,8 @@ const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
 const fraction = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-10;
-export function decimal(v: number, places = 3) {
-  if (v !== 0 && Math.abs(v) < 10 ** -places) return v.toExponential(2);
-  return String(Number(v.toFixed(places)));
-}
-export function percent(v: number) {
-  if (v > 0 && v < 0.00001) return "<0.001%";
-  if (v < 1 && v > 0.99999) return ">99.999%";
-  return decimal(100 * v) + "%";
-}
+import { decimal, percent } from "../../../contracts/research-lesson.ts";
+export { decimal, percent };
 
 function permissions(ctx: WorkflowContext) {
   const computed = valuePolicy(ctx.question);
@@ -494,6 +487,8 @@ function checkedReading(
   if (action && p.focus.seat !== p.actor) return;
   if (
     measure === "frequency" &&
+    !(f.source.op==="range.analyze" && /^groups\[\d+\]\.actions\[\d+\]\.conditionalFrequency\.value$/.test(f.source.path) &&
+      f.source.path.includes(".actions["+p.actions.indexOf(action!)+"].") && /^[a-f0-9]{64}$/.test(f.source.ref??"")) &&
     /(?:opponent|response|jointshare|absoluteReach|conditional|contribution|equity|actionEv)/iu.test(
       f.source.path,
     )

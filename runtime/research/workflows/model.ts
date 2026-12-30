@@ -74,12 +74,56 @@ export function privateMaterial(s: string) {
   );
 }
 
+// The local compatible server can constrain both stages. Keep the fallback
+// parser in teaching.ts authoritative for servers that ignore response_format.
+function lessonFormat(material: string) {
+  let data;
+  try {
+    data = JSON.parse(material);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(data?.claims) || !Array.isArray(data?.cards) || !Array.isArray(data?.gaps)) return;
+  const ids = (rows: { id: string }[], pattern: RegExp) =>
+    rows.map((r) => r.id).filter((id) => pattern.test(id));
+  const clauses = ids(data.claims, /^s[1-9]\d?$/).map((id) => "【" + id + "】。");
+  if (!clauses.length) return;
+  const cards = ids(data.cards, /^d[1-8]$/),
+    gaps = ids(data.gaps, /^g[1-9]$/);
+  return {
+    type: "json_schema",
+    json_schema: {
+      name: "coach_lesson",
+      strict: true,
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["lines", "cards", "need"],
+        properties: {
+          lines: {
+            type: "array",
+            minItems: 1,
+            maxItems: Math.min(4, clauses.length),
+            items: { type: "string", enum: clauses },
+          },
+          cards: {
+            type: "array",
+            maxItems: Math.min(4, cards.length),
+            items: cards.length ? { type: "string", enum: cards } : { type: "string" },
+          },
+          need: gaps.length
+            ? { anyOf: [{ type: "null" }, { type: "string", enum: gaps }] }
+            : { type: "null" },
+        },
+      },
+    },
+  };
+}
 export function workflowModel(host: HostModel, audit: Audit) {
   const { guard, budget, signal, latency, activity } = host;
   const config = budget.config;
-  async function request(messages: { role: string; content: string }[], format?: unknown) {
+  async function request(messages: { role: string; content: string }[], format: unknown, final = false) {
     guard();
-    const final = !format;
     if (localHarness(config) !== "grounded" || process.env.ASKSOLVER_CODE_COACH !== "2")
       throw new WorkflowError("scope");
     const endpoint = providerEndpoint(config);
@@ -179,10 +223,14 @@ export function workflowModel(host: HostModel, audit: Audit) {
       return parseChoice(await request(req.messages, req.format), ctx);
     },
     async generate(instructions: string, material: string) {
-      const message = await request([
-        { role: "system", content: instructions },
-        { role: "user", content: material },
-      ]);
+      const message = await request(
+        [
+          { role: "system", content: instructions },
+          { role: "user", content: material },
+        ],
+        lessonFormat(material),
+        true,
+      );
       if (
         message.tool_calls?.length ||
         !message.content?.trim() ||

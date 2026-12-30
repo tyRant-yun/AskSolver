@@ -86,6 +86,7 @@ import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,t
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
 import { productWorkflows } from "./workflows/bindings.ts";
+import { compileLessonPresentation } from "./workflows/presentation.ts";
 import { runWorkflow } from "./workflows/orchestrator.ts";
 import { auditWorkflow } from "./workflows/model.ts";
 import { clarification, type Antecedent } from "./workflows/planner.ts";
@@ -508,6 +509,7 @@ export function embeddedAgent(
     let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     let latestHand:unknown;
     let verifyingWorkflow=false;
+    let workflowReceipt:{id:string;issuedRevision:string;proof:PresentationAck["target"];ack:PresentationAck}|undefined;
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
@@ -551,6 +553,7 @@ export function embeddedAgent(
           if (prior && !sameImmutable({...prior,seat:proof.identity.seat},proof.identity))
             throw problem("EVIDENCE_MISMATCH","The research position changed before display.");
         }
+        const issuedRevision=local.revision!;
         const endAck = latency.begin("displayAck", undefined, undefined, id);
         type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
         let published=false;
@@ -558,6 +561,7 @@ export function embeddedAgent(
           if(!proof||published)return;
           const ack=presentationAck.parse({version:harnessVersion,turn:q.turn,requestId:id,viewRevision:local.revision!,target:proof,status,actual});
           published=true;
+          if(v2)workflowReceipt={id,issuedRevision,proof,ack};
           emit({type:"presentation-ack",ack});
         }
         const result = await new Promise<DisplayResult>((resolve) => {
@@ -1725,11 +1729,11 @@ export function embeddedAgent(
       if(v2){
         const services=productWorkflows();
         const context=()=>["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n");
-        if(!services || !first?.ok || !initialRevision || !local.focus || !currentIdentity){
-          budget.noteMissing(!services?"WORKFLOW_UNAVAILABLE":"WORKFLOW_POSITION_UNVERIFIED");
+        if(!first?.ok || !initialRevision || !local.focus || !currentIdentity){
+          budget.noteMissing("WORKFLOW_POSITION_UNVERIFIED");
           budget.markIncomplete();
           lifecycle?.markBlocked();
-          auditWorkflow({skip:!services?"unavailable":"position"},budget);
+          auditWorkflow({skip:"position"},budget);
           return {answer:clarification("scope",q.uiLocale==="en"),context:context(),trace:snapshot()};
         }
         if(!limitedOutput)charts.items.push(...initialCharts.items);
@@ -1739,6 +1743,9 @@ export function embeddedAgent(
         const result=await runWorkflow({
           q,view:first.data,policy:rules,session,signal,budget,latency,activity,guard:check,
           sameTarget:()=>local.revision===initialRevision && local.focus!==null,
+          issued:()=>workflowReceipt,
+          receipt:(op,ref)=>!!ref && trace.snapshot().events.some(e=>
+            e.operation===op && e.status==="ok" && e.receiptSha256===ref),
           recheck:()=>{
             verifyingWorkflow=true;
             return checkedCall("view.current",{});
@@ -1755,18 +1762,18 @@ export function embeddedAgent(
         }
         if(result.antecedent)stageSubject?.(result.antecedent);
         if(limitedOutput && result.plan && !result.shown && (
-            rules.frequencyOnly || !rules.ev.show && /\bev\b|期望|价值|收益|盈亏|expected value/iu.test(result.answer) ||
+            !rules.ev.show && /\bev\b|期望|价值|收益|盈亏|expected value/iu.test(result.answer) ||
             !rules.eq.show && /\beq\b|equity|权益|胜率/iu.test(result.answer)
         )){
           result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
             result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
         }
-        const visuals=result.visual && !limitedOutput && !noChart(q.question)?charts.items:[];
-        const presentation=visuals.length?registry.compose(undefined,trace.snapshot(),visuals,
-          q.question,result.shown?local.focus:q.focus):undefined;
-        layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation?"application":"none"};
+        const {visuals,presentation,lesson:cards}=result.lesson && result.visual && !limitedOutput && !noChart(q.question)
+          ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),charts.items)
+          :{visuals:[],presentation:undefined,lesson:undefined};
+        layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
         return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,
-          ...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
+          ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
       }
       if (small === "grounded" && process.env.ASKSOLVER_CODE_COACH === "1" &&
           researchSubject.kind === "none" && !lifecycle?.recovery && !review &&

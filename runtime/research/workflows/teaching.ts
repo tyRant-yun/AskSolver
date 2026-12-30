@@ -5,6 +5,7 @@ import {
   saveLesson,
   type CardOption,
 } from "./presentation.ts";
+import { missingNote } from "./observations.ts";
 import { claimsFor, type Claim } from "./lesson-claims.ts";
 import {
   geometry,
@@ -99,6 +100,7 @@ async function current(ctx: WorkflowContext) {
 }
 export type TeachingOptions = {
   allowSupplement?: boolean;
+  onInvalid?: () => void;
   // History entries have no authenticated scope. Only B may bind an earlier
   // question to this scope, never transport prior answer text into a new turn.
   previous?: { scopeKey: string; question: string };
@@ -282,11 +284,10 @@ function boundary(
       types.has("deal") ? "公共牌报告" : "",
       p.policy.ev !== "none" && types.has("contribution") ? "EV 构成" : "",
     ].filter(Boolean);
-    out.push(
-      gaps.length
-        ? gaps.join("、") + "的证据还不全，缺失值不能按零处理。"
-        : "当前只核实了部分证据。",
-    );
+    const note=missingNote(data);
+    if(note)out.push(note);
+    else if(data.gaps.some(g=>!["LEGAL_ROWS_NOT_ARCHIVED","PAIRED_SOLUTION_REQUIRED"].includes(g.reason)) || !data.gaps.length)
+      out.push(gaps.length ? gaps.join("、") + "的证据还不全，缺失值不能按零处理。" : "当前只核实了部分证据。");
   }
   if (p.quality === "unscored") out.push("这份存档没有全局精度评估。");
   if (p.quality === "missed") out.push("这份存档未达到设定的全局精度目标。");
@@ -304,7 +305,7 @@ export async function composeWithOptions(
   data: Analysis,
   ctx: WorkflowContext,
   generate: Parameters<ComposeLesson>[3],
-  options: TeachingOptions,
+  options: TeachingOptions = {},
 ): Promise<Lesson> {
   if (
     data.status === "stale" ||
@@ -319,7 +320,7 @@ export async function composeWithOptions(
       "想对比哪一手牌、哪条行动线，或哪个下注金额？选中要看的位置后，我可以把组合和范围放在一起讲。",
     );
   if (data.status === "unavailable")
-    return empty("当前没有可核验的节点读数。请检查复盘档和所选位置。");
+    return empty(missingNote(data) || "当前没有可核验的节点读数。请检查复盘档和所选位置。");
   // Snapshot inputs before releasing control to an asynchronous provider.
   const a = structuredClone(data),
     positionAtStart = structuredClone(p),
@@ -385,6 +386,7 @@ export async function composeWithOptions(
     object(ctx.ask).turn !== turn
   )
     return status(ctx);
+  if (!result && (rows.length || needs.length)) options.onInvalid?.();
   const chosen =
     result?.chosen ??
     claims
@@ -405,6 +407,10 @@ export async function composeWithOptions(
         card.rows.some((r) => chosen.some((c) => c.ids.includes(r.id))),
       )
       .slice(0, 1);
+  // Only already verified candidates can satisfy an explicit view request.
+  // A model can omit a useful card but never invent a navigation target.
+  const requested=cards.find(c=>c.target && frozenPlan.show?.includes(c.target.panel));
+  if(requested && !selected.includes(requested))selected.unshift(requested);
   const text = result?.text ?? chosen.map((c) => realize(c) + "。");
   if (!rows.length) {
     const dead = p.focus.combo && !geometry(p.focus.combo, p.board);

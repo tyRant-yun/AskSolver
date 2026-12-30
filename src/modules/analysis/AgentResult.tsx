@@ -15,6 +15,8 @@ import {
   primaryPresentationIndex,
 } from "./AgentPresentation";
 import type { Focus } from "./research-focus";
+import { validLesson, lessonProjection, sameLessonPosition } from "../../../contracts/research-lesson";
+import { LessonPanel } from "./lesson/LessonPanel";
 import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import type { Display } from "./agent-client";
 import { CoachGroupEvidence } from "./CoachGroupEvidence";
@@ -87,6 +89,11 @@ export function AgentResult({
         <Answer text={footer} />
       </div>
     </details>
+  );
+  const lesson = outcome?.lesson;
+  const inline = lesson && !noChart(question ?? "") && validLesson(lesson,outcome?.trace) && (
+    <LessonPanel key={lesson.turn} snapshot={lessonProjection(lesson)}
+      stale={!sameLessonPosition(lesson.focus,focus)}/>
   );
   const visuals = outcome?.visuals ?? [];
   const rich =
@@ -187,6 +194,7 @@ export function AgentResult({
         {!afterLead && notice}
         {answerBlock(text, true)}
         {afterLead && notice}
+        {inline}
         {sources}
       </div>
     );
@@ -246,6 +254,7 @@ export function AgentResult({
           </div>
         )}
         {groupCards}
+        {inline}
         {sources}
       </div>
     );
@@ -274,6 +283,7 @@ export function AgentResult({
         </div>
       )}
       {groupCards}
+      {inline}
       {sources}
     </div>
   );
