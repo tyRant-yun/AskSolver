@@ -42,6 +42,7 @@ export type LessonCard = Readonly<{
   canOpen: boolean;
 }>;
 export type LessonSnapshot = Readonly<{
+  layout?: "guided";
   board: readonly string[];
   seat: 0 | 1;
   combo?: string;

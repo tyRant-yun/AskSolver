@@ -3,6 +3,7 @@ import {
   cardLabels,
   openingLabels,
   type LessonRow,
+  type LessonCard,
   type LessonSnapshot,
   type Opening,
 } from "./model.ts";
@@ -16,6 +17,64 @@ function CardName({ code }: { code: string }) {
       {suits[code[1]]}
     </span>
   );
+}
+
+function title(card:LessonCard,guided:boolean) {
+  if(!guided)return cardLabels[card.kind];
+  if(card.kind==="equity")return card.rows.some(r=>r.percentile!=null)?"权益曲线":"权益";
+  if(card.kind==="frequency")return "行动频率";
+  if(card.kind==="chance")return "发牌对照";
+  return cardLabels[card.kind];
+}
+
+function readingName(value:string){
+  const short=value
+    .replace("当前范围","全范围")
+    .replace(/ 走(下注|加注|跟注|过牌|弃牌)/gu," $1")
+    .replace(/下注 ([\d.]+) bb（底池的 ([\d.]+)%）/gu,"下注 $2% 底池")
+    .replace(/ 在此节点的权重占比/gu," · 范围占比")
+    .replace(/分支中/gu," · ")
+    .replace(/的 EV 贡献$/u,"");
+  return short.split(/([2-9TJQKA][chds])/g).map((piece,i)=>i%2
+    ?<CardName key={i} code={piece}/>:piece);
+}
+
+// Chart dimensions and scales are derived only from the authenticated
+// numeric rows. Text is a label, never a data source or a command.
+function GuidedReadings({rows}:{rows:readonly LessonRow[]}){
+  const [point,setPoint]=useState<number>();
+  const selected=rows.find(r=>r.reference===point);
+  const money=rows.filter(r=>r.unit==="bb");
+  const pos=Math.max(0,...money.map(r=>r.value));
+  const neg=Math.max(0,...money.map(r=>-r.value));
+  const span=(pos+neg)||1;
+  const fractions=rows.filter(r=>r.unit!=="bb");
+  const abbreviated=fractions.length>0 && fractions.every(r=>r.value<.12) && fractions.some(r=>r.value>0);
+  const cap=abbreviated?Math.max(...fractions.map(r=>r.value)):1;
+  const series=[...new Set(rows.map(r=>r.unit==="bb"?"bb":"%"))];
+  return <div className="rl-guided-readings">
+    {series.map(unit=><div key={unit} role="group" aria-label={unit==="bb"?"以大盲为单位":"百分比"}>
+      {unit==="%" && abbreviated&&<small>条长按本组最大值缩放</small>}
+      {rows.filter(r=>unit==="bb"?r.unit==="bb":r.unit!=="bb").map(r=>{
+        const zero=unit==="bb"?neg/span:0;
+        const delta=r.value/(unit==="bb"?span:cap);
+        return <button key={r.reference} type="button" className="rl-guided-point"
+          title={r.label+" · "+r.display} aria-expanded={selected===r}
+          onClick={()=>setPoint(selected===r?undefined:r.reference)}>
+          <span className="rl-guided-name">{readingName(r.label)}</span>
+          <b data-negative={r.value<0||undefined}>{r.display}</b>
+          <span className="rl-guided-track" aria-hidden>
+            <i style={{left:Math.max(0,zero+Math.min(0,delta))*100+"%",width:Math.min(1,Math.abs(delta))*100+"%"}}
+              data-negative={delta<0||undefined}/>
+            {zero>0 && <em style={{left:zero*100+"%"}}/>}
+          </span>
+          {selected===r && <span className="rl-guided-origin">
+            <span>{r.label}</span><code>[{r.reference}] {r.raw} {r.unit} · {r.operation}</code>
+          </span>}
+        </button>;
+      })}
+    </div>)}
+  </div>;
 }
 
 function EquityPoints({ rows }: { rows: readonly LessonRow[] }) {
@@ -145,6 +204,7 @@ export function LessonPanel({
 }) {
   const [selected, setSelected] = useState(0);
   const { cards, board, combo, seat, references } = snapshot;
+  const guided=snapshot.layout==="guided";
   const index = cards[selected] ? selected : 0;
   const card = cards[index];
   if (!card) return null;
@@ -159,9 +219,9 @@ export function LessonPanel({
     state === "rendered" ||
     state === "stale";
   return (
-    <section className="rl-lesson" aria-label="回答时的证据">
+    <section className="rl-lesson" data-guided={guided||undefined} aria-label="回答时的证据">
       <header>
-        <strong>回答快照</strong>
+        <strong>{guided?"解库读数":"回答快照"}</strong>
         <span>{seat === 0 ? "OOP" : "IP"}</span>
         {combo && <span className="rl-lesson-board" aria-label={combo}>
           <CardName code={combo.slice(0, 2)} />
@@ -186,18 +246,18 @@ export function LessonPanel({
               aria-pressed={index === i}
               onClick={() => setSelected(i)}
             >
-              {cardLabels[c.kind]}
+              {title(c,guided)}
             </button>
           ))}
         </div>
       ) : (
-        <strong>{cardLabels[card.kind]}</strong>
+        <strong>{title(card,guided)}</strong>
       )}
       {plotted && <EquityPoints key={index} rows={card.rows} />}
-      {other.length > 0 && <ReadingBars rows={other} />}
+      {other.length > 0 && (guided?<GuidedReadings key={index} rows={other}/>:<ReadingBars rows={other} />)}
       <footer>
         <span role="status" data-status={state}>
-          {openingLabels[state]}
+          {guided && state==="inline"?"点选读数核对来源 · 保留提问时的位置":openingLabels[state]}
         </span>
         {card.canOpen && onOpen && (
           <button

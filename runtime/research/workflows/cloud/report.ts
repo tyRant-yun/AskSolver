@@ -93,7 +93,8 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
          Math.abs(buckets.reduce((n,b)=>n+b.rate,0)-100)>0.01)throw new WorkflowError("read");
       const sorted=buckets.filter(b=>b.rate>0).sort((a,b)=>b.ev-a.ev);
       include("outcomes",who(name)+" 的策略 EV 是 "+chips(ev)+"。"+
-        sorted.map(b=>b.name+"占 "+pct(b.rate)+"，贡献 "+chips(b.ev)).join("；")+"。");
+        sorted.map(b=>b.name+"占 "+(b.rate>=99.9995&&sorted.length>1?"约 ":"")+pct(b.rate)+"，贡献 "+chips(b.ev)).join("；")+"。"+
+        (sorted.some(b=>b.rate<0.001)?"图上舍入为零或满频时，仍有极小概率分支。":""));
       if(sorted.length>1)include("net","各项已按发生概率加权。"+sorted[0].name+"贡献最高，"+sorted.at(-1)!.name+"贡献最低。",false);
     }
   }
@@ -111,12 +112,13 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
     const rates=action.map(a=>move(a,facts)+" "+pct(first(group,"frequencyPct",a)!));
     const actionEV=action.map(a=>({a,ev:first(group,"actionEvBb",a)})).filter((m):m is {a:string;ev:number}=>m.ev!=null);
     const showFrequency=match("strategy.compare")||match("values.compare");
+    const tiny=combo && share!=null && share>0 && share/100<effectiveZeroShare;
     const details=[shape&&[shape.made,...shape.flush].join("，"),eq!=null?"权益 "+pct(eq):null,
-      v!=null&&first(group,"totalContributionBb")==null?"策略 EV "+chips(v):null,share!=null&&name!=="range"?"在本方范围中占 "+pct(share):null].filter(Boolean);
+      v!=null&&first(group,"totalContributionBb")==null?"策略 EV "+chips(v):null,share!=null&&!tiny&&name!=="range"?"在本方范围中占 "+pct(share):null].filter(Boolean);
     if(combo && v!=null)compared.push({name,ev:v});
-    if(details.length)include("hand",label+"，"+details.join("，")+"。",
+    if(details.length&&(!tiny||eq!=null||v!=null))include("hand",label+"，"+details.join("，")+"。",
       (!old||!changed||!current)&&(!contributions||eq!=null));
-    if(combo&&share!=null&&share>0&&share/100<effectiveZeroShare){
+    if(tiny){
       // Even a full HU grid has no more than 1326 combos. The UI applies the
       // cumulative cap in ascending mass order, so only assert a definite
       // mute if every possible earlier row would fit.

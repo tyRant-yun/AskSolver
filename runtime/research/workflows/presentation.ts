@@ -371,6 +371,7 @@ function inlineEvidence(
   binding: Binding,
   trace: ResearchTrace,
   covered: Set<CardOption>,
+  guided = false,
 ) {
   const cards = binding.cards.filter((c) => !covered.has(c));
   if (!cards.length) return;
@@ -395,6 +396,7 @@ function inlineEvidence(
     };
   });
   const v = researchLesson.safeParse({
+    ...(guided ? {layout:"guided"} : {}),
     turn,
     revision: p.revision,
     focus: p.focus,
@@ -416,6 +418,7 @@ export function compileLessonPresentation(
   registry: Registry,
   trace: ResearchTrace,
   visuals: Visual[],
+  guided = false,
 ) {
   const binding = saved.get(lesson);
   const none = {
@@ -508,7 +511,8 @@ export function compileLessonPresentation(
   const lessonCards = inlineEvidence(
     binding,
     trace,
-    presentation ? covered : new Set(),
+    presentation && !guided ? covered : new Set(),
+    guided,
   );
   return presentation
     ? structuredClone({

@@ -48,6 +48,8 @@ const row = z
   );
 export const researchLesson = z.strictObject({
   turn: z.uuid(),
+  // Only the host can reorder the validated evidence. No action is implied.
+  layout: z.literal("guided").optional(),
   revision: z.uuid(),
   focus: researchFocus,
   board: z
@@ -135,6 +137,7 @@ export function lessonProjection(v: ResearchLesson) {
   const byRef = new Map(references.map((r) => [r.reference, r]));
   return {
     ...v.focus,
+    ...(v.layout ? {layout:v.layout} : {}),
     board: v.board,
     references,
     cards: v.cards.map((c) => ({

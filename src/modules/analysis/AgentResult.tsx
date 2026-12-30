@@ -187,6 +187,34 @@ export function AgentResult({
       <AgentCopy label="回答" read={() => answerCopyText(copyRoot.current)} />
     </div>
   );
+  if (lesson?.layout==="guided" && inline) {
+    // Keep the answer, evidence at question time, and optional live source
+    // separate. Changing a chart tab must not change the user's workbench.
+    const intro=lead || text;
+    return (
+      <div ref={copyRoot} className="rl-agent-result rl-guided-answer">
+        {copy}
+        {answerBlock(intro, true)}
+        {notice}
+        {inline}
+        {lead && rest.trim() && answerBlock(rest)}
+        {(rich || hasVisuals) && (
+          <details className="rl-answer-support">
+            <summary>{aiUi("核对策略与数据")}</summary>
+            {evCheck}
+            {rich && outcome.trace ? (
+              <>
+                <AgentPresentation p={rich} trace={outcome.trace} visuals={visuals} part="primary" {...controls}/>
+                <AgentPresentation p={rich} trace={outcome.trace} visuals={visuals} part="support" {...controls}/>
+              </>
+            ) : evidence}
+            {groupCards}
+          </details>
+        )}
+        {sources}
+      </div>
+    );
+  }
   if (!hasVisuals && !rich)
     return (
       <div ref={copyRoot} className="rl-agent-result">

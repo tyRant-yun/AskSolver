@@ -18,7 +18,7 @@ import { compile, proposal, supplement, Need, planInstructions, type Batch } fro
 import { observations, reconciled } from "./report.ts";
 import { instruction, extraInstruction, compose } from "./teach.ts";
 
-function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:string,turn:string){
+function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:string,turn:string,chart?:string){
   if(!data.facts.length||noChart(ctx.question))return;
   const p=displayPosition(ctx);
   if(!p)throw new WorkflowError("stale");
@@ -28,8 +28,12 @@ function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:str
   const rows=readings(prepared,p);
   const options=cardOptions(prepared,rows,p,ctx.question);
   if(!options.length)return;
-  const cards=options.filter(c=>c.rows.length).sort((a,b)=>
-    Number(plan.show?.includes(b.target?.panel??"")??false)-Number(plan.show?.includes(a.target?.panel??"")??false));
+  const rank=(c:typeof options[number])=>
+    (plan.show?.includes(c.target?.panel??"")?8:0)+(chart===c.kind?4:0)+
+    (plan.intent==="ev.contributions"&&c.kind==="contributions"?3:0)+
+    (plan.intent==="equity.distribution"&&c.kind==="equity"?3:0)+
+    (plan.intent==="chance.compare"&&c.kind==="chance"?3:0);
+  const cards=options.filter(c=>c.rows.length).sort((a,b)=>rank(b)-rank(a));
   const ids=[...new Set(cards.flatMap(c=>c.rows.map(r=>r.id)))];
   if(!ids.length||ids.length>160)return;
   const lesson:Lesson={text,factIds:ids,displays:cards.map(c=>({
@@ -180,7 +184,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     audit.facts=data.facts.length;
     audit.gaps=data.gaps.length;
     await revalidate(host,scope);
-    const lesson=!hiddenValues(policy)?makeLesson(reads.context,allFacts(),plan,composed.text,q.turn):undefined;
+    const lesson=!hiddenValues(policy)?makeLesson(reads.context,allFacts(),plan,composed.text,q.turn,composed.chart):undefined;
     const display=lesson?await present(host,p,plan,lesson):batch.panel?"unconfirmed":"skipped";
     host.guard();
     audit.display=display;
