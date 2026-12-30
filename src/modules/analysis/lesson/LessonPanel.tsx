@@ -79,7 +79,7 @@ function EquityPoints({ rows }: { rows: readonly LessonRow[] }) {
           <button type="button" key={pt.reference}
             aria-label={pt.label + " " + pt.display}
             aria-pressed={pt === active} onClick={() => select(pt.reference)}>
-            <small>P{pt.percentile}</small>
+            P{pt.percentile}
             <b>{pt.display}</b>
           </button>
         ))}

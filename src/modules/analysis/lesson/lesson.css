@@ -99,10 +99,6 @@
   flex-wrap: wrap;
   margin-block: 6px;
 }
-#rl-research-assistant .rl-equity-points button[aria-pressed="true"] > small {
-  color: inherit;
-  opacity: 1;
-}
 #rl-research-assistant .rl-lesson .rl-equity-points button {
   display: grid;
   height: auto;
