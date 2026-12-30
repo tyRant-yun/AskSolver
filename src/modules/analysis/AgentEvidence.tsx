@@ -30,7 +30,19 @@ const measured = (value: Reading): value is number =>
   value != null && Number.isFinite(value);
 
 function exactDelta(value: number) {
-  return value > 0 && value < 0.000001 ? "<0.000001" : value.toFixed(6);
+  return value < 0.000001 ? value.toExponential(2) : String(Number(value.toFixed(6)));
+}
+
+// Keep adjacent action values distinguishable at normal reading precision.
+// The raw receipt and the unrounded difference remain available for audit.
+function actionPrecision(values: Reading[], mixed: boolean) {
+  const finite = [...new Set(values.filter(measured))];
+  for (let digits = 3; digits < 6; digits++) {
+    const distinct = new Set(finite.map(v => formatNumber(v, "", digits))).size === finite.length;
+    if (distinct && (!mixed || finite.every(n => Math.abs(n - Number(n.toFixed(digits))) < 0.0000005)))
+      return digits;
+  }
+  return 6;
 }
 
 function FrequencyCell({ value, paint }: { value: Reading; paint: string }) {
@@ -111,10 +123,16 @@ function Strategy({
   const evs = v.actions.map((_, i) => v.actionEv?.[i]);
   const complete = !!v.combo && v.actionEv?.length === v.actions.length && evs.every(measured);
   const bestEv = complete ? Math.max(...evs.filter(measured)) : undefined;
+  const en = getProductLocale() === "en";
+  const [compareMix, setCompareMix] = useState(false);
   const interactive = complete && !!v.strategy && !!v.frequencies;
   const activeView = interactive ? filter : view;
   const showFreq = activeView !== "ev",
     showEv = activeView !== "frequency" && !!v.combo;
+  const versusMix = activeView === "ev" && complete && measured(v.ev) && compareMix;
+  const digits = actionPrecision([...evs, v.ev], versusMix);
+  const frequencyGap = activeView === "frequency" && v.combo && v.strategy && v.frequencies;
+  const benchmark = versusMix ? v.ev : bestEv;
   return (
     <>
       <div className="rl-evidence-metrics">
@@ -136,7 +154,7 @@ function Strategy({
             </div>
             <div data-copy-evidence>
               <span>{reportText("策略 EV")}</span>
-              <b title={measured(v.ev) ? v.ev + " bb" : undefined}>{formatNumber(v.ev, " bb")}</b>
+              <b title={measured(v.ev) ? v.ev + " bb" : undefined}>{formatNumber(v.ev, " bb", digits)}</b>
             </div>
           </>
         )}
@@ -149,6 +167,19 @@ function Strategy({
             </button>)}
         </div>
       )}
+      {activeView === "ev" && complete && measured(v.ev) && (
+        <div className="rl-ev-benchmark">
+          <span>{en ? "Compare with" : "差值基准"}</span>
+          <div role="group" aria-label={en ? "EV reference" : "EV 差值基准"}>
+            <button type="button" aria-pressed={!versusMix} onClick={() => setCompareMix(false)}>
+              {reportText("最高 EV")}
+            </button>
+            <button type="button" aria-pressed={versusMix} onClick={() => setCompareMix(true)}>
+              {reportText("策略 EV")}
+            </button>
+          </div>
+        </div>
+      )}
       <div
         className="rl-evidence-strategy"
         role="table"
@@ -159,22 +190,27 @@ function Strategy({
           className="rl-evidence-action-grid rl-evidence-table-head"
           role="row"
           data-combo={!!v.combo}
-          data-view={activeView}
+          data-view={frequencyGap ? "frequency-gap" : activeView}
         >
           <span role="columnheader">{reportText("行动")}</span>
           {showFreq && <span role="columnheader">{reportText("全范围")}</span>}
           {showFreq && v.combo && (
             <span role="columnheader">{reportText("本手")}</span>
           )}
-          {showEv && <span role="columnheader">EV / bb</span>}
+          {frequencyGap && <span role="columnheader">{en ? "Δ (pp)" : "差值 / 百分点"}</span>}
+          {showEv && <span role="columnheader">{versusMix
+            ? (en ? "EV · Δ vs mix / bb" : "EV · 相对策略 / bb")
+            : "EV / bb"}</span>}
         </div>
         {indices.map(({ action, index: i }) => {
           const a = v.actions[i];
           const paint = actionPaint(action, menu);
           const actionValue = evs[i];
+          const hand = v.strategy?.[i], range = v.frequencies?.[i];
+          const gap = measured(hand) && measured(range) ? 100 * (hand - range) : undefined;
           const delta =
-            measured(actionValue) && bestEv !== undefined
-              ? Math.max(0, bestEv - actionValue)
+            measured(actionValue) && measured(benchmark)
+              ? actionValue - benchmark
               : undefined;
           return (
             <div
@@ -182,8 +218,8 @@ function Strategy({
               key={i}
               role="row"
               data-combo={!!v.combo}
-              data-view={activeView}
-              data-major={activeView === "ev" ? delta === 0 : i === most}
+              data-view={frequencyGap ? "frequency-gap" : activeView}
+              data-major={activeView === "ev" ? complete && actionValue === bestEv : i === most}
             >
               <span role="cell" className="rl-evidence-action-name">
                 <i style={{ background: paint }} />
@@ -201,6 +237,12 @@ function Strategy({
                   <FrequencyCell value={v.strategy?.[i]} paint={paint} />
                 </span>
               )}
+              {frequencyGap && (
+                <span role="cell" className="rl-frequency-gap">
+                  {gap === undefined ? "—" : gap === 0 ? "0" :
+                    (gap > 0 ? "+" : "−") + formatNumber(Math.abs(gap), "", 2)}
+                </span>
+              )}
               {showEv && (
                 <span
                   role="cell"
@@ -209,11 +251,11 @@ function Strategy({
                     measured(evs[i]) ? evs[i] + " bb" : reportText("本条回执未提供")
                   }
                 >
-                  {formatNumber(evs[i], "", 3)}
-                  {delta !== undefined && delta > 0 && (
-                    <small>−{exactDelta(delta)}</small>
+                  {formatNumber(evs[i], "", digits)}
+                  {delta !== undefined && delta !== 0 && (
+                    <small>{delta > 0 ? "+" : "−"}{exactDelta(Math.abs(delta))}</small>
                   )}
-                  {delta === 0 && <small>{reportText("最高 EV")}</small>}
+                  {delta === 0 && <small>{versusMix ? "±0" : reportText("最高 EV")}</small>}
                 </span>
               )}
             </div>
@@ -223,6 +265,7 @@ function Strategy({
       {v.combo && (
         <div className="rl-evidence-note" data-copy-evidence>
           {reportText("本手只指上方两张牌，不代表整个牌类")} {comboHand(v.combo)}{getProductLocale() === "en" ? ". " : "。"}
+          {frequencyGap && (en ? "Difference = hand frequency minus range frequency, in percentage points." : "差值为本手频率减去全范围频率，单位为百分点。")}
           {showEv && reportText("表内 EV 为固定后续策略的动作 EV，策略 EV 按本手频率加权。EQ 表示权益。")}
           {(!measured(v.ev) || !measured(v.eq) || (showEv && !complete) ||
             (showFreq && v.actions.some((_, i) => !measured(v.strategy?.[i]) || !measured(v.frequencies?.[i])))) &&
@@ -231,7 +274,9 @@ function Strategy({
       )}
       {complete && showEv && (
         <div className="rl-evidence-note" data-copy-evidence>
-          {reportText(
+          {versusMix ? (en
+            ? "Signed difference = action EV minus the recorded strategy EV. Later play stays fixed."
+            : "正负值为行动 EV 减去本手策略 EV，后续打法保持不变。") : reportText(
             "差额按未舍入的行动 EV 与最高值计算（bb）。仅凭微差不能判定打法有误，也不能推断改策略后的均衡收益。",
           )}{" "}
         </div>

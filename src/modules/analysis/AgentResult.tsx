@@ -114,7 +114,7 @@ export function AgentResult({
   const { lead, rest } =
     (hasVisuals || rich) && !error
       ? proseFirst || text.trim().length <= 500
-        ? splitAnswerForPresentation(text)
+        ? splitAnswerForPresentation(text, primary >= 0 && !hasSheet)
         : splitAnswerLead(text)
       : { lead: "", rest: text };
   const short = !lead && text.trim().length <= 320;

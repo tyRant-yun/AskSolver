@@ -148,7 +148,7 @@ try {
   await page.addStyleTag({
     content: `
  *{box-sizing:border-box}
- body{background:#edf3f6;margin:0;--study-text:#203347;--study-muted:#516678;--study-panel:#fff;--study-raised:#edf4f6;
+ body{background:#edf3f6;margin:0;--study-text:#203347;--study-muted:#516678;--study-panel:#fff;--study-raised:#edf4f6;--hu-primary-bg:#14675f;--hu-primary-fg:white;
  --workspace-selected:#e6f3f1;--workspace-accent:#126e64;--workspace-panel:#fff;--hu-focus:#188277;--study-accent:#13746a}
  .rl-study-reader #rl-research-assistant.rl-tutor{position:relative;max-width:730px;inset:auto;width:auto;height:auto;margin:auto!important;padding:18px!important;box-shadow:none;border-radius:0}
  #app main{display:grid;gap:14px}
@@ -190,8 +190,18 @@ try {
   assert.match(before, /固定了后续策略/);
   assert.equal(await answer.locator(".rl-agent-presentation").count(), 1);
   assert.equal(await answer.getByRole("table").count(), 1);
+  assert.ok(before.indexOf("高 35 个百分点") < before.indexOf("本机证据"));
+  assert.ok(before.indexOf("本机证据") < before.indexOf("固定了后续策略"));
+  const actionRows = answer.getByRole("table");
+  assert.match(await actionRows.innerText(), /2\.0103.*2\.0101/s);
   assert.match(await evidence.innerText(), /仅在回答中展示/);
   await capture("01-lesson");
+  if (outputDir)
+    await answer.screenshot({ path: join(outputDir, "answer.png") });
+  await answer.locator(".rl-policy-switch").getByRole("button", { name: "频率" }).click();
+  assert.deepEqual(await actionRows.locator(".rl-frequency-gap").allTextContents(), ["+35", "−35"]);
+  if (outputDir)
+    await answer.screenshot({ path: join(outputDir, "frequency.png") });
   await answer
     .locator(".rl-policy-switch")
     .getByRole("button", { name: "EV", exact: true })
@@ -200,6 +210,14 @@ try {
     await answer.locator(".rl-evidence-table-head").getAttribute("data-view"),
     "ev",
   );
+  const benchmark = answer.getByRole("group", { name: "EV 差值基准" });
+  assert.match(await actionRows.innerText(), /−0\.0002/);
+  await benchmark.getByRole("button", { name: "策略 EV" }).click();
+  assert.match(await actionRows.innerText(), /\+0\.00006.*−0\.00014/s);
+  if (outputDir)
+    await answer.screenshot({ path: join(outputDir, "strategy-ev.png") });
+  await benchmark.getByRole("button", { name: "最高 EV" }).click();
+  assert.match(await actionRows.innerText(), /−0\.0002/);
   await evidence.getByRole("button", { name: "行动 EV", exact: true }).click();
   assert.match(await evidence.innerText(), /2\.0103 bb/);
   await evidence.locator("summary").click();
@@ -211,6 +229,16 @@ try {
   assert.equal(await evidence.locator("svg circle").count(), 5);
   assert.equal(await evidence.locator("svg path,svg polyline").count(), 0);
   await page.setViewportSize({ width: 380, height: 840 });
+  const points = evidence.getByRole("group", { name: "查看权益分位点" });
+  assert.ok(await points.locator("button").evaluateAll(buttons =>
+    buttons.every(b => b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1)));
+  assert.match(await evidence.locator(".rl-equity-focus").innerText(), /48\.5%/);
+  await points.getByRole("button").last().click();
+  assert.match(await evidence.locator(".rl-equity-focus").innerText(), /90\.1%/);
+  await points.getByRole("button").first().press("Enter");
+  assert.match(await evidence.locator(".rl-equity-focus").innerText(), /9\.5%/);
+  if (outputDir)
+    await evidence.screenshot({ path: join(outputDir, "equity.png") });
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

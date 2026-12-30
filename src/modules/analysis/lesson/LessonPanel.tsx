@@ -19,10 +19,20 @@ function CardName({ code }: { code: string }) {
 }
 
 function EquityPoints({ rows }: { rows: readonly LessonRow[] }) {
-  const points = rows.filter((r) => r.percentile != null);
+  const points = rows.filter((r) => r.percentile != null)
+    .sort((a, b) => a.percentile! - b.percentile!);
+  const [selected, select] = useState<number>();
   if (points.length < 2) return null;
+  const active = points.find(pt => pt.reference === selected)
+    ?? points.find(pt => pt.percentile === 50) ?? points[0];
+  const x = 39 + active.percentile! * 2.74;
+  const y = 108 - active.value * 94;
   return (
     <figure>
+      <div className="rl-equity-focus" aria-live="polite" aria-atomic="true">
+        <span>{active.label} <small>[{active.reference}]</small></span>
+        <strong>{active.display}</strong>
+      </div>
       <svg
         viewBox="0 0 334 134"
         role="img"
@@ -46,20 +56,36 @@ function EquityPoints({ rows }: { rows: readonly LessonRow[] }) {
             </text>
           </g>
         ))}
+        <g stroke="var(--rl-lesson-accent)" strokeDasharray="3 3" opacity=".6">
+          <line x1={x} x2={x} y1={y} y2="108" />
+          <line x1="39" x2={x} y1={y} y2={y} />
+        </g>
         {points.map((pt) => (
           <circle
             key={pt.reference}
             cx={39 + pt.percentile! * 2.74}
             cy={108 - pt.value * 94}
-            r="4"
+            r={pt === active ? 6 : 4}
+            onClick={() => select(pt.reference)}
+            style={{ cursor: "pointer" }}
             fill="var(--rl-lesson-accent)"
           >
             <title>{pt.label + " · " + pt.display}</title>
           </circle>
         ))}
       </svg>
+      <div className="rl-equity-points" role="group" aria-label="查看权益分位点">
+        {points.map(pt => (
+          <button type="button" key={pt.reference}
+            aria-label={pt.label + " " + pt.display}
+            aria-pressed={pt === active} onClick={() => select(pt.reference)}>
+            <small>P{pt.percentile}</small>
+            <b>{pt.display}</b>
+          </button>
+        ))}
+      </div>
       <figcaption>
-        横轴为累计权重，纵轴为权益。只标出已核验的分位点。
+        横轴为范围累计权重，纵轴为权益。点选查看已核验的分位点。
       </figcaption>
     </figure>
   );
@@ -122,6 +148,9 @@ export function LessonPanel({
   const index = cards[selected] ? selected : 0;
   const card = cards[index];
   if (!card) return null;
+  const plotted = card.kind === "equity" &&
+    card.rows.filter(r => r.percentile != null).length >= 2;
+  const other = plotted ? card.rows.filter(r => r.percentile == null) : card.rows;
   const state = stale ? "stale" : (states?.[index] ?? "inline");
   const disabled =
     stale ||
@@ -134,7 +163,10 @@ export function LessonPanel({
       <header>
         <strong>回答快照</strong>
         <span>{seat === 0 ? "OOP" : "IP"}</span>
-        {combo && <b>{combo}</b>}
+        {combo && <span className="rl-lesson-board" aria-label={combo}>
+          <CardName code={combo.slice(0, 2)} />
+          <CardName code={combo.slice(2)} />
+        </span>}
         <span className="rl-lesson-board">
           {board.map((c) => (
             <CardName key={c} code={c} />
@@ -162,8 +194,8 @@ export function LessonPanel({
       ) : (
         <strong>{cardLabels[card.kind]}</strong>
       )}
-      {card.kind === "equity" && <EquityPoints rows={card.rows} />}
-      <ReadingBars rows={card.rows} />
+      {plotted && <EquityPoints key={index} rows={card.rows} />}
+      {other.length > 0 && <ReadingBars rows={other} />}
       <footer>
         <span role="status" data-status={state}>
           {openingLabels[state]}

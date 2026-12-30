@@ -79,6 +79,37 @@
   margin: 0;
   text-align: center;
 }
+.rl-equity-focus {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--rl-lesson-soft);
+}
+.rl-equity-focus strong {
+  font-size: 18px;
+  color: var(--rl-lesson-accent);
+}
+.rl-equity-points {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-block: 6px;
+}
+#rl-research-assistant .rl-lesson .rl-equity-points button {
+  display: grid;
+  height: auto;
+  min-height: 48px;
+  flex: 1 0 50px;
+  line-height: 1.45;
+  white-space: normal;
+  padding: 5px 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .rl-lesson svg {
   display: block;
   width: 100%;

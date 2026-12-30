@@ -1,4 +1,33 @@
 /* Composition stays inside the assistant panel and uses native product tokens. */
+#rl-research-assistant .rl-ev-benchmark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--study-muted);
+  font-size: 12px;
+}
+#rl-research-assistant .rl-ev-benchmark button {
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#rl-research-assistant .rl-ev-benchmark button[aria-pressed="true"],
+#rl-research-assistant .rl-policy-switch button[aria-pressed="true"] {
+  border-color: var(--coach-border, var(--line));
+  background: var(--coach-bg, var(--workspace-selected));
+  color: var(--coach-fg, var(--study-accent));
+  font-weight: 650;
+}
+#rl-research-assistant .rl-frequency-gap,
+#rl-research-assistant .rl-evidence-ev {
+  font-variant-numeric: tabular-nums;
+}
 #rl-research-assistant .rl-policy-switch {
   display: grid;
   grid-template-columns: repeat(3, minmax(0,1fr));
