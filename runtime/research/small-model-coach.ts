@@ -2,6 +2,8 @@ import type { z } from "zod";
 import type { askAgent } from "../../contracts/research-agent.ts";
 import { replyLanguageInstruction } from "../../contracts/product-locale.ts";
 import type { ResearchOperation, ResearchReply } from "../../contracts/research.ts";
+import { classifyCombo } from "../../src/modules/analysis/hand-classification.ts";
+import { studyCombo } from "../../contracts/solver/offline-study.ts";
 import { comboKey } from "../../src/modules/analysis/workbench-data.ts";
 import { specifiedTarget } from "./action-coach-coverage.ts";
 import { withoutDisplayClaims } from "./agent-line-read.ts";
@@ -78,6 +80,33 @@ const hasFigures = (text:string) => {
   return /\d|[%‰]|百分之|千分之|[零一二三四五六七八九十两半]+(?:成|倍|个?盲|个?大盲)/u.test(prose);
 };
 
+// Defence in depth for the open-ended fallback only. These are rejection
+// rules, never proof that arbitrary natural language is true. The closed
+// workflow renders facts itself and never depends on this screen.
+function unsupportedAssertion(text:string, here:Position|undefined) {
+  const t=text.normalize("NFKC").replace(/\s+/gu,"");
+  // Bare rank pairs are ambiguous in prose ("65" can be a frequency).
+  // Only mask card-shaped tokens before rejecting unverified digits.
+  const cards=t.replace(/[♣♦♥♠]/gu,s=>"cdhs"["♣♦♥♠".indexOf(s)]);
+  if (/\d/u.test(cards.replace(/[2-9TJQKA][cdhs]|[2-9TJQKA]{2}[so]\b/gu,""))) return true;
+  for(const [pair] of cards.matchAll(/(?:[2-9TJQKA][cdhs]){2}/gu)){
+    if(!studyCombo.safeParse(pair).success)return true;
+  }
+  if (/(?:唯一(?:原因|解释)|完全(?:是|因为|由)|全靠|只因|只能归因|必然是)|(?:就是|属于|已经达到|已达到|这是)(?:标准|真正的|完美)?(?:GTO|均衡)|(?:已|已经)(?:完全)?收敛/iu.test(t)) return true;
+  const c=here?.view.combo;
+  if (!c || !here) return false;
+  const hand=classifyCombo(c.cards,here.view.board,true);
+  if (!hand) return true;
+  const repeated=hand.made==="一对"||hand.made==="两对"||hand.made==="三条"||hand.made==="葫芦"||hand.made==="四条";
+  if (repeated && /(?:你|这手|手牌|当前组合)(?:现在|目前|牌)?(?:没(?:有)?(?:成|击中)?(?:一对|对子|对)|只是高牌)/u.test(t))return true;
+  for(const match of t.matchAll(/(?:你|这手牌?|当前组合)(?:现在|目前)?(?:是|拿着|有|击中)(?:了)?(同花顺|同花(?!听)|顺子(?!听)|三条|两对|一对|四条|葫芦|高牌|顶对|超对|暗三条|明三条)/gu)){
+    if (match[1]!==hand.made && !hand.details.some(d=>d.endsWith(match[1])))return true;
+  }
+  const range=here.view.actorRangePct;
+  return !!range && !!c.strategyPct && c.strategyPct.some((v,i)=>Math.abs(v-range[i])>1e-6) &&
+    /(?:打法|频率|策略|组合|这手牌?)(?:跟|和|与)(?:整个|全|总体)?范围(?:完全|一模)?(?:一样|相同|一致)/u.test(t);
+}
+
 // Mark unsupported public claims incomplete. No draft has left the host in
 // this mode. The authenticated charts and the trace remain independently usable.
 export function smallAnswer(
@@ -94,7 +123,8 @@ export function smallAnswer(
   const clauses=withoutDisplayClaims(text).split(/(?<=[。！？\n])|(?<=[.!?])(?=\s)/u);
   // A later qualitative conclusion may rely on a rejected number. Do not
   // splice the remaining sentences back onto an unrelated verified table.
-  const unsafe = clauses.some(x=>hasFigures(x) ||
+  const strict=process.env.ASKSOLVER_LOCAL_HARNESS==="grounded" && process.env.ASKSOLVER_CODE_COACH==="1";
+  const unsafe = (strict && unsupportedAssertion(text,changed||!ordinary||!sameTarget?undefined:here)) || clauses.some(x=>hasFigures(x) ||
     /(?:已经?|正在|成功)(?:为你|帮你|给你)?(?:提交|启动|计算|重算|求解|锁定|取消)|\b(?:started|submitted|launched|cancelled|locked)\b/iu.test(x));
   const explanation = unsafe ? "" : clauses.join("").trim();
   const notices:string[]=[];

@@ -24,6 +24,7 @@ import { turnLatency } from "./turn-latency.ts";
 import { inspectClass, classQuery, checkClass } from "../../src/modules/analysis/coach-class.ts";
 import { physicalBoard } from "../../contracts/research-harness.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
+import { codeCoach } from "./code-coach.ts";
 import { smallModel } from "./local-harness.ts";
 import { position, samePosition, type Position } from "./small-model-position.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
@@ -1435,7 +1436,7 @@ export function embeddedAgent(
           "range.preview",
           "solve.preview",
           "view.show",
-        ].includes(name) && !(small && scenario==="local-coach" && name==="range.report")
+        ].includes(name) && !(small && (scenario==="local-coach"||scenario==="code-coach") && name==="range.report")
       )
         projectionAttempted = true;
       const projected: Parameters<typeof charts.collect>[] = [];
@@ -1521,7 +1522,9 @@ export function embeddedAgent(
       if(recorded&&lifecycle){
         lifecycle.setBudget(budget.receipt());
         const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision,reusedValues.has(hash(input))?"verified-reuse":"authenticated");
-        if (result.ok && ref && local.focus) {
+        // A code-coach supplement still needs a quality and row check.
+        // Do not flash unchecked values in a transient step.
+        if (result.ok && ref && local.focus && scenario !== "code-coach") {
           const step=verifiedStep(q.turn,lifecycle.id,local.focus,ref,result.data);
           publishStep(step);
         }
@@ -1701,6 +1704,30 @@ export function embeddedAgent(
             }
             budget.verified(name);replayed.push({name,input:e.input,result});
           }
+        }
+      }
+      if (small === "grounded" && process.env.ASKSOLVER_CODE_COACH === "1" &&
+          researchSubject.kind === "none" && !lifecycle?.recovery && !review &&
+          first?.ok && initialRevision && !budget.reason()) {
+        const answer = await codeCoach(q,current,initialRevision,rules,async (name,input)=>{
+          if (budget.reason() || !budget.countSemantic()) return;
+          const result = await execute(name,input,"code-coach");
+          if (!result.ok) {
+            budget.noteMissing(result.code);
+            budget.markIncomplete();
+            return;
+          }
+          budget.verified(name);
+          return result.data;
+        },()=>{
+          budget.noteMissing("COACH_SUPPLEMENT_UNVERIFIED");
+          budget.markIncomplete();
+        });
+        if (answer) {
+          check();
+          endFinalize = latency.begin("finalize");
+          activity({phase:"verifying"});
+          return {answer,context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
         }
       }
       const rawAnswer = await engine(

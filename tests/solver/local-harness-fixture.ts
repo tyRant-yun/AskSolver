@@ -91,10 +91,13 @@ const base=(server:Server)=>{
   return "http://127.0.0.1:"+address.port;
 };
 
-export async function isolatedCoach(mode:Mode,run:(api:Awaited<ReturnType<typeof client>>)=>Promise<void>) {
+export async function isolatedCoach(mode:Mode,run:(api:Awaited<ReturnType<typeof client>>)=>Promise<void>,live=false) {
   const temp=await realpath(tmpdir());
   const directory=await mkdtemp(join(temp,"asksolver-local-coach-"));
   const wire:Wire[]=[];
+  const nativeFetch=globalThis.fetch;
+  // Explicit benchmark only. Never forward a request or proxy the pinned endpoint.
+  const localModel="http://127.0.0.1:18763/v1/chat/completions";
   const script:Script[]=[];
   const env={ASKSOLVER_LOCAL_HARNESS:process.env.ASKSOLVER_LOCAL_HARNESS,
     ASKSOLVER_LOCAL_HARNESS_ENDPOINT:process.env.ASKSOLVER_LOCAL_HARNESS_ENDPOINT};
@@ -129,8 +132,8 @@ export async function isolatedCoach(mode:Mode,run:(api:Awaited<ReturnType<typeof
     assert.ok(token);
     const post = (payload:unknown,suffix="agent")=>fetch(origin+"/api/research/"+suffix,{
       method:"POST",headers:{"content-type":"application/json","x-riverline-session":token,origin},
-      body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
-    const config:AgentConfig={provider:"compatible",endpoint:base(fake)+"/v1/chat/completions",model:"synthetic-local",
+      body:JSON.stringify(payload),signal:AbortSignal.timeout(live?180000:12000)});
+    const config:AgentConfig={provider:"compatible",endpoint:live?localModel:base(fake)+"/v1/chat/completions",model:live?"qwen2.5-0.5b":"synthetic-local",
         key:"",maxModelRequests:5,maxToolRounds:4,maxOutputTokens:2048};
     const conversation=randomUUID();
     const request=(changes:Record<string,unknown>={})=>askAgent.parse({
@@ -176,12 +179,22 @@ export async function isolatedCoach(mode:Mode,run:(api:Awaited<ReturnType<typeof
   try {
     fake.listen(0,"127.0.0.1");await once(fake,"listening");
     process.env.ASKSOLVER_LOCAL_HARNESS=mode;
-    process.env.ASKSOLVER_LOCAL_HARNESS_ENDPOINT=base(fake)+"/v1/chat/completions";
+    if(live) globalThis.fetch=async (url,init)=>{
+      if(String(url)===localModel){
+        assert.equal(typeof init?.body,"string");
+        const body=JSON.parse(String(init?.body)) as Request;
+        wire.push({body,bytes:Buffer.byteLength(String(init?.body)),tools:Buffer.byteLength(JSON.stringify(body.tools??[])),
+          names:body.tools?.map(t=>t.function.name)??[]});
+      }
+      return nativeFetch(url,init);
+    };
+    process.env.ASKSOLVER_LOCAL_HARNESS_ENDPOINT=live?localModel:base(fake)+"/v1/chat/completions";
     runtime=startRuntime({directory,workspaceId:"isolated-local-coach",port:0,disableFixedReference:true});
     Object.assign(runtime.service.real.offlineStudies,fixture.host);
     await once(runtime.server,"listening");
     await run(await client(runtime));
   } finally {
+    if(live)globalThis.fetch=nativeFetch;
     for(const [key,v] of Object.entries(env))if(v===undefined)delete process.env[key];else process.env[key]=v;
     await runtime?.close();
     fake.closeAllConnections();
