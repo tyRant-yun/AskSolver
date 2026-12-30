@@ -116,12 +116,12 @@ export function AgentResult({
       focus={focus} display={display} disabled={disabled}/>
   ));
   const hasSheet = visuals.some(v => "contributions" in v && v.contributions);
-  const proseFirst = rich || groupCards.length > 0 || hasSheet;
+  const proseFirst = rich || inline || groupCards.length > 0 || hasSheet;
   const hasVisuals = visuals.length > 0 || groupCards.length>0;
   const { lead, rest } =
-    (hasVisuals || rich) && !error
+    (hasVisuals || rich || inline) && !error
       ? proseFirst || text.trim().length <= 500
-        ? splitAnswerForPresentation(text, primary >= 0 && !hasSheet)
+        ? splitAnswerForPresentation(text, (primary >= 0 || !!inline) && !hasSheet)
         : splitAnswerLead(text)
       : { lead: "", rest: text };
   const short = !lead && text.trim().length <= 320;
@@ -192,9 +192,10 @@ export function AgentResult({
       <div ref={copyRoot} className="rl-agent-result">
         {copy}
         {!afterLead && notice}
-        {answerBlock(text, true)}
+        {answerBlock(lead || text, true)}
         {afterLead && notice}
         {inline}
+        {lead && rest.trim() && answerBlock(rest)}
         {sources}
       </div>
     );
