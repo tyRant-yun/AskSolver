@@ -42,6 +42,8 @@ import {
 type Target = z.infer<(typeof operations)["view.show"]>;
 export type CardOption = { kind: CardKind; rows: Reading[]; target?: Target };
 const kinds: Record<CardKind, string[]> = {
+  // These projections require separately checked denominators and sources.
+  line: [], response: [],
   "action-ev": [
     "ev",
     "actionev",
@@ -78,6 +80,7 @@ const kinds: Record<CardKind, string[]> = {
 };
 function accepts(kind: CardKind, r: Reading) {
   switch (kind) {
+    case "line": case "response": return false;
     case "frequency":
       return r.measure === "frequency";
     case "action-ev":
@@ -290,6 +293,7 @@ export function lessonSnapshot(lesson: Lesson) {
 }
 
 function supports(v: Visual, r: Reading, p: Position) {
+  if (r.source.op==="action.response"||r.measure==="reach")return false;
   if (
     v.kind === "preview" ||
     v.studyId !== p.focus.studyId ||

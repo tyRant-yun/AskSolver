@@ -62,13 +62,15 @@ export function resolveTargets(question:string,p:Position){
 
 export function allowsPanel(question:string){
   if(noChart(question))return false;
-  const q=question.normalize("NFKC");
-  if(/(?:不要|不必|不用|无需|禁止|不许|不想|别|先别|不改变|只在回答|只读|只讲|只说|留在|无需跳转|don't|do not|never|stay here|only in|no display|without).{0,25}(?:开|跳|调|换|动|切|显示|展|图|页面|面板|报告|定位|show|navigat|switch|open|move|change)/iu.test(q)||
+  const q=question.normalize("NFKC")
+    .replace(/(?:不要|别)(?:挪|移|去|换|跳|切)(?:动|转)?(?:到|去)?(?:其他|别的|其它)(?:位置|节点|行动线)/gu,"");
+  if(/(?:不要|不必|不用|无需|禁止|不许|不想|(?<![区分性特个识差级])别|先别|不改变|只在回答|只读|只讲|只说|留在|无需跳转|don't|do not|never|stay here|only in|no display|without).{0,25}(?:开|跳|调|换|动|切|显示|展|图|页面|面板|报告|定位|show|navigat|switch|open|move|change)/iu.test(q)||
      /只在回答|只读|不切屏|不动工作台|keep (?:the )?(?:view|screen)|inline only/iu.test(q))return false;
   // Past navigation is context, not user consent. A comma after “我过了”
   // is not a second imperative. Require a separate explicit request.
   const recap=/(?:我|刚|已|已经|手动|自己|刚才).{0,16}(?:打开|切到|切换|跳转|点开|调出)|(?:have|already|I) (?:switched|opened|moved)/iu;
   const actualRequest=/(?:请|帮我|替我|给我|麻烦|能不能|能否|可以|把|再帮我).{0,28}(?:打开|切到|切换|跳转|调出|调到|定位到|摆出来|展示|点开|带我看|带我去)|(?:请|能否|帮我|给我|麻烦).{0,10}(?:show|open)/iu;
   if(recap.test(q)&&!actualRequest.test(q))return false;
+  if(/(?:怎么|如何|在哪|哪里)(?:才|可以|能|才能)?(?:打开|切到|切换|找到|查看)/u.test(q)&&!actualRequest.test(q))return false;
   return permitsNavigation(q) || /(?:页面|面板|报告|那张图|构成|图表|工作台).{0,12}(?:摆出来|放到眼前|放我面前|调出来|打开|切过去)/u.test(q);
 }

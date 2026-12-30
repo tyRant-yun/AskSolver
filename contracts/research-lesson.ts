@@ -26,6 +26,7 @@ const row = z
       "range.contrast",
       "range.report",
       "range.lineage",
+      "action.response",
       "range.equity",
       "chance.report",
     ]),
@@ -59,7 +60,7 @@ export const researchLesson = z.strictObject({
   rows: row.array().min(1).max(160),
   cards: z
     .strictObject({
-      kind: z.enum(["action-ev", "frequency", "equity", "range", "chance", "contributions"]),
+      kind: z.enum(["action-ev", "frequency", "equity", "range", "chance", "contributions", "line", "response"]),
       references: index.array().min(1).max(64),
     })
     .array()
@@ -122,6 +123,8 @@ export function validLesson(v: ResearchLesson, trace?: ResearchTrace) {
         (r.unit === "bb" && !["action-ev", "contributions", "chance"].includes(c.kind))
       )
         return false;
+      if ((r.operation==="action.response")!==(c.kind==="response") ||
+          (c.kind==="line" && r.operation!=="range.lineage")) return false;
       used.add(ref);
     }
   }

@@ -37,6 +37,16 @@ async function response(s: Session, t: Target, action: string) {
       "parent-compatible-joint-mass=" + h.parentCompatibleJointMass,
       action,
     );
+  // The actual child range is the joint response to the entire weighted
+  // bet, not the conditional response to one hand. The reader reconciles
+  // this row against all child actions and the parent's betting mass.
+  if(s.requestedValues && r.actualChildRange.recordedFrequencies && r.actualChildRange.recordedJointMass>0) {
+    const all=r.actualChildRange.recordedFrequencies;
+    verify(all.length===r.child.actions.length && Math.abs(all.reduce((a,b)=>a+b,0)-1)<1e-5);
+    all.forEach((v,i)=>s.fact(source,"actualChildRange.recordedFrequencies["+i+"]",
+      "range","childResponsePct",v*100,"pct","actual-bet-child-mass="+r.actualChildRange.recordedJointMass,r.child.actions[i]));
+    s.fact(source,"query.action","range","responseBet",action,"text","actual-bet-menu",action);
+  }
   const d = r.actualSelectedBet;
   if (!d.expectedCompatibleMass) throw new Issue("response", "NO_ACTUAL_BET_SUPPORT");
   const den = "actual-selected-" + action + "-compatible-mass=" + d.expectedCompatibleMass;

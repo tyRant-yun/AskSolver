@@ -15,6 +15,7 @@ import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protoco
 import { captureAnchor, planPacket, priorFor, type Anchor } from "./context.ts";
 import { resolveTargets } from "./targets.ts";
 import { compile, proposal, supplement, Need, planInstructions, type Batch } from "./plan.ts";
+import { projections } from "./projections.ts";
 import { observations, reconciled } from "./report.ts";
 import { instruction, extraInstruction, compose } from "./teach.ts";
 
@@ -27,13 +28,20 @@ function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:str
   const prepared=productWorkflows().prepare!(data,plan,ctx);
   const rows=readings(prepared,p);
   const options=cardOptions(prepared,rows,p,ctx.question);
+  if(p.identity){
+    const additional=projections(data,{id:p.identity,focus:p.focus});
+    options.push(...additional);
+    rows.push(...additional.flatMap(c=>c.rows));
+  }
   if(!options.length)return;
   const rank=(c:typeof options[number])=>
     (plan.show?.includes(c.target?.panel??"")?8:0)+(chart===c.kind?4:0)+
     (plan.intent==="ev.contributions"&&c.kind==="contributions"?3:0)+
     (plan.intent==="equity.distribution"&&c.kind==="equity"?3:0)+
-    (plan.intent==="chance.compare"&&c.kind==="chance"?3:0);
+    (plan.intent==="chance.compare"&&c.kind==="chance"?3:0)+
+    (c.kind==="response"?4:c.kind==="line"?3:0);
   const cards=options.filter(c=>c.rows.length).sort((a,b)=>rank(b)-rank(a));
+  cards.splice(8);
   const ids=[...new Set(cards.flatMap(c=>c.rows.map(r=>r.id)))];
   if(!ids.length||ids.length>160)return;
   const lesson:Lesson={text,factIds:ids,displays:cards.map(c=>({
@@ -127,7 +135,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
       const sources=new Map<string,number>();
       const quantities=allFacts().facts.flatMap(f=>{
         if(typeof f.value!=="number"||!["bb","pct"].includes(f.unit)||
-          !/^(?:frequencyPct|eqPct|evBb|sharePct|actionEvBb|dealProbabilityPct|absoluteReachPct|actionLineReachPct|responsePct|equityPercentilePct|outcome\..+Pct|contribution\..+Bb)$/.test(f.metric))return [];
+          !/^(?:frequencyPct|eqPct|evBb|sharePct|actionEvBb|dealProbabilityPct|absoluteReachPct|actionLineReachPct|childResponsePct|responsePct|equityPercentilePct|outcome\..+Pct|contribution\..+Bb)$/.test(f.metric))return [];
         const source=f.source.ref??f.source.op;
         if(!sources.has(source))sources.set(source,sources.size+1);
         return [[f.subject,f.metric,f.action??null,f.value,f.unit,f.source.op,sources.get(source)]];
@@ -188,7 +196,13 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     audit.facts=data.facts.length;
     audit.gaps=data.gaps.length;
     await revalidate(host,scope);
-    const lesson=!hiddenValues(policy)?makeLesson(reads.context,allFacts(),plan,composed.text,q.turn,composed.chart):undefined;
+    const visualData=allFacts();
+    if(hiddenValues(policy)){
+      visualData.facts=visualData.facts.filter(f=>["frequencyPct","sharePct","dealProbabilityPct"].includes(f.metric));
+      visualData.displays=[];
+      plan.show=[];
+    }
+    const lesson=makeLesson(reads.context,visualData,plan,composed.text,q.turn,composed.chart);
     const display=lesson?await present(host,p,plan,lesson):batch.panel?"unconfirmed":"skipped";
     host.guard();
     audit.display=display;

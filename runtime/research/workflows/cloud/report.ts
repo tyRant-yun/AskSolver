@@ -192,9 +192,14 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
   const bins=facts.filter(f=>f.metric==="equityBinSharePct"&&Number(f.value)>0).sort((a,b)=>Number(b.value)-Number(a.value));
   if(bins.length)include("bins","按权重最大的几个权益区间看，"+bins.slice(0,3).map(f=>f.action+" 占 "+pct(Number(f.value))).join("、")+"。",false);
   const deal=facts.filter(f=>f.metric==="absoluteReachPct").at(-1);
-  const line=facts.find(f=>f.metric==="actionLineReachPct");
+  const lines=facts.filter(f=>f.metric==="actionLineReachPct");
   if(deal)include("line","自研究根节点到此处的绝对到达率为 "+pct(Number(deal.value))+"（含发牌）。");
-  if(line)include("line","在已知公共牌的条件下，这条行动线的到达率为 "+pct(Number(line.value))+"。");
+  for(const line of lines)include("line","固定已知公共牌后，"+who(line.subject)+" 的行动线到达率为 "+pct(Number(line.value))+"。");
+  for(const bet of facts.filter(f=>f.metric==="responseBet"&&f.action)){
+    const group=facts.filter(f=>f.metric==="childResponsePct"&&f.source.ref===bet.source.ref);
+    if(group.length)include("range-response","面对全范围的实际"+move(bet.action!,facts)+"，对手整体选择"+
+      group.map(f=>move(f.action!,[])+" "+pct(Number(f.value))).join("、")+"。");
+  }
   const responses=facts.filter(f=>f.metric==="responsePct");
   const choices=facts.filter(f=>f.metric==="responseCoveragePct"&&f.action);
   for(const bet of choices){

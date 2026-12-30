@@ -1822,8 +1822,8 @@ export function embeddedAgent(
           result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
             result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
         }
-        const {visuals,presentation,lesson:cards}=result.lesson && result.visual && !limitedOutput && !noChart(q.question)
-          ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),charts.items,cloud)
+        const {visuals,presentation,lesson:cards}=result.lesson && result.visual && (!limitedOutput||cloud) && !noChart(q.question)
+          ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),limitedOutput?[]:charts.items,cloud)
           :{visuals:[],presentation:undefined,lesson:undefined};
         layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
         return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,

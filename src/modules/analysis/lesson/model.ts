@@ -6,6 +6,8 @@ export const cardLabels = {
   equity: "权益分布",
   chance: "公共牌报告",
   contributions: "EV 构成",
+  line:"到达率",
+  response:"对手回应",
   range: "范围权重",
 } as const;
 export type CardKind = keyof typeof cardLabels;
