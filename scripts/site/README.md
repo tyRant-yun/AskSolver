@@ -23,3 +23,20 @@ Browser cache contract: every generated HTML route references content-addressed 
 Both public sandbox routes mount the shared Research React components, not a second matrix renderer. Build from the repository root with `node node_modules/vite/bin/vite.js build --config prototype/react-playground/vite.config.ts`, then `node scripts/site/native-sandbox-assets.mjs` and `node scripts/site/build.mjs`. The generated manifest binds the complete current and previous browser bundles (including immutable sample files); the usual static site check verifies every byte. Release-only updates regenerate the page metadata and installer URLs directly from distribution.json, without relinking old sample provenance to the newly released desktop. No private files, local workers, API keys or runtime AI paths belong in this bundle.
 
 For source changes, reproduce the candidate Vite build and run `node scripts/site/native-sandbox-assets.mjs --check` as the no-write exact-bundle check. The static site gate independently verifies its current index and node hashes against public sample files, including the prior generation while retained.
+
+### Search and public study guides
+
+Edit `reading-start.mjs`, `reading-practice.mjs` and `reading-research.mjs` in pairs. The localized guides share a slug, a source list and a visible language switch. The comparison page cites specific vendor documentation. New external destinations require a per-page review in `readingExternals`. Keep links and dates tied to the evidence. Preserve the original video upload date until the film changes. Adding an article also requires a bilingual entry in the repository's top-level llms.txt.
+
+The workbench fallback and learning articles import `case-readings.mjs`. They use the same hashed public sample as the interactive study. If the exported hand or action order changes, review the decisions, units, article text, deep links and the independent sample version in llms.txt. Updating the installer alone must never relabel an earlier sample or a source experiment.
+
+From the project root, after the usual site build, run the following checks.
+
+~~~sh
+node --test tests/site/reading.test.mjs
+python scripts/site/audit-search.py
+~~~
+
+After a verified Pages deployment, run `python scripts/site/audit-search.py --live`. The optional `--json` parameter writes a new private file outside site/. The script checks discoverability without JavaScript, links from the homepage, metadata, sitemap alternates and links to evidence. It does not measure search ranking or indexing. The project robots.txt is informational. Crawlers look at the host root for effective rules. Register the exact case-sensitive URL prefix in webmaster tools.
+
+For the memory guide, run `python scripts/site/reproduce-memory.py ../AskSolver-Core` with the pinned Core commits present. This checks the three synthetic buffer estimates without launching a solve. The source study is independent of the downloaded desktop release.

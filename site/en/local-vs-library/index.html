@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local poker solver or online GTO library? · AskSolver</title>
+<meta name="description" content="Compare a saved GTO solution with a custom local solve. Match the ranges, pot, stacks and tree before borrowing a frequency from a library."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/local-vs-library/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/local-vs-library/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Local poker solver or online GTO library? · AskSolver"><meta property="og:description" content="Compare a saved GTO solution with a custom local solve. Match the ranges, pot, stacks and tree before borrowing a frequency from a library."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/local-vs-library/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Local poker solver or online GTO library? · AskSolver"><meta name="twitter:description" content="Compare a saved GTO solution with a custom local solve. Match the ranges, pot, stacks and tree before borrowing a frequency from a library.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"When should you look up a spot or solve it again?","item":"https://tyrant-yun.github.io/AskSolver/en/local-vs-library/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"When should you look up a spot or solve it again?","url":"https://tyrant-yun.github.io/AskSolver/en/local-vs-library/","inLanguage":"en","description":"Compare a saved GTO solution with a custom local solve. Match the ranges, pot, stacks and tree before borrowing a frequency from a library.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"When should you look up a spot or solve it again?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/local-vs-library/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://tyrant-yun.github.io/AskSolver/en/quick-start/","https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../local-vs-library/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Choose a solver</div>
+  <h1>When should you look up a spot or solve it again?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>A lookup is fast when a saved solution matches your question. After you change an input, the original solution remains a useful reference. Measuring the effect of the change takes another solve.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">The same board can describe different games</a><a href="#part-2">Run a one-variable comparison</a><a href="#part-3">Decide whether the difference is meaningful</a></nav></aside>
+  <article><section id="part-1"><h2>The same board can describe different games</h2><p>On Q♠ 8♥ 4♦, a button who called preflop can arrive with a different range from a button who raised. Matching the board alone overlooks positions, preflop action, rake and the remaining stacks.</p><figure class="read-table"><table>
+<caption>Two ways to start</caption><thead><tr><th scope="col">Step</th><th scope="col">Saved solution</th><th scope="col">Local solve</th></tr></thead>
+<tbody><tr><th scope="row">Inputs</th><td>Find an available spot</td><td>Enter ranges, pot and stacks</td></tr><tr><th scope="row">Actions</th><td>Use the saved sizes</td><td>Build and verify your tree</td></tr><tr><th scope="row">Time</th><td>Read after lookup</td><td>Allow for solving and saving</td></tr></tbody></table></figure><a class="read-action" href="../quick-start/">Copy both ranges <span aria-hidden="true">↗</span></a></section>
+<section id="part-2"><h2>Run a one-variable comparison</h2><p>Use the tutorial ranges for study A and save the tree and quality target. For B, lower the weight of one group of unpaired high cards in BTN’s range. Record the exact combos. Read BB’s bet frequency at the same flop node in each study, then inspect 7♠7♥. The range and the combo can move in different directions.</p></section>
+<section id="part-3"><h2>Decide whether the difference is meaningful</h2><p>Check that both runs reached comparable quality. Record the gaps between action EVs, especially when several actions are nearly tied. If you changed sizes or one run stopped early, resolve those differences before attributing a shift to the range.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="../quick-start/">Both input ranges</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">Desktop manual</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../quick-start/">Recreate the 3-bet study →</a><a href="../asksolver-vs-gto-wizard/">How would you study the same hand in each tool? →</a><a href="../strategy-library/">Could you reproduce this study next month? →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

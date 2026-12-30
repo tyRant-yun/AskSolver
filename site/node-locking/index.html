@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扑克 Node Lock 教程与锁点实验 · AskSolver</title>
+<meta name="description" content="设计一次河牌 Node Lock 对照，区分组合约束、范围频率和固定策略响应。保留基准解并检查派生结果。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/node-locking/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/node-locking/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/node-locking/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/node-locking/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="扑克 Node Lock 教程与锁点实验 · AskSolver"><meta property="og:description" content="设计一次河牌 Node Lock 对照，区分组合约束、范围频率和固定策略响应。保留基准解并检查派生结果。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/node-locking/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="扑克 Node Lock 教程与锁点实验 · AskSolver"><meta name="twitter:description" content="设计一次河牌 Node Lock 对照，区分组合约束、范围频率和固定策略响应。保留基准解并检查派生结果。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"如果对手少诈唬，对九还该跟吗？","item":"https://tyrant-yun.github.io/AskSolver/node-locking/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"如果对手少诈唬，对九还该跟吗？","url":"https://tyrant-yun.github.io/AskSolver/node-locking/","inLanguage":"zh-Hans","description":"设计一次河牌 Node Lock 对照，区分组合约束、范围频率和固定策略响应。保留基准解并检查派生结果。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"如果对手少诈唬，对九还该跟吗？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/node-locking/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/examples/postflop-window-lock.md","https://github.com/tyRant-yun/AskSolver/blob/main/docs/research/paired-node-lock.md","https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/node-locking/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">读解与复盘</div>
+  <h1>如果对手少诈唬，对九还该跟吗？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>把“对手诈唬太少”写成可以复查的行为假设。选一份能重建河牌的桌面研究，保留原解，再比较同一个决策点的跟注与弃牌 EV。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">先让假设具体到组合</a><a href="#part-2">分开记录两种实验</a><a href="#part-3">核对结果类型</a><a href="#part-4">回答最初的问题</a></nav></aside>
+  <article><section id="part-1"><h2>先让假设具体到组合</h2><p>假设某条河牌行动线上，KJ 错过听牌并且对手可以过牌或全下。先核实具体花色、到达权重和原本的下注比例。只有当某个组合原本的全下频率超过 50%，把它改成一半过牌、一半全下才是降低全下频率。</p></section>
+<section id="part-2"><h2>分开记录两种实验</h2><p>约束部分组合后，其他合法行动可能重新分配。若要研究面对完全固定对手的最佳回应，需要固定对手的其余策略。记录实验选择、约束权重和可调整的范围，避免把两种结果混在一起。</p><figure class="read-table"><table>
+<caption>实验记录</caption><thead><tr><th scope="col">基准</th><th scope="col">变体</th></tr></thead>
+<tbody><tr><th scope="row">研究标识与行动路径</th><td>保留相同路径与席位</td></tr><tr><th scope="row">KJ 各花色的原始频率</th><td>指定可达组合和锁定比例</td></tr><tr><th scope="row">对九的跟注 EV 减弃牌 EV</th><td>相同组合、同一计量单位</td></tr></tbody></table></figure></section>
+<section id="part-3"><h2>核对结果类型</h2><p>先预览约束。普通河牌锁点可生成派生研究。受预算限制的 CPU 窗口或配对实验有各自的准入条件与输出，配对报告不能当作新的完整解。遇到零到达、强制行动或预检拒绝时，保留原因，换一个有证据的实验。</p></section>
+<section id="part-4"><h2>回答最初的问题</h2><p>并排记录两份研究里对九的跟注 EV、弃牌 EV 和原始到达权重。若差值跨过零点，说明在这组假设下偏好可能改变。要判断真实对手是否符合假设，还需要独立观察。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/examples/postflop-window-lock.md">CPU 窗口锁点</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research/paired-node-lock.md">配对实验</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI 与 MCP 协议</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../ai-poker-analysis/">怎样核对 AI 给出的扑克解释？ →</a><a href="../equity-vs-ev/">四成权益，跟注为什么亏？ →</a><a href="../strategy-library/">下个月还能找到今天这份解吗？ →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

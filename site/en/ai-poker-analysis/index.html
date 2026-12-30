@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review a poker hand with AI and solver evidence · AskSolver</title>
+<meta name="description" content="Ask an AI coach to identify a spot, cite combo-level frequencies and compare action EV. Includes a prompt, a worked example and privacy checks."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Review a poker hand with AI and solver evidence · AskSolver"><meta property="og:description" content="Ask an AI coach to identify a spot, cite combo-level frequencies and compare action EV. Includes a prompt, a worked example and privacy checks."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Review a poker hand with AI and solver evidence · AskSolver"><meta name="twitter:description" content="Ask an AI coach to identify a spot, cite combo-level frequencies and compare action EV. Includes a prompt, a worked example and privacy checks.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"How can you check an AI hand review?","item":"https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"How can you check an AI hand review?","url":"https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/","inLanguage":"en","description":"Ask an AI coach to identify a spot, cite combo-level frequencies and compare action EV. Includes a prompt, a worked example and privacy checks.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"How can you check an AI hand review?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md","https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md","https://tyrant-yun.github.io/AskSolver/en/sandbox/"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../ai-poker-analysis/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">AI and MCP</div>
+  <h1>How can you check an AI hand review?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>Ask the coach to identify the board and replay the action first. Once you agree on the decision, ask it to account for one number. Try the question below with a study you can inspect.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Ask about a single decision</a><a href="#part-2">Check the answer against a known result</a><a href="#part-3">Separate measurements from hypotheses</a><a href="#part-4">What leaves the computer</a></nav></aside>
+  <article><section id="part-1"><h2>Ask about a single decision</h2><p>Select a physical combo in a desktop study. Use the built-in coach or a read-only connection to another tool. The website lets you inspect a worked example without running an AI model.</p><blockquote>Read the study without changing it. Identify the board, seat and full action line. With 7♠7♥ in the big blind, I checked the turn and faced a pot-sized bet. Give call and fold EVs, units and source. Which values come from the solution? Which river explanations need testing? Stop if you cannot locate the decision.</blockquote><a class="read-action" href="../sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9s9d">Open the reference hand <span aria-hidden="true">↗</span></a></section>
+<section id="part-2"><h2>Check the answer against a known result</h2><p>In the v0.5.3 web study, BB holds 7♠7♥ facing BTN’s pot-sized turn bet. Calling is worth −1.855 bb. If the answer quotes 83.36%, that is a frequency from BB’s earlier decision. Check the path before interpreting it.</p></section>
+<section id="part-3"><h2>Separate measurements from hypotheses</h2><p>Action EV can be read from the solution. “The opponent underbluffs” is a hypothesis. Ask for the proposed combos, original frequencies and actions that would change. Review the constraints and budget before starting another experiment.</p></section>
+<section id="part-4"><h2>What leaves the computer</h2><p>Local solving requires no model. An online provider may receive your question and the selected study context, and API charges may apply. Current-view sharing is a separate choice. Review and revoke access you no longer need after the session.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI and MCP guide</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md">Evidence and paths</a></li><li><a href="../sandbox/">Public study</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../mcp/">Read a saved study with an MCP client →</a><a href="../equity-vs-ev/">Why can a call lose money with 40% equity? →</a><a href="../node-locking/">Would pocket nines still call against fewer bluffs? →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

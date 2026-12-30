@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing a free, open-source poker solver · AskSolver</title>
+<meta name="description" content="A practical test for a free GTO solver. Check range editing, exact bet sizes, action EV, local hardware needs and the cost of optional AI."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Choosing a free, open-source poker solver · AskSolver"><meta property="og:description" content="A practical test for a free GTO solver. Check range editing, exact bet sizes, action EV, local hardware needs and the cost of optional AI."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Choosing a free, open-source poker solver · AskSolver"><meta name="twitter:description" content="A practical test for a free GTO solver. Check range editing, exact bet sizes, action EV, local hardware needs and the cost of optional AI.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Before choosing a solver, test one hand","item":"https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Before choosing a solver, test one hand","url":"https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/","inLanguage":"en","description":"A practical test for a free GTO solver. Check range editing, exact bet sizes, action EV, local hardware needs and the cost of optional AI.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Before choosing a solver, test one hand","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md","https://github.com/tyRant-yun/AskSolver/blob/main/LICENSE-SCOPE.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../choose-a-solver/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Choose a solver</div>
+  <h1>Before choosing a solver, test one hand</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>Pick a hand you often review and write down one thing you would change. A library may already answer how a common spot plays. To find out what happens when your opponent arrives with a tighter range, you need a way to solve the revised game.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Set up a repeatable test</a><a href="#part-2">Four things to check</a><a href="#part-3">Check what runs for free</a><a href="#part-4">Close it and reopen it</a></nav></aside>
+  <article><section id="part-1"><h2>Set up a repeatable test</h2><p>Try a heads-up Q♠ 8♥ 4♦ flop with 20 bb in the pot and 90 bb behind. Record positions, both ranges and allowed bet sizes. Inspect action EV for 7♠7♥, then switch suits. An average for all pocket sevens can hide blocker effects.</p></section>
+<section id="part-2"><h2>Four things to check</h2><p>Write down the inputs the program actually accepts. If a 33% bet changes size or an action merges into an all-in, account for that change before comparing solutions.</p><figure class="read-table"><table>
+<caption>One trial run</caption><thead><tr><th scope="col">Check</th><th scope="col">What to verify</th></tr></thead>
+<tbody><tr><th scope="row">Ranges</th><td>Can you adjust one suited combo’s weight?</td></tr><tr><th scope="row">Tree</th><td>Did every legal size in your plan survive?</td></tr><tr><th scope="row">Policy</th><td>Can you see frequency and EV for each action separately?</td></tr><tr><th scope="row">Reopen</th><td>Can you return to the same node and identify the source?</td></tr></tbody></table></figure></section>
+<section id="part-3"><h2>Check what runs for free</h2><p>AskSolver solves locally on Windows 11 x64. CPU studies can start on the flop, turn or river. GPU Beta has hardware, driver and game restrictions. Solving requires no model key. An external AI provider can charge separately and receive the context you authorize.</p></section>
+<section id="part-4"><h2>Close it and reopen it</h2><p>Save, quit and return to the same seat, line and combo. Confirm you can read the frequencies and wait for any pending EV calculation. If you review frequently, time how long it takes to find that first answer again.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">Desktop manual</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/LICENSE-SCOPE.md">Licensing scope</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../local-vs-library/">When should you look up a spot or solve it again? →</a><a href="../cpu-vs-gpu/">Which device should you use for your first solve? →</a><a href="../about/">Product facts →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

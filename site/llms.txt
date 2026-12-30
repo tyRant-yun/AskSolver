@@ -1,6 +1,10 @@
 # AskSolver
 
-> Local Windows solver and AI research workbench for offline, two-player Texas Hold’em postflop analysis. 中文界面，支持范围、行动树、策略矩阵、权益和 EV 研究。For off-table study only.
+> AskSolver is a free, open-source Windows 11 x64 application for heads-up no-limit Texas Hold’em postflop study. For off-table review and research only. 中文与英文指南见下方。
+
+- [Product facts](https://tyrant-yun.github.io/AskSolver/en/about/) · [产品说明](https://tyrant-yun.github.io/AskSolver/about/). CPU solving and inspection can run locally without an AI key. GPU Beta requires supported NVIDIA hardware, drivers and eligible rake-free equal-stack flops. External model calls may transmit selected context and incur provider fees.
+- [Learning center](https://tyrant-yun.github.io/AskSolver/en/learn/) · [学习中心](https://tyrant-yun.github.io/AskSolver/learn/). The browser study is a fixed example, not an online custom solver. See the installation guide for the current release.
+- [Licensing scope](https://github.com/tyRant-yun/AskSolver/blob/main/LICENSE-SCOPE.md). First-party software is AGPL-3.0-or-later. Media, datasets and third-party materials have separate terms.
 
 ## Use AskSolver
 
@@ -11,11 +15,25 @@
 - [中文官网](https://tyrant-yun.github.io/AskSolver/): 研究示例与源码证据。
 - [English overview](https://tyrant-yun.github.io/AskSolver/en/): Research workflow and current-source capability boundaries.
 - [Windows 安装指南](https://tyrant-yun.github.io/AskSolver/windows/) · [Windows installation guide](https://tyrant-yun.github.io/AskSolver/en/windows/)
-- [河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/): Exact input ranges for a first solve.
-- [River tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/): AA and QQ versus KK, with Chinese UI labels.
+- [中文牌局入门](https://tyrant-yun.github.io/AskSolver/quick-start/) · [Flop-to-turn tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/). BB vs BTN, Q♠ 8♥ 4♦, 20 bb pot, 90 bb behind. Copy the two flop ranges. Compare turn actions on A♣.
 - [使用与排错](https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md): CPU, GPU Beta, EV, study recovery.
 - [Performance evidence](https://tyrant-yun.github.io/AskSolver/en/performance/): Solver timings and S3 storage trade-offs. Measurements exclude desktop UI time.
 - [Known issues and recovery](https://tyrant-yun.github.io/AskSolver/en/known-issues/)
+
+## Study guides
+
+- [Choosing a solver](https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/) · [求解器选型](https://tyrant-yun.github.io/AskSolver/choose-a-solver/)
+- [Local solving vs lookup](https://tyrant-yun.github.io/AskSolver/en/local-vs-library/) · [查库与重算](https://tyrant-yun.github.io/AskSolver/local-vs-library/)
+- [Workflow comparison with GTO Wizard](https://tyrant-yun.github.io/AskSolver/en/asksolver-vs-gto-wizard/) · [工作流比较](https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/)
+- [Equity vs EV](https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/) · [权益与 EV](https://tyrant-yun.github.io/AskSolver/equity-vs-ev/)
+- [Mixed strategies](https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/) · [混合策略](https://tyrant-yun.github.io/AskSolver/mixed-strategies/)
+- [Node locking](https://tyrant-yun.github.io/AskSolver/en/node-locking/) · [锁点实验](https://tyrant-yun.github.io/AskSolver/node-locking/)
+- [AI hand review](https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/) · [AI 复盘](https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/)
+- [Read-only MCP](https://tyrant-yun.github.io/AskSolver/en/mcp/) · [MCP 接入](https://tyrant-yun.github.io/AskSolver/mcp/)
+- [GPU memory estimates](https://tyrant-yun.github.io/AskSolver/en/gpu-memory/) · [显存预检](https://tyrant-yun.github.io/AskSolver/gpu-memory/). Pinned source plans, not measured full-solve peaks.
+- [CPU and GPU choices](https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/) · [硬件选择](https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/)
+- [Reading GPU W4 timings](https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/) · [首查实验](https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/)
+- [Local study library](https://tyrant-yun.github.io/AskSolver/en/strategy-library/) · [本地策略库](https://tyrant-yun.github.io/AskSolver/strategy-library/)
 
 ## Read the repository
 
@@ -35,6 +53,6 @@
 - [Solver](https://github.com/tyRant-yun/AskSolver-Core): Algorithms and native storage formats.
 - [Bot](https://github.com/tyRant-yun/AskSolver-Bot): Practice opponents and strategy packages.
 
-## Interactive study
+## Interactive study · v0.5.3 example (independent of desktop release)
 
 - [中文](https://tyrant-yun.github.io/AskSolver/sandbox/?case=astra) · [English](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=astra). Q♠ 8♥ 4♦, 20 bb pot, 90 bb behind. Selected flop and turn nodes only. Use the Windows application for river solves, AI and Node Lock.

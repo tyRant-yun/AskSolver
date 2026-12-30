@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>德州扑克翻后学习中心 · AskSolver</title>
+<meta name="description" content="查找双人翻后复盘教程，比较求解器、权益与 EV、AI 接入、Node Lock 及 CPU 和 GPU 实测。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/learn/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/learn/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/learn/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/learn/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="德州扑克翻后学习中心 · AskSolver"><meta property="og:description" content="查找双人翻后复盘教程，比较求解器、权益与 EV、AI 接入、Node Lock 及 CPU 和 GPU 实测。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/learn/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="德州扑克翻后学习中心 · AskSolver"><meta name="twitter:description" content="查找双人翻后复盘教程，比较求解器、权益与 EV、AI 接入、Node Lock 及 CPU 和 GPU 实测。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"从一个问题开始复盘","item":"https://tyrant-yun.github.io/AskSolver/learn/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"从一个问题开始复盘","url":"https://tyrant-yun.github.io/AskSolver/learn/","inLanguage":"zh-Hans","description":"查找双人翻后复盘教程，比较求解器、权益与 EV、AI 接入、Node Lock 及 CPU 和 GPU 实测。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"}}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/learn/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">学习中心</div>
+  <h1>从一个问题开始复盘</h1>
+
+  <p>从一手双人 3-bet 底池开始，跟着行动线读一次策略。也可以直接选一个问题，查看原始输入、计算依据和适用条件。</p>
+<div class="read-start"><a href="../quick-start/">跟着示例走一遍 →</a> <a href="../sandbox/">浏览已解牌局 ↗</a></div>
+</div>
+<div class="read-jump"><a href="#start">工具选择</a><a href="#practice">读解与复盘</a><a href="#ai">AI 与研究接口</a><a href="#hardware">性能与硬件</a></div>
+    <section id="start" class="reading-shelf">
+      <h2><span>01</span> 工具选择</h2><div><a class="read-row" href="../choose-a-solver/"><strong>选求解器，先拿一手牌试试</strong><span>用一手双人底池检查求解器能否改范围、保留下注尺度、读出行动 EV 并重开研究。区分本地计算、在线查库与 AI 费用。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../local-vs-library/"><strong>什么时候查库，什么时候重算？</strong><span>以单挑 3-bet 底池为例，逐项核对范围、底池、下注尺度和计算时间，判断已有解能否回答你的问题。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../asksolver-vs-gto-wizard/"><strong>同一手牌，在两个工具里怎么研究？</strong><span>比较 GTO Wizard 的预计算解与自定义求解，以及 AskSolver 的本地求解、只读 MCP 和固定网页示例。附双方文档。</span><i aria-hidden="true">↗</i></a></div>
+    </section><section id="practice" class="reading-shelf">
+      <h2><span>02</span> 读解与复盘</h2><div><a class="read-row" href="../strategy-library/"><strong>下个月还能找到今天这份解吗？</strong><span>给翻后研究记录范围、行动树、存档模式与质量目标，用重开和抽查验证结果。包含可复制的研究记录模板。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../equity-vs-ev/"><strong>四成权益，跟注为什么亏？</strong><span>沿 Q♠ 8♥ 4♦ A♣ 上的实际行动线，比较 7♠7♥ 与 9♠9♦ 面对满池下注的权益和跟注 EV。核对底池赔率与河牌后续策略。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../mixed-strategies/"><strong>很少下注，意味着下注代价很大吗？</strong><span>区分单个组合的过牌频率、全范围下注比例与行动 EV，用同一张 A♣ 转牌复查三个读数。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../node-locking/"><strong>如果对手少诈唬，对九还该跟吗？</strong><span>设计一次河牌 Node Lock 对照，区分组合约束、范围频率和固定策略响应。保留基准解并检查派生结果。</span><i aria-hidden="true">↗</i></a></div>
+    </section><section id="ai" class="reading-shelf">
+      <h2><span>03</span> AI 与研究接口</h2><div><a class="read-row" href="../ai-poker-analysis/"><strong>怎样核对 AI 给出的扑克解释？</strong><span>用同一份翻后解核对 AI 给出的席位、组合、行动频率和 EV。附可直接使用的复盘问题，以及视图共享与数据边界。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../mcp/"><strong>用只读权限查询已保存的研究</strong><span>连接 AskSolver DesktopV1 的本机 stdio 服务，核对 capabilities_get、study_list 和 node_inspect，避免误读当前视图。</span><i aria-hidden="true">↗</i></a></div>
+    </section><section id="hardware" class="reading-shelf">
+      <h2><span>04</span> 性能与硬件</h2><div><a class="read-row" href="../gpu-memory/"><strong>8 GB 显存，能放下多大的翻牌树？</strong><span>用 2,348,076 个公开节点的同一棵树对比 FP32、河牌 binary16 与 DCFR 自动布局。解释 GPU 缓冲区、显存余量和预检的区别。</span><i aria-hidden="true">↗</i></a><a class="read-row" href="../cpu-vs-gpu/"><strong>第一手牌该用 CPU 还是 GPU？</strong><span>先看起始街、抽水和硬件限制，再对齐精度与计时终点。用 CPU 首查和 GPU W4 两份实验理解计时边界。</span><i aria-hidden="true">↗</i></a></div>
+    </section>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../about/">产品与使用边界 →</a><a href="../performance/">CPU 保存与首查实测 →</a><a href="../study-gpu-benchmark/">如何读 GPU 基准数据 →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

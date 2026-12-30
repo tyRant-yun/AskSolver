@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>如何用 AI 复盘一手德州扑克 · AskSolver</title>
+<meta name="description" content="用同一份翻后解核对 AI 给出的席位、组合、行动频率和 EV。附可直接使用的复盘问题，以及视图共享与数据边界。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="如何用 AI 复盘一手德州扑克 · AskSolver"><meta property="og:description" content="用同一份翻后解核对 AI 给出的席位、组合、行动频率和 EV。附可直接使用的复盘问题，以及视图共享与数据边界。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="如何用 AI 复盘一手德州扑克 · AskSolver"><meta name="twitter:description" content="用同一份翻后解核对 AI 给出的席位、组合、行动频率和 EV。附可直接使用的复盘问题，以及视图共享与数据边界。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"怎样核对 AI 给出的扑克解释？","item":"https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"怎样核对 AI 给出的扑克解释？","url":"https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/","inLanguage":"zh-Hans","description":"用同一份翻后解核对 AI 给出的席位、组合、行动频率和 EV。附可直接使用的复盘问题，以及视图共享与数据边界。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"怎样核对 AI 给出的扑克解释？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md","https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md","https://tyrant-yun.github.io/AskSolver/sandbox/"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/ai-poker-analysis/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">AI 与研究接口</div>
+  <h1>怎样核对 AI 给出的扑克解释？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>先让助手说出它看到的牌面和行动线。确认双方看的确实是同一个决策点，再追问它如何解释某个数字。复盘可以从下面这道题开始。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">把问题限定在一个节点</a><a href="#part-2">用已知结果校对回答</a><a href="#part-3">区分读数和推断</a><a href="#part-4">发给模型的内容</a></nav></aside>
+  <article><section id="part-1"><h2>把问题限定在一个节点</h2><p>在桌面研究里选中一个具体组合。使用内置助手，或通过只读接口接入外部工具。网页可以核查示例读数，网页本身不会调用模型。</p><blockquote>请只读当前研究。先列出牌面、席位和完整行动线。如果我在 BB 持 7♠7♥，转牌过牌后面对满池下注，请列出跟注与弃牌的 EV、单位和来源。哪些是原解读数？关于河牌的哪些解释仍需验证？找不到对应节点时请停下来。</blockquote><a class="read-action" href="../sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9s9d">打开可核对的牌局 <span aria-hidden="true">↗</span></a></section>
+<section id="part-2"><h2>用已知结果校对回答</h2><p>在官网 v0.5.3 示例中，BB 持 7♠7♥ 面对 BTN 的转牌满池下注，跟注 EV 为 −1.855 bb。如果助手报的是 83.36%，它读到的是 BB 过牌之前的策略频率。先把节点对齐。</p></section>
+<section id="part-3"><h2>区分读数和推断</h2><p>实际行动 EV 可以回到原解读取。“对手太少诈唬”属于待验证假设。可以要求助手列出要锁定的组合、原频率和预计改变的动作。只有在看过约束与预算后，再决定是否发起新实验。</p></section>
+<section id="part-4"><h2>发给模型的内容</h2><p>本地求解无需模型。选用在线服务后，你的问题和所选研究上下文可能发给模型服务商，也可能产生 API 费用。共享当前视图要单独开启。完成后检查并关闭不再需要的共享与授权。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI 与 MCP 协议</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md">证据查询与节点路径</a></li><li><a href="../sandbox/">公开示例牌局</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../mcp/">用只读权限查询已保存的研究 →</a><a href="../equity-vs-ev/">四成权益，跟注为什么亏？ →</a><a href="../node-locking/">如果对手少诈唬，对九还该跟吗？ →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

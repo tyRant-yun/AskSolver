@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect a local poker solver to an MCP client · AskSolver</title>
+<meta name="description" content="Set up AskSolver’s local stdio transport. Check permissions with capabilities_get, identify a study with study_list and verify the root with node_inspect."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/mcp/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mcp/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mcp/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mcp/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Connect a local poker solver to an MCP client · AskSolver"><meta property="og:description" content="Set up AskSolver’s local stdio transport. Check permissions with capabilities_get, identify a study with study_list and verify the root with node_inspect."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/mcp/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Connect a local poker solver to an MCP client · AskSolver"><meta name="twitter:description" content="Set up AskSolver’s local stdio transport. Check permissions with capabilities_get, identify a study with study_list and verify the root with node_inspect.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Read a saved study with an MCP client","item":"https://tyrant-yun.github.io/AskSolver/en/mcp/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Read a saved study with an MCP client","url":"https://tyrant-yun.github.io/AskSolver/en/mcp/","inLanguage":"en","description":"Set up AskSolver’s local stdio transport. Check permissions with capabilities_get, identify a study with study_list and verify the root with node_inspect.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Read a saved study with an MCP client","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/mcp/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md","https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md","https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../mcp/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">AI and MCP</div>
+  <h1>Read a saved study with an MCP client</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>Open the study on desktop first. Keep the app running, open AI access under Open study and choose read-only. This grants access to readable studies. Passing a studyId selects a study for a query without restricting the client’s permission to just one file.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Configure local stdio</a><a href="#part-2">Start at the root</a><a href="#part-3">Detect a stale view</a><a href="#part-4">When to stop</a></nav></aside>
+  <article><section id="part-1"><h2>Configure local stdio</h2><p>Use the verified desktop build and matching skill. Use the skill’s locator to find the running version’s app directory. Replace both example paths with absolute paths in that directory. Locate it again after updates. No token is required in the launch arguments.</p><pre tabindex="0"><code>{
+  "mcpServers": {
+    "asksolver": {
+      "command": "C:\\AskSolver\\node.exe",
+      "args": [
+        "C:\\AskSolver\\research.cjs",
+        "mcp"
+      ]
+    }
+  }
+}</code></pre></section>
+<section id="part-2"><h2>Start at the root</h2><p>List tools, then run capabilities_get to confirm permissions. Use study_list to fetch a few records. Select by full studyId and board. Call node_inspect with that studyId and an empty path array. Check board, actor, actions and potBb in the result. CLI names use dots, for example node.inspect.</p><pre tabindex="0"><code>study_list    {"offset":0,"limit":5}
+node_inspect  {"studyId":"REPLACE_WITH_FULL_ID","path":[]}</code></pre></section>
+<section id="part-3"><h2>Detect a stale view</h2><p>If the question depends on the visible combo, enable current-view sharing separately. Check focus and revision with view_current and inspect structuredContent. Wait for the selection to settle after switching studies. Turning off sharing leaves library read access in place until separately revoked.</p></section>
+<section id="part-4"><h2>When to stop</h2><p>If a tool is missing, reconnect and check permissions. Preflight, submission, constraint previews and cancellation require compute access. Keep read-only access for inspection. A client may pass tool results to its configured model, so check its data settings before connecting.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI and MCP guide</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md">Evidence and paths</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md">Research skill</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../ai-poker-analysis/">How can you check an AI hand review? →</a><a href="../strategy-library/">Could you reproduce this study next month? →</a><a href="../known-issues/">Known issues and recovery →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

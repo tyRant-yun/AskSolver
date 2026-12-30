@@ -1,5 +1,6 @@
 import { catalog, sample } from "./check-samples.mjs";
 import { browserAsset } from "./browser-assets.mjs";
+import { readingPage, readingSlugs } from "./reading.mjs";
 import { sandbox } from "./sandbox.mjs";
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
@@ -7,7 +8,7 @@ import { studySlugs, studyGuide } from "./study-guides.mjs";
 import { agentSetup, desktopCopy, base, repo, release as r } from "./content.mjs";
 import { withdrawn, withdrawal, windowsStatus } from "./withdrawal.mjs";
 
-export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs, "sandbox/"];
+export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs, "sandbox/", ...readingSlugs];
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
@@ -43,6 +44,7 @@ function desktopSetup(t) {
 
 export function guide(slug, en) {
   if (slug === "sandbox/") return sandbox(en);
+  if (readingSlugs.includes(slug)) return readingPage(slug, en);
   const t = (zh, us) => (en ? us : zh);
   const known = slug === "known-issues/";
   const setup = slug === "windows/";
@@ -180,7 +182,7 @@ ${setup && !withdrawn ? `<script defer src="${root}${browserAsset("install.js")}
 <a class="lang" href="${root}${t("en/", "")}${slug}" hreflang="${t("en", "zh-Hans")}">${t("English", "中文")}</a>
 </div></header>
 <main class="wrap">
-<div class="trail"><a href="../">${t("首页", "Home")}</a>　/　${t("使用指南", "Guides")}</div>
+<div class="trail"><a href="../">${t("首页", "Home")}</a>　/　<a href="../learn/">${t("学习中心", "Learn")}</a></div>
 <h1>${heading}</h1>
 ${withdrawn && !setup && !known ? `<p class="trail"><a href="../windows/">${notice.status} · ${t("查看工作区保护说明", "How to keep your workspace")}</a></p>` : ""}
 <div class="instructions">

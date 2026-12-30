@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU or GPU for a postflop poker solver? · AskSolver</title>
+<meta name="description" content="Check starting street, rake and hardware support. Learn how to measure time to a usable result, including verification, save and reopen."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="CPU or GPU for a postflop poker solver? · AskSolver"><meta property="og:description" content="Check starting street, rake and hardware support. Learn how to measure time to a usable result, including verification, save and reopen."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="CPU or GPU for a postflop poker solver? · AskSolver"><meta name="twitter:description" content="Check starting street, rake and hardware support. Learn how to measure time to a usable result, including verification, save and reopen.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Which device should you use for your first solve?","item":"https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Which device should you use for your first solve?","url":"https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/","inLanguage":"en","description":"Check starting street, rake and hardware support. Learn how to measure time to a usable result, including verification, save and reopen.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Which device should you use for your first solve?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md","https://github.com/tyRant-yun/AskSolver-Core/blob/1b76258357e59e7d560677fc1330608f7188faec/benchmarks/flop_save/README.md","https://github.com/tyRant-yun/AskSolver-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/paper.zh-CN.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../cpu-vs-gpu/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Hardware and benchmarks</div>
+  <h1>Which device should you use for your first solve?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>For a first review, start with the smallest complete study on CPU. If you start on the flop and the game meets GPU Beta requirements, compare how long each path takes to return a usable strategy.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Check support before timing</a><a href="#part-2">Time the first usable query</a><a href="#part-3">Design a fair local comparison</a><a href="#part-4">When a speed ratio is misleading</a></nav></aside>
+  <article><section id="part-1"><h2>Check support before timing</h2><p>CPU studies can start on the flop, turn or river. GPU Beta requires supported NVIDIA hardware and drivers and an eligible heads-up, rake-free flop with equal effective stacks. After checking VRAM, also check disk space, system memory and output mode.</p></section>
+<section id="part-2"><h2>Time the first usable query</h2><p>In one CPU 3-bet test, time to first query went from 15.651 seconds to 2.401 seconds. Saving alone went from 13.871 seconds to 0.661 seconds. Most of the gain came from writing the result. A faster graphics card would not explain that change.</p><figure class="read-table"><table>
+<caption>Same CPU experiment · one engine measurement</caption><thead><tr><th scope="col">Endpoint</th><th scope="col">Original</th><th scope="col">Fast save</th></tr></thead>
+<tbody><tr><th scope="row">Save only</th><td>13.871 s</td><td>0.661 s</td></tr><tr><th scope="row">Dispatch to first query</th><td>15.651 s</td><td>2.401 s</td></tr></tbody></table></figure><a class="read-action" href="../performance/">Check the timing conditions <span aria-hidden="true">↗</span></a></section>
+<section id="part-3"><h2>Design a fair local comparison</h2><p>Keep both ranges, the tree, quality target and save mode fixed. Time construction, training, independent verification, writing, reopening and the first query separately. Run GPU jobs serially and separate cold starts from warm runs. Report unmatched cases separately.</p></section>
+<section id="part-4"><h2>When a speed ratio is misleading</h2><p>The CPU storage test and the GPU W4 study use different workloads and quality requirements. Dividing their times would give a misleading speedup. If you review several hands each night, measure returning to an existing study separately.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">Desktop manual</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/1b76258357e59e7d560677fc1330608f7188faec/benchmarks/flop_save/README.md">CPU timing data</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/paper.zh-CN.md">GPU W4 paper</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../study-gpu-benchmark/">Reading GPU benchmarks →</a><a href="../performance/">CPU save and first-query times →</a><a href="../gpu-memory/">Will this flop tree fit in 8 GB of VRAM? →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通过 MCP 只读接入 AskSolver · AskSolver</title>
+<meta name="description" content="连接 AskSolver DesktopV1 的本机 stdio 服务，核对 capabilities_get、study_list 和 node_inspect，避免误读当前视图。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/mcp/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mcp/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mcp/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mcp/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="通过 MCP 只读接入 AskSolver · AskSolver"><meta property="og:description" content="连接 AskSolver DesktopV1 的本机 stdio 服务，核对 capabilities_get、study_list 和 node_inspect，避免误读当前视图。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/mcp/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="通过 MCP 只读接入 AskSolver · AskSolver"><meta name="twitter:description" content="连接 AskSolver DesktopV1 的本机 stdio 服务，核对 capabilities_get、study_list 和 node_inspect，避免误读当前视图。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"用只读权限查询已保存的研究","item":"https://tyrant-yun.github.io/AskSolver/mcp/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"用只读权限查询已保存的研究","url":"https://tyrant-yun.github.io/AskSolver/mcp/","inLanguage":"zh-Hans","description":"连接 AskSolver DesktopV1 的本机 stdio 服务，核对 capabilities_get、study_list 和 node_inspect，避免误读当前视图。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"用只读权限查询已保存的研究","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/mcp/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md","https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md","https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/mcp/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">AI 与研究接口</div>
+  <h1>用只读权限查询已保存的研究</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>先确认研究能在桌面应用里打开。工作台保持运行，进入「打开研究 → AI 接入」，选择只读。这个权限允许读取可访问的研究。指定 studyId 只限定本次查询，不会把授权范围收窄到一个文件。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">配置本机 stdio</a><a href="#part-2">先读根节点</a><a href="#part-3">识别过期视图</a><a href="#part-4">何时停下来</a></nav></aside>
+  <article><section id="part-1"><h2>配置本机 stdio</h2><p>使用经过校验的桌面版及配套 Skill。通过 Skill 的定位脚本找到运行中版本的 app 目录，把下面两个示例路径换成该目录中的实际绝对路径。更新应用后重新定位。启动参数里无需填写令牌。</p><pre tabindex="0"><code>{
+  "mcpServers": {
+    "asksolver": {
+      "command": "C:\\AskSolver\\node.exe",
+      "args": [
+        "C:\\AskSolver\\research.cjs",
+        "mcp"
+      ]
+    }
+  }
+}</code></pre></section>
+<section id="part-2"><h2>先读根节点</h2><p>连接后列出工具，运行 capabilities_get，确认当前授权。用 study_list 取少量记录，按完整 studyId 和牌面选择研究。调用 node_inspect，传入该 studyId 和空数组 path。核对返回的 board、actor、actions 和 potBb。CLI 中对应的命令名使用点号，例如 node.inspect。</p><pre tabindex="0"><code>study_list    {"offset":0,"limit":5}
+node_inspect  {"studyId":"替换为完整标识","path":[]}</code></pre></section>
+<section id="part-3"><h2>识别过期视图</h2><p>若确实需要看屏幕上的组合，另行开启「共享当前视图」。用 view_current 核对 focus 和 revision，再读取响应里的 structuredContent。切换研究时先等选择稳定。停止共享后，解库读取授权仍需单独撤销。</p></section>
+<section id="part-4"><h2>何时停下来</h2><p>工具缺失时先重新连接并检查授权。预检、提交计算、约束预览和取消任务需要计算权限。若目的只是读解，保留只读即可。第三方客户端还可能把工具结果交给所配置的模型，接入前先检查它的数据设置。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI 与 MCP 协议</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/references/evidence.md">证据查询与节点路径</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md">研究 Skill</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../ai-poker-analysis/">怎样核对 AI 给出的扑克解释？ →</a><a href="../strategy-library/">下个月还能找到今天这份解吗？ →</a><a href="../known-issues/">已知问题与恢复 →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

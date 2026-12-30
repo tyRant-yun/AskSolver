@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地扑克求解器与在线 GTO 策略库怎么选 · AskSolver</title>
+<meta name="description" content="以单挑 3-bet 底池为例，逐项核对范围、底池、下注尺度和计算时间，判断已有解能否回答你的问题。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/local-vs-library/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="本地扑克求解器与在线 GTO 策略库怎么选 · AskSolver"><meta property="og:description" content="以单挑 3-bet 底池为例，逐项核对范围、底池、下注尺度和计算时间，判断已有解能否回答你的问题。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/local-vs-library/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="本地扑克求解器与在线 GTO 策略库怎么选 · AskSolver"><meta name="twitter:description" content="以单挑 3-bet 底池为例，逐项核对范围、底池、下注尺度和计算时间，判断已有解能否回答你的问题。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"什么时候查库，什么时候重算？","item":"https://tyrant-yun.github.io/AskSolver/local-vs-library/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"什么时候查库，什么时候重算？","url":"https://tyrant-yun.github.io/AskSolver/local-vs-library/","inLanguage":"zh-Hans","description":"以单挑 3-bet 底池为例，逐项核对范围、底池、下注尺度和计算时间，判断已有解能否回答你的问题。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"什么时候查库，什么时候重算？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/local-vs-library/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://tyrant-yun.github.io/AskSolver/quick-start/","https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/local-vs-library/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">工具选择</div>
+  <h1>什么时候查库，什么时候重算？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>只要问题和已存局面一致，查库就很快。改变输入以后，旧解仍能当参照。要量出这个变化本身的影响，需要用新输入再求一次解。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">翻牌相同，问题可能不同</a><a href="#part-2">一次只改一个输入</a><a href="#part-3">先判断差异能否解释</a></nav></aside>
+  <article><section id="part-1"><h2>翻牌相同，问题可能不同</h2><p>同样是 Q♠ 8♥ 4♦，跟注进来的 BTN 和加注进来的 BTN 可能带着不同的范围。只按公共牌匹配，会漏掉翻前行动、位置、抽水以及双方还能投入多少筹码。</p><figure class="read-table"><table>
+<caption>同一问题的两种起点</caption><thead><tr><th scope="col">步骤</th><th scope="col">预计算查库</th><th scope="col">本地重算</th></tr></thead>
+<tbody><tr><th scope="row">输入</th><td>选择已覆盖的局面</td><td>设置范围、底池、后手</td></tr><tr><th scope="row">行动</th><td>浏览原树的尺度</td><td>建树并检查合法尺度</td></tr><tr><th scope="row">耗时</th><td>找到后即可查看</td><td>包括计算与保存</td></tr></tbody></table></figure><a class="read-action" href="../quick-start/">复制双方范围 <span aria-hidden="true">↗</span></a></section>
+<section id="part-2"><h2>一次只改一个输入</h2><p>用入门页的范围建立研究 A，保存行动树和质量目标。复制为 B，只下调 BTN 范围中一组非对子高牌的权重，记下改了哪些组合。两次都取同一翻牌、同一节点的 BB 下注频率，再看 7♠7♥。全范围和单个组合可能朝不同方向变化。</p></section>
+<section id="part-3"><h2>先判断差异能否解释</h2><p>两次求解都要达到可比较的质量。记录行动 EV 的差值，留意几乎无差异的混合行动。如果换了尺度或其中一边提前停止，先解决这些差别，再把结果归因于范围调整。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="../quick-start/">复现双方输入</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">桌面使用手册</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../quick-start/">复现一手 HU 3-bet 底池 →</a><a href="../asksolver-vs-gto-wizard/">同一手牌，在两个工具里怎么研究？ →</a><a href="../strategy-library/">下个月还能找到今天这份解吗？ →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>
