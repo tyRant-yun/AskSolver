@@ -1453,3 +1453,41 @@ test("billing refusal remains a service issue and cannot trigger a planner retry
     assert.match(second.answer, /402/);
     assert.match(second.answer, /30%/);
   }));
+
+test("an outcome comparison does not automatically start an unrelated value lookup", () => {
+  const ask = askAgent.parse({
+    turn: randomUUID(),
+    question: "比较两个结果。",
+    config,
+    history: [],
+    focus: here.focus,
+  });
+  const study = (metrics: string[], extend = false) =>
+    compile(
+      proposal.parse(
+        plan(
+          { name: "ev.contributions", subjects: ["current"], metrics },
+          ...(extend ? [{ ...values, metrics: ["eq"] }] : []),
+        ),
+      ),
+      here,
+      ask,
+      resolveTargets("", here),
+      false,
+    );
+  const plain = study(["conditionalNet", "ev"]);
+  assert.deepEqual(
+    plain.passes.map((pass) => pass.plan.intent),
+    ["ev.contributions"],
+  );
+  assert.deepEqual(plain.passes[0].values, { ev: true, eq: false });
+  const both = study(["eq"]);
+  assert.deepEqual(
+    both.passes.map((pass) => pass.plan.intent),
+    ["ev.contributions", "values.compare"],
+  );
+  assert.deepEqual(both.passes[1].values, { ev: false, eq: true });
+  const also = study(["actionEv"], true);
+  assert.equal(also.passes.length, 2);
+  assert.deepEqual(also.passes[1].values, { ev: true, eq: true });
+});
