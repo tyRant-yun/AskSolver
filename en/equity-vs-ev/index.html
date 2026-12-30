@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poker equity vs EV with a pot-sized turn bet · AskSolver</title>
+<meta name="description" content="Compare the equity and call EV of two pocket pairs on Q♠ 8♥ 4♦ A♣. See where the familiar one-third pot-odds threshold stops answering the question."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/equity-vs-ev/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/equity-vs-ev/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Poker equity vs EV with a pot-sized turn bet · AskSolver"><meta property="og:description" content="Compare the equity and call EV of two pocket pairs on Q♠ 8♥ 4♦ A♣. See where the familiar one-third pot-odds threshold stops answering the question."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Poker equity vs EV with a pot-sized turn bet · AskSolver"><meta name="twitter:description" content="Compare the equity and call EV of two pocket pairs on Q♠ 8♥ 4♦ A♣. See where the familiar one-third pot-odds threshold stops answering the question.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Why can a call lose money with 40% equity?","item":"https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Why can a call lose money with 40% equity?","url":"https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/","inLanguage":"en","description":"Compare the equity and call EV of two pocket pairs on Q♠ 8♥ 4♦ A♣. See where the familiar one-third pot-odds threshold stops answering the question.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Why can a call lose money with 40% equity?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://tyrant-yun.github.io/AskSolver/en/sandbox/","https://tyrant-yun.github.io/AskSolver/en/quick-start/"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../equity-vs-ev/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Read a solution</div>
+  <h1>Why can a call lose money with 40% equity?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>Here 7♠7♥ has 40.84% equity and a call EV of −1.855 bb. Equity measures the expected share at showdown. Call EV also accounts for the price of calling and what happens on the river.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Start with a call that closes the action</a><a href="#part-2">Put the river back in</a><a href="#part-3">Test the explanation with another hand</a></nav></aside>
+  <article><section id="part-1"><h2>Start with a call that closes the action</h2><p>Suppose the pot is 33.2 bb and your opponent bets 33.2 bb. Calling makes the total pot 99.6 bb. With no rake and no further betting, break-even equity is 33.2 ÷ 99.6, or 33.33%. That is our control case.</p></section>
+<section id="part-2"><h2>Put the river back in</h2><p>The study begins with 20 bb in the pot and 90 bb behind. On Q♠ 8♥ 4♦, BB bets 33% pot and BTN calls. The A♣ turns. BB checks and BTN bets pot. A call leaves chips behind. The river might check through, or a bet could lead to another payment or a fold.</p><figure class="read-table"><table>
+<caption>BB checks, BTN bets pot · v0.5.3</caption><thead><tr><th scope="col">BB</th><th scope="col">Equity</th><th scope="col">Call EV</th><th scope="col">Fold EV</th></tr></thead>
+<tbody><tr><th scope="row">7♠7♥</th><td>40.84%</td><td>−1.855 bb</td><td>0 bb</td></tr><tr><th scope="row">9♠9♦</th><td>46.81%</td><td>−0.003 bb</td><td>0 bb</td></tr></tbody></table></figure><a class="read-action" href="../sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9s9d">Compare both hands in the study <span aria-hidden="true">↗</span></a></section>
+<section id="part-3"><h2>Test the explanation with another hand</h2><p>Keep the line fixed and switch to 9♠9♦. At −0.003 bb, calling comes very close to folding for 0 bb. That gap alone is too small to label a call a clear mistake. These rows cannot identify which river cards account for the loss. The public study ends on the turn.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="../sandbox/">Public study</a></li><li><a href="../quick-start/">Both input ranges</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../quick-start/">Recreate the 3-bet study →</a><a href="../mixed-strategies/">How much does a low-frequency bet cost? →</a><a href="../ai-poker-analysis/">How can you check an AI hand review? →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

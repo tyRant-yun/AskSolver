@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is 8 GB of VRAM enough for a poker solver? · AskSolver</title>
+<meta name="description" content="Compare FP32, river binary16 and DCFR layouts on a 2,348,076-node tree. See why a GPU’s advertised memory and the worker budget differ."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/gpu-memory/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/gpu-memory/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Is 8 GB of VRAM enough for a poker solver? · AskSolver"><meta property="og:description" content="Compare FP32, river binary16 and DCFR layouts on a 2,348,076-node tree. See why a GPU’s advertised memory and the worker budget differ."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/gpu-memory/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Is 8 GB of VRAM enough for a poker solver? · AskSolver"><meta name="twitter:description" content="Compare FP32, river binary16 and DCFR layouts on a 2,348,076-node tree. See why a GPU’s advertised memory and the worker budget differ.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Will this flop tree fit in 8 GB of VRAM?","item":"https://tyrant-yun.github.io/AskSolver/en/gpu-memory/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Will this flop tree fit in 8 GB of VRAM?","url":"https://tyrant-yun.github.io/AskSolver/en/gpu-memory/","inLanguage":"en","description":"Compare FP32, river binary16 and DCFR layouts on a 2,348,076-node tree. See why a GPU’s advertised memory and the worker budget differ.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Will this flop tree fit in 8 GB of VRAM?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/gpu-memory/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/scripts/site/reproduce-memory.py","https://github.com/tyRant-yun/AskSolver-Core/blob/0b40e76c96f025662b3861d43e2572e0080f4d56/cuda/worker/worker.py","https://github.com/tyRant-yun/AskSolver-Core/blob/5ea7da55b22f8fcb798d9fd50eca5e739417bb5f/cuda/worker/game.py"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../gpu-memory/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Hardware and benchmarks</div>
+  <h1>Will this flop tree fit in 8 GB of VRAM?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>On an 8 GB GPU such as an RTX 4060, one layout can pass preflight while another exceeds the budget for the very same tree. Start with the buffers the worker needs, then allow for runtime overhead.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Hold the game fixed</a><a href="#part-2">Apply the memory budget</a><a href="#part-3">What this measures</a><a href="#part-4">If your study fails preflight</a></nav></aside>
+  <article><section id="part-1"><h2>Hold the game fixed</h2><p>The synthetic test uses 8♥ 7♦ 2♣, 20 bb in the pot, 90 bb behind and 671 versus 451 combos. The three streets have 2,348,076 public nodes. The figures below are buffer estimates from two pinned Core revisions. One GiB is 2³⁰ bytes.</p><figure class="read-table"><table>
+<caption>Estimated GPU buffers</caption><thead><tr><th scope="col">Layout</th><th scope="col">Bytes</th><th scope="col">GiB</th></tr></thead>
+<tbody><tr><th scope="row">FP32</th><td>9,081,755,236</td><td>8.458</td></tr><tr><th scope="row">River binary16</th><td>6,930,578,208</td><td>6.455</td></tr><tr><th scope="row">DCFR · Auto v2</th><td>4,645,962,116</td><td>4.327</td></tr></tbody></table></figure></section>
+<section id="part-2"><h2>Apply the memory budget</h2><p>Take a usable budget of 5.378 GiB after the device reserve. Add 0.375 GiB for runtime to each estimate. The automatic layout needs about 4.702 GiB in total and clears this check. Set a 4 GiB cap and even that layout fails.</p><fieldset class="read-budget"><legend>Compare demand at three usable budgets</legend>
+<input id="b0" type="radio" name="budget"><label for="b0">4 GiB</label><input id="b1" type="radio" name="budget" checked><label for="b1">5.378 GiB</label><input id="b2" type="radio" name="budget"><label for="b2">8 GiB</label>
+<div class="result-0"><div class="read-meter"><div><b>FP32</b> 8.833 GiB</div><span>Over budget</span><meter min="0" max="10" value="8.833043668419123" aria-label="FP32 GiB"></meter></div><div class="read-meter"><div><b>River binary16</b> 6.830 GiB</div><span>Over budget</span><meter min="0" max="10" value="6.829603940248489" aria-label="River binary16 GiB"></meter></div><div class="read-meter"><div><b>DCFR · Auto v2</b> 4.702 GiB</div><span>Over budget</span><meter min="0" max="10" value="4.7018893994390965" aria-label="DCFR · Auto v2 GiB"></meter></div></div><div class="result-1"><div class="read-meter"><div><b>FP32</b> 8.833 GiB</div><span>Over budget</span><meter min="0" max="10" value="8.833043668419123" aria-label="FP32 GiB"></meter></div><div class="read-meter"><div><b>River binary16</b> 6.830 GiB</div><span>Over budget</span><meter min="0" max="10" value="6.829603940248489" aria-label="River binary16 GiB"></meter></div><div class="read-meter fits"><div><b>DCFR · Auto v2</b> 4.702 GiB</div><span>Fits</span><meter min="0" max="10" value="4.7018893994390965" aria-label="DCFR · Auto v2 GiB"></meter></div></div><div class="result-2"><div class="read-meter"><div><b>FP32</b> 8.833 GiB</div><span>Over budget</span><meter min="0" max="10" value="8.833043668419123" aria-label="FP32 GiB"></meter></div><div class="read-meter fits"><div><b>River binary16</b> 6.830 GiB</div><span>Fits</span><meter min="0" max="10" value="6.829603940248489" aria-label="River binary16 GiB"></meter></div><div class="read-meter fits"><div><b>DCFR · Auto v2</b> 4.702 GiB</div><span>Fits</span><meter min="0" max="10" value="4.7018893994390965" aria-label="DCFR · Auto v2 GiB"></meter></div></div>
+<small>Each bar includes the 384 MiB runtime allowance on a 10 GiB scale. This example does not read your GPU.</small></fieldset></section>
+<section id="part-3"><h2>What this measures</h2><p>The two FP32 tables alone need 8,665,655,152 bytes, before scratch space, maps and descriptors. Legacy binary16 narrows the river average strategy. The automatic layout changes both the algorithm and encoding. This is a capacity check. The large tree was not solved to completion here, so no speed, accuracy or desktop compatibility claim follows.</p></section>
+<section id="part-4"><h2>If your study fails preflight</h2><p>Check support for your driver, game and version, then inspect memory used by other programs. To preserve the question, manually select a CPU path that supports the same input. If you change sizes or ranges, save a separate study and rerun preflight. The linked source experiment documents the numbers. Desktop options depend on the installed build.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/scripts/site/reproduce-memory.py">Reproduce the table · Python</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/0b40e76c96f025662b3861d43e2572e0080f4d56/cuda/worker/worker.py">Core · 0b40e76</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/5ea7da55b22f8fcb798d9fd50eca5e739417bb5f/cuda/worker/game.py">Core · 5ea7da5</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../cpu-vs-gpu/">Which device should you use for your first solve? →</a><a href="../study-gpu-benchmark/">Reading GPU benchmarks →</a><a href="../performance/">CPU save and first-query times →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

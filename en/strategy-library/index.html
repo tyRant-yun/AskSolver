@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a local postflop study library · AskSolver</title>
+<meta name="description" content="Record ranges, tree, archive mode and quality targets for local poker studies. Use a copyable record and a reopen check before adding a solution to your library."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/strategy-library/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/strategy-library/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/strategy-library/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/strategy-library/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Build a local postflop study library · AskSolver"><meta property="og:description" content="Record ranges, tree, archive mode and quality targets for local poker studies. Use a copyable record and a reopen check before adding a solution to your library."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/strategy-library/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Build a local postflop study library · AskSolver"><meta name="twitter:description" content="Record ranges, tree, archive mode and quality targets for local poker studies. Use a copyable record and a reopen check before adding a solution to your library.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Could you reproduce this study next month?","item":"https://tyrant-yun.github.io/AskSolver/en/strategy-library/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Could you reproduce this study next month?","url":"https://tyrant-yun.github.io/AskSolver/en/strategy-library/","inLanguage":"en","description":"Record ranges, tree, archive mode and quality targets for local poker studies. Use a copyable record and a reopen check before adding a solution to your library.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Could you reproduce this study next month?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/strategy-library/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md","https://github.com/tyRant-yun/AskSolver/blob/main/docs/design/policy-publication-lifecycle.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../strategy-library/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Read a solution</div>
+  <h1>Could you reproduce this study next month?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>A useful study library takes you back to the exact decision. Save a baseline first. Give each change in range, bet sizing or node-lock assumption a separate study.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Name the game and the hypothesis</a><a href="#part-2">Choose a save mode</a><a href="#part-3">Spot-check two nodes after reopening</a></nav></aside>
+  <article><section id="part-1"><h2>Name the game and the hypothesis</h2><p>Keep the name short and a separate record of the inputs. Express the pot at the flop and the effective stack behind in the same units. Keep the actual combo weights. The label “tight” will not reproduce a range.</p><pre tabindex="0"><code>Study A · HU 3-bet · BB vs BTN · Q♠ 8♥ 4♦
+Starting pot 20 bb · 90 bb behind
+Range file / input hash / rake
+Tree / backend / target / measured error
+Archive mode / build / audit / first query
+What changed in B?</code></pre></section>
+<section id="part-2"><h2>Choose a save mode</h2><p>Start with Compact for routine CPU flop studies. Try Standard or Full when small frequency differences matter. Enable an independent archive check before solving if your study depends on saved-policy accuracy. Keep the training and archive errors separate.</p></section>
+<section id="part-3"><h2>Spot-check two nodes after reopening</h2><p>Verify the root policy, then replay the same line to a specific turn and combo. Policy archives can read or evaluate EV and equity on demand. For a missing value, check the archive type, reach and evaluation status. Back up older workspaces before moving them.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">Desktop manual</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/design/policy-publication-lifecycle.md">Policy archive lifecycle</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../performance/">CPU save and first-query times →</a><a href="../quick-start/">Recreate the 3-bet study →</a><a href="../known-issues/">Known issues and recovery →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>免费开源的德州扑克 GTO 求解器怎么选 · AskSolver</title>
+<meta name="description" content="用一手双人底池检查求解器能否改范围、保留下注尺度、读出行动 EV 并重开研究。区分本地计算、在线查库与 AI 费用。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="免费开源的德州扑克 GTO 求解器怎么选 · AskSolver"><meta property="og:description" content="用一手双人底池检查求解器能否改范围、保留下注尺度、读出行动 EV 并重开研究。区分本地计算、在线查库与 AI 费用。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/choose-a-solver/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="免费开源的德州扑克 GTO 求解器怎么选 · AskSolver"><meta name="twitter:description" content="用一手双人底池检查求解器能否改范围、保留下注尺度、读出行动 EV 并重开研究。区分本地计算、在线查库与 AI 费用。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"选求解器，先拿一手牌试试","item":"https://tyrant-yun.github.io/AskSolver/choose-a-solver/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"选求解器，先拿一手牌试试","url":"https://tyrant-yun.github.io/AskSolver/choose-a-solver/","inLanguage":"zh-Hans","description":"用一手双人底池检查求解器能否改范围、保留下注尺度、读出行动 EV 并重开研究。区分本地计算、在线查库与 AI 费用。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"选求解器，先拿一手牌试试","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/choose-a-solver/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md","https://github.com/tyRant-yun/AskSolver/blob/main/LICENSE-SCOPE.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/choose-a-solver/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">工具选择</div>
+  <h1>选求解器，先拿一手牌试试</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>挑一手经常复盘的牌，写下一个想改的条件。如果只是想查常见局面的打法，先试策略库。如果想知道对手范围收紧以后自己的下注频率会怎么变，就需要能重算该局面的工具。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">先做一次能复查的对照</a><a href="#part-2">让软件回答四个具体问题</a><a href="#part-3">确认免费范围与运行环境</a><a href="#part-4">保存以后再打开一次</a></nav></aside>
+  <article><section id="part-1"><h2>先做一次能复查的对照</h2><p>例如双人翻牌 Q♠ 8♥ 4♦，底池 20 bb，有效后手 90 bb。记录位置、双方到达范围和可选尺度。先查 7♠7♥ 的行动 EV，再检查对七的其他花色组合。只报一个起手牌平均值，很难解释阻断牌带来的差异。</p></section>
+<section id="part-2"><h2>让软件回答四个具体问题</h2><p>记录软件实际接受的输入。若它把 33% 自动换成其他尺度，或合并了接近全下的行动，在比较结果前先找出原因。</p><figure class="read-table"><table>
+<caption>一次试用记录</caption><thead><tr><th scope="col">检查项</th><th scope="col">用什么核对</th></tr></thead>
+<tbody><tr><th scope="row">范围</th><td>能否单独修改一个花色组合的权重？</td></tr><tr><th scope="row">行动树</th><td>计划中的合法下注尺度是否保留？</td></tr><tr><th scope="row">策略</th><td>能否区分下注频率和每个行动的 EV？</td></tr><tr><th scope="row">重开</th><td>能否回到同一节点并确认策略来源？</td></tr></tbody></table></figure></section>
+<section id="part-3"><h2>确认免费范围与运行环境</h2><p>AskSolver 的桌面求解在 Windows 11 x64 本机运行。CPU 可以从翻牌、转牌或河牌开始。可选 GPU Beta 对显卡、驱动和局面有要求。计算本身无需模型密钥。接入外部 AI 时，服务费和获授权的上下文传输另算。</p></section>
+<section id="part-4"><h2>保存以后再打开一次</h2><p>保存研究，退出，再回到同一席位、行动线和组合。确认频率能读出，EV 若仍在计算则等它完成。若你经常复盘，重开后找到第一个答案需要多久，也值得计时。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">桌面使用手册</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/LICENSE-SCOPE.md">开源许可与例外</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../local-vs-library/">什么时候查库，什么时候重算？ →</a><a href="../cpu-vs-gpu/">第一手牌该用 CPU 还是 GPU？ →</a><a href="../about/">产品与使用边界 →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AskSolver 与 GTO Wizard 的复盘工作流对比 · AskSolver</title>
+<meta name="description" content="比较 GTO Wizard 的预计算解与自定义求解，以及 AskSolver 的本地求解、只读 MCP 和固定网页示例。附双方文档。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/asksolver-vs-gto-wizard/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="AskSolver 与 GTO Wizard 的复盘工作流对比 · AskSolver"><meta property="og:description" content="比较 GTO Wizard 的预计算解与自定义求解，以及 AskSolver 的本地求解、只读 MCP 和固定网页示例。附双方文档。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="AskSolver 与 GTO Wizard 的复盘工作流对比 · AskSolver"><meta name="twitter:description" content="比较 GTO Wizard 的预计算解与自定义求解，以及 AskSolver 的本地求解、只读 MCP 和固定网页示例。附双方文档。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"同一手牌，在两个工具里怎么研究？","item":"https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"同一手牌，在两个工具里怎么研究？","url":"https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/","inLanguage":"zh-Hans","description":"比较 GTO Wizard 的预计算解与自定义求解，以及 AskSolver 的本地求解、只读 MCP 和固定网页示例。附双方文档。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"同一手牌，在两个工具里怎么研究？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://help.gtowizard.com/how-to-build-custom-solutions/","https://help.gtowizard.com/how-to-use-nodelocking/","https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md","https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/asksolver-vs-gto-wizard/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">工具选择</div>
+  <h1>同一手牌，在两个工具里怎么研究？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>GTO Wizard 提供预计算策略库，也支持构建自定义解。AskSolver 在 Windows 本机计算自定义局面，官网开放一手固定牌局。选择时最有用的问题是，手里已有一份可查的解，还是要从自己的范围重新建树？</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">先找到一个起点</a><a href="#part-2">比较一次锁点实验</a><a href="#part-3">如何读这份比较</a></nav></aside>
+  <article><section id="part-1"><h2>先找到一个起点</h2><p>在 GTO Wizard 可以从已有解预填底池、后手和范围。AskSolver 的入门页提供一手具体的双人牌局，可复制双方范围到桌面版。两条路径都要核对牌面、筹码单位和范围权重。</p><figure class="read-table"><table>
+<caption>按任务比较</caption><thead><tr><th scope="col">问题</th><th scope="col">AskSolver</th><th scope="col">GTO Wizard</th></tr></thead>
+<tbody><tr><th scope="row">直接查解</th><td>网页固定示例或本地研究库</td><td>选择预计算解</td></tr><tr><th scope="row">自定义</th><td>Windows 本地建树并计算</td><td>在 Solution Builder 编辑范围、后手和行动树</td></tr><tr><th scope="row">研究偏离</th><td>核对可用的河牌派生或受限实验</td><td>在自定义解中使用 Nodelocking</td></tr></tbody></table></figure></section>
+<section id="part-2"><h2>比较一次锁点实验</h2><p>选到河牌同一决策，让对手把某组牌的一半权重分给过牌。先对齐其余可选行动、约束范围与重新求解的部分，再核对自己跟注和弃牌的 EV。锁一个组合和锁全范围频率会产生不同的问题。</p></section>
+<section id="part-3"><h2>如何读这份比较</h2><p>这份对照依据双方公开文档。GTO Wizard 的功能权限和费用以其当前方案为准。AskSolver 的本地求解免费，使用外部模型可能产生费用。这里没有在完全相同的树和精度下测两个工具的速度，也不据此评价谁的策略更强。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://help.gtowizard.com/how-to-build-custom-solutions/">GTO Wizard · Solution Builder</a></li><li><a href="https://help.gtowizard.com/how-to-use-nodelocking/">GTO Wizard · Nodelocking</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">桌面使用手册</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI 与 MCP 协议</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../node-locking/">如果对手少诈唬，对九还该跟吗？ →</a><a href="../local-vs-library/">什么时候查库，什么时候重算？ →</a><a href="../mcp/">用只读权限查询已保存的研究 →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>
