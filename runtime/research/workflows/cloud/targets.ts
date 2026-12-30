@@ -30,6 +30,7 @@ export function resolveTargets(
   p: Position,
   supplied: z.infer<typeof references> = [],
   previous?: string,
+  reusableHands: readonly string[] = [],
 ) {
   const current = p.focus?.combo;
   const combos = new Set<string>(),
@@ -38,9 +39,22 @@ export function resolveTargets(
   const blocked = new Set<string>();
   let duplicate = false,
     invalid = false;
+  // All targets here came from the immediately preceding server turn.
+  // A match only authorizes a new read at the same decision. Merely being
+  // available never selects a hand for a task or opens it in the workbench.
+  for (const hand of reusableHands) {
+    if (
+      p.id.kind === "decision" &&
+      physical(hand) &&
+      !pair(hand).some((c) => p.id.board.includes(c)) &&
+      (!current || comboKey(hand) !== comboKey(current))
+    )
+      combos.add(comboKey(hand));
+  }
   for (const ref of supplied) {
     // These IDs were bound by the host, independent of this turn's words.
     // Mentioning an old selection is not authorization to fetch it at a new node.
+    if (physical(ref.value) && combos.has(comboKey(ref.value))) continue;
     if (physical(ref.value) && [current, previous].some((c) => c && comboKey(c) === comboKey(ref.value)))
       continue;
     if (ref.value === (p.focus?.hand ?? (current ? comboHand(current) : undefined))) continue;

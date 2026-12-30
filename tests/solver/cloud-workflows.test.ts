@@ -1784,3 +1784,35 @@ test("two exclusions explain the observed difference in response mass and cancel
   b.mass.removal = undefined;
   assert.equal(change(), undefined);
 });
+
+test("a second physical subject survives a frequency-only follow-up as an identifier, never as a value or an effect", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    const question = "和 7s6s 比一下，先看频率。";
+    const first = {
+      ...plan({ ...strategy, subjects: ["current", "7s6s"] }),
+      access: "frequency",
+      references: [{ value: "7s6s", quote: "7s6s" }],
+    };
+    const a = await ask([first, teach], { question });
+    assert.equal(a.trace?.budget?.status, "complete");
+    const history = [{ question, answer: "RAW_ANSWER", context: a.context }];
+    const again = { ...plan({ ...strategy, subjects: ["6s7s"] }), access: "frequency" };
+    const b = await ask([again, teach], { question: "刚才第二手呢？", history });
+    const next = JSON.parse(sent[0]);
+    assert.deepEqual(next.lastRequest.reusableHands, ["QdJd", "7s6s"]);
+    assert.equal(next.previous, null);
+    assert.equal(next.lastRequest.openQuote, undefined);
+    assert.equal(next.lastRequest.facts, undefined);
+    assert.equal(b.trace?.budget?.status, "complete");
+    assert.equal(JSON.parse(sent[1]).checked[0].subjects.length, 1);
+    assert.equal(JSON.parse(sent[1]).checked[0].subjects[0], "6s7s");
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+    const changed = await ask([again, again], {
+      question: "还查同一组",
+      history: [{ question: "刚才第二手呢？", answer: "RAW_ANSWER", context: b.context }],
+      focus: { ...focus, combo: undefined, hand: "QJs" },
+    });
+    assert.equal(JSON.parse(sent[0]).lastRequest?.reusableHands, undefined);
+    assert.equal(changed.trace?.budget?.toolRounds, 0);
+    assert.equal(changed.trace?.budget?.status, "partial");
+  }));

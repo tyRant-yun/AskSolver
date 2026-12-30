@@ -1,3 +1,4 @@
+import { readingCombo } from "../../../../contracts/research-lesson.ts";
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import { physical } from "./targets.ts";
 import type { Batch, Planned } from "./plan.ts";
@@ -23,6 +24,7 @@ export type Anchor = {
   actor: 0 | 1 | null;
   actions: string[];
   facts: Fact[];
+  checkedHands?: string[];
   // A verified request can remain intelligible even when its numeric rows
   // must not be retained. No answer text, read ticket or navigation grant.
   request?: {
@@ -91,7 +93,21 @@ export function priorFor(p: Position, host: WorkflowHost, old?: Anchor) {
 export function priorRequest(p: Position, host: WorkflowHost, old?: Anchor) {
   const last = linked(p, host, old);
   if (!last?.request || last.interruptedLesson) return;
+  // These are fresh-read targets, not transferable observations. Only the
+  // signed, immediately preceding request at this same decision can name
+  // an alternative hand without quoting a second time.
+  const sameDecision =
+    p.id.kind === "decision" &&
+    !host.q.selection &&
+    last.seat === p.id.seat &&
+    last.actor === p.id.actor &&
+    JSON.stringify(last.board) === JSON.stringify(p.id.board) &&
+    JSON.stringify(last.path) === JSON.stringify(p.id.path) &&
+    JSON.stringify(last.actions) === JSON.stringify(p.id.actions) &&
+    (last.combo ? !!p.focus?.combo && comboKey(last.combo) === comboKey(p.focus.combo) : !p.focus?.combo) &&
+    last.hand === p.focus?.hand;
   return {
+    ...(sameDecision && last.checkedHands?.length ? { reusableHands: last.checkedHands } : {}),
     question: host.q.history.at(-1)!.question,
     combo: last.combo,
     seat: side(last.seat),
@@ -132,8 +148,30 @@ export function captureAnchor(
       ].includes(f.metric),
   );
 
+  const verified = new Set(
+    facts
+      .filter(
+        (f) =>
+          physical(f.subject) &&
+          f.source.ref &&
+          host.receipt!(f.source.op, f.source.ref) &&
+          typeof f.value === "number" &&
+          ["frequencyPct", "responsePct", "actionEvBb", "evBb", "eqPct", "sharePct"].includes(f.metric),
+      )
+      .map((f) => comboKey(f.subject)),
+  );
+  const checkedHands = [
+    ...new Set(
+      batch.passes
+        .flatMap((pass) => pass.plan.subjects ?? [])
+        .filter(physical)
+        .map(comboKey)
+        .filter((k) => verified.has(k)),
+    ),
+  ].map(readingCombo);
   return structuredClone({
     basis: basis(p, host),
+    checkedHands,
     question: hash(host.q.question),
     turn: host.q.turn,
     seat: p.id.seat,
