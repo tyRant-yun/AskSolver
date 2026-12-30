@@ -138,6 +138,8 @@ test("I6 a supplementary EV request gets at most one new authenticated read and 
     const a = outcome.parse(r.done);
     assert.equal(r.attempt.state, "complete");
     assert.equal(r.sent.length, 3);
+    assert.match(a.answer, /低 35 个百分点/);
+    assert.match(a.answer, /EV 是 1\.2 bb/);
     const [before, after] = r.sent.slice(1).map((s) => JSON.parse(s.body.messages.at(-1)!.content));
     assert.equal(before.gaps.length, 1);
     assert.equal(after.gaps.length, 0);
@@ -175,9 +177,21 @@ test("I6 reuses the subject only with a matching scope and history, never the ol
     assert.equal(next.sent.length, 2);
     assert.ok(JSON.parse(next.sent[0].body.messages.at(-1)!.content).previous);
     assert.doesNotMatch(JSON.stringify(next.sent), /PRIVATE_OLD_ANSWER/);
+    const implicit = await ask(
+      [plan("values.compare", { followUp: true, subjects: [], metrics: ["ev", "actionEv"] }), lesson()],
+      {
+        history: [{ ...past, question: next.q.question }],
+        question: "沿用同一对象，再核对行动 EV。",
+      },
+    );
+    assert.equal(implicit.sent.length, 2);
+    assert.ok(
+      implicit.done.trace.events.some((e: { operation: string }) => e.operation === "combo.inspect"),
+    );
+    assert.match(implicit.done.answer, /1\.2 bb/);
     const moved = await ask([follow, lesson()], {
       focus: { ...focus, combo: "7s6s" },
-      history: [{ ...past, question: next.q.question }],
+      history: [{ ...past, question: implicit.q.question }],
       question: "刚才那手呢？",
     });
     assert.equal(moved.sent.length, 1);
@@ -196,12 +210,16 @@ test("I6 unsupported evidence, counterfactual and malformed model responses cann
       question: "整体范围的权益分布是怎样的？",
     });
     assert.equal(eq.attempt.state, "partial");
+    assert.equal(eq.attempt.failure, "tool-failure");
+    assert.equal(eq.attempt.recovery, "none");
     assert.match(eq.done.answer, /不支持.*权益分布/);
     assert.ok(eq.done.trace.budget.missingEvidence.includes("REACHED_EQUITY_UNSUPPORTED"));
     const preview = await ask([plan("counterfactual.preview"), lesson()], {
       question: "假设对手弃牌多一点会怎样？",
     });
     assert.equal(preview.done.proposal, undefined);
+    assert.equal(preview.attempt.failure, "tool-failure");
+    assert.equal(preview.attempt.recovery, "none");
     assert.match(preview.done.answer, /Node Lock/);
     assert.equal(preview.done.trace.events.length, 1);
     for (const bad of [

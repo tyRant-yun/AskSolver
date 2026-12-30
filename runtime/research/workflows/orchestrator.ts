@@ -136,7 +136,15 @@ export async function runWorkflow(
         reads.check();
         verify(data, scope, reads.sources, host);
         if (!extra) observed = services.notes?.(data, target, q.focus?.combo) ?? "";
-        return services.prepare?.(data, target, pass) ?? data;
+        const checked = services.prepare?.(data, target, pass) ?? data;
+        if (host.incompleteRange?.() && checked.status === "ok") {
+          return {
+            ...checked,
+            status: "partial" as const,
+            gaps: [...checked.gaps, { metric: "coverage", reason: "RANGE_EVIDENCE_INCOMPLETE" }],
+          };
+        }
+        return checked;
       } finally {
         reads.close();
       }
@@ -160,6 +168,7 @@ export async function runWorkflow(
           {
             previous: ctx.prior ? { scopeKey: scope, question: q.history.at(-1)!.question } : undefined,
             allowSupplement: !extra && !budget.reason(),
+            completeReadings: true,
             onInvalid: () => {
               audit.fallback ??= "lesson";
               budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");

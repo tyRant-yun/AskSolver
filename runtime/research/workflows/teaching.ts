@@ -101,6 +101,9 @@ async function current(ctx: WorkflowContext) {
 export type TeachingOptions = {
   allowSupplement?: boolean;
   onInvalid?: () => void;
+  // The integrated planner may request multiple independently verified
+  // metrics. A correct but incomplete clause must not hide those readings.
+  completeReadings?: boolean;
   // History entries have no authenticated scope. Only B may bind an earlier
   // question to this scope, never transport prior answer text into a new turn.
   previous?: { scopeKey: string; question: string };
@@ -284,10 +287,22 @@ function boundary(
       types.has("deal") ? "公共牌报告" : "",
       p.policy.ev !== "none" && types.has("contribution") ? "EV 构成" : "",
     ].filter(Boolean);
-    const note=missingNote(data);
-    if(note)out.push(note);
-    else if(data.gaps.some(g=>!["LEGAL_ROWS_NOT_ARCHIVED","PAIRED_SOLUTION_REQUIRED"].includes(g.reason)) || !data.gaps.length)
-      out.push(gaps.length ? gaps.join("、") + "的证据还不全，缺失值不能按零处理。" : "当前只核实了部分证据。");
+    const note = missingNote(data);
+    if (note) out.push(note);
+    else if (
+      data.gaps.some(
+        (g) =>
+          !["LEGAL_ROWS_NOT_ARCHIVED", "PAIRED_SOLUTION_REQUIRED"].includes(
+            g.reason,
+          ),
+      ) ||
+      !data.gaps.length
+    )
+      out.push(
+        gaps.length
+          ? gaps.join("、") + "的证据还不全，缺失值不能按零处理。"
+          : "当前只核实了部分证据。",
+      );
   }
   if (p.quality === "unscored") out.push("这份存档没有全局精度评估。");
   if (p.quality === "missed") out.push("这份存档未达到设定的全局精度目标。");
@@ -320,7 +335,9 @@ export async function composeWithOptions(
       "想对比哪一手牌、哪条行动线，或哪个下注金额？选中要看的位置后，我可以把组合和范围放在一起讲。",
     );
   if (data.status === "unavailable")
-    return empty(missingNote(data) || "当前没有可核验的节点读数。请检查复盘档和所选位置。");
+    return empty(
+      missingNote(data) || "当前没有可核验的节点读数。请检查复盘档和所选位置。",
+    );
   // Snapshot inputs before releasing control to an asynchronous provider.
   const a = structuredClone(data),
     positionAtStart = structuredClone(p),
@@ -409,9 +426,61 @@ export async function composeWithOptions(
       .slice(0, 1);
   // Only already verified candidates can satisfy an explicit view request.
   // A model can omit a useful card but never invent a navigation target.
-  const requested=cards.find(c=>c.target && frozenPlan.show?.includes(c.target.panel));
-  if(requested && !selected.includes(requested))selected.unshift(requested);
+  const requested = cards.find(
+    (c) => c.target && frozenPlan.show?.includes(c.target.panel),
+  );
+  if (requested && !selected.includes(requested)) selected.unshift(requested);
   const text = result?.text ?? chosen.map((c) => realize(c) + "。");
+  if (options.completeReadings && result) {
+    const include = (
+      types: Reading["measure"][],
+      filter: (r: Reading) => boolean = () => true,
+    ) => {
+      const support = new Set(
+        rows
+          .filter((r) => types.includes(r.measure) && filter(r))
+          .map((r) => r.id),
+      );
+      const qualifies = (c: Claim) =>
+        ["观测", "对照"].includes(c.kind) &&
+        c.ids.some((id) => support.has(id));
+      if (chosen.some(qualifies)) return;
+      const next = claims.find(qualifies);
+      if (!next) return;
+      chosen.push(next);
+      text.splice(1, 0, realize(next) + "。");
+    };
+    if (frozenPlan.intent === "equity.distribution") {
+      include(["quantile"], (r) => r.percentile === 50);
+      const curve = cards.find(
+        (c) =>
+          c.kind === "equity" && c.rows.some((r) => r.measure === "quantile"),
+      );
+      if (curve && !selected.includes(curve)) selected.push(curve);
+    }
+    if (
+      frozenPlan.intent === "values.compare" ||
+      frozenPlan.intent === "strategy.compare"
+    ) {
+      if (
+        frozenPlan.intent === "strategy.compare" ||
+        frozenPlan.metrics?.includes("frequency")
+      )
+        include(
+          ["frequency"],
+          (r) => !frozenPlan.action || r.action === frozenPlan.action,
+        );
+      if (rows.some((r) => r.measure === "actionEv"))
+        include(
+          ["actionEv"],
+          (r) => !frozenPlan.action || r.action === frozenPlan.action,
+        );
+      else include(["ev"]);
+      include(["equity"]);
+    }
+    if (frozenPlan.intent === "ev.contributions") include(["contribution"]);
+    if (frozenPlan.intent === "chance.compare") include(["deal"]);
+  }
   if (!rows.length) {
     const dead = p.focus.combo && !geometry(p.focus.combo, p.board);
     text.push(

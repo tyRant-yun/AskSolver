@@ -125,6 +125,8 @@ const prompt = [
   "strategy.compare 比较打法、花色、频率或问为何这样打；values.compare 比较 EV、行动 EV、权益；line.explain 追溯到达与行动线；equity.distribution 权益曲线或分布；chance.compare 比较公共牌；ev.contributions 拆解 EV；counterfactual.preview 改范围、对手行为或锁定的假设；open 开放教学；clarify 关键对象或行动线不清。",
   "subjects 用 combo 表示选中实体，class 同牌类，range 本席整体。组合和整体比较写 combo 与 range；both 专指需要切换双方的视角。指定花色或牌类用给定牌码。不要用范围替代未知手牌。action 用实际菜单的完整名称，未指定用 any。show 仅用户要求调图或定位时填写；strategy 策略，ranges 权益，report 发牌，lineage 来路，composition 分组，ev 构成。没有就用空数组。",
   "followUp 仅在依赖上轮指代时为 true。previous 缺失或换位时，依赖旧对象就 clarify。明确询问新位置按本轮处理。勿捏造目标或补全未知行动。",
+  "只追问上轮中的某一手时，subjects 只填该手。空 subjects 会继承上轮全部对象。只问一个具体行动时用对应的 action。不同金额无法区分就 clarify。只在回答里看图无需切换工作台，用空 show。",
+  "输出 name、intent、slots。slots 必填 subjects、action、metrics、show、followUp。metrics 从 frequency、ev、actionEv、eq、share、reach、distribution、contributions、response 中按需选择。",
 ].join("\n");
 const stringEnum = (values: readonly string[]) => ({ type: "string", enum: values });
 const arrayOf = (values: readonly string[], maxItems: number) => ({
@@ -277,7 +279,7 @@ export function validateChoice(input: unknown, ctx: PlanningContext): WorkflowPl
       return s;
     }),
   );
-  if (v.intent !== "open" && v.intent !== "counterfactual.preview") {
+  {
     // If a named comparison was dropped, do not silently answer for the
     // selection instead. The same physical pair may arrive in either order.
     for (const c of entities.combos) {

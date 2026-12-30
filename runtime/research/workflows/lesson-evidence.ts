@@ -487,8 +487,14 @@ function checkedReading(
   if (action && p.focus.seat !== p.actor) return;
   if (
     measure === "frequency" &&
-    !(f.source.op==="range.analyze" && /^groups\[\d+\]\.actions\[\d+\]\.conditionalFrequency\.value$/.test(f.source.path) &&
-      f.source.path.includes(".actions["+p.actions.indexOf(action!)+"].") && /^[a-f0-9]{64}$/.test(f.source.ref??"")) &&
+    !(
+      f.source.op === "range.analyze" &&
+      /^groups\[\d+\]\.actions\[\d+\]\.conditionalFrequency\.value$/.test(
+        f.source.path,
+      ) &&
+      f.source.path.includes(".actions[" + p.actions.indexOf(action!) + "].") &&
+      /^[a-f0-9]{64}$/.test(f.source.ref ?? "")
+    ) &&
     /(?:opponent|response|jointshare|absoluteReach|conditional|contribution|equity|actionEv)/iu.test(
       f.source.path,
     )

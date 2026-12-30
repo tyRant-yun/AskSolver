@@ -1744,6 +1744,7 @@ export function embeddedAgent(
           q,view:first.data,policy:rules,session,signal,budget,latency,activity,guard:check,
           sameTarget:()=>local.revision===initialRevision && local.focus!==null,
           issued:()=>workflowReceipt,
+          incompleteRange:()=>lifecycle?.missing.includes("RANGE_EVIDENCE_INCOMPLETE")??false,
           receipt:(op,ref)=>!!ref && trace.snapshot().events.some(e=>
             e.operation===op && e.status==="ok" && e.receiptSha256===ref),
           recheck:()=>{
@@ -1759,6 +1760,22 @@ export function embeddedAgent(
           lifecycle?.markFailure("stale-context");
           stageValue?.(undefined);
           receiptCache=undefined;
+        }
+        // A missing observation is not a request-budget failure. In particular,
+        // retrying the same immutable archive cannot fill absent legal rows.
+        const receipt=budget.receipt();
+        if(lifecycle && lifecycle.failure==="none" && receipt.status==="partial" && receipt.stop==="answer"){
+          lifecycle.markFailure("tool-failure");
+          const missing=receipt.missingEvidence??[];
+          if(!lifecycle.missing.length) {
+            for(const code of missing)if(code!=="WORKFLOW_EVIDENCE_INCOMPLETE")lifecycle.noteMissing(code);
+          }
+          if(missing.some(code=>[
+            "LEGAL_ROWS_NOT_ARCHIVED","REACHED_EQUITY_UNSUPPORTED","PAIRED_SOLUTION_REQUIRED",
+            "NO_EXPLICIT_VALUE_PERMISSION","REACHED_EQUITY_NOT_AUTHORIZED","INFORMATION_RESTRICTED",
+            "DIFFERENT_STREET","BOARD_BLOCKED","NO_ARCHIVED_MASS","ZERO_COMBO_REACH","ZERO_REACH",
+            "CHANCE_NODE_REQUIRED","TURN_OR_RIVER_REQUIRED",
+          ].includes(code)))lifecycle.markBlocked();
         }
         if(result.antecedent)stageSubject?.(result.antecedent);
         if(limitedOutput && result.plan && !result.shown && (

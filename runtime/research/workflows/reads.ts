@@ -17,6 +17,7 @@ export type WorkflowHost = HostModel & {
   policy: ValuePolicy;
   session?: string;
   receipt?: (op: string, ref: string | undefined) => boolean;
+  incompleteRange?: () => boolean;
   issued?: () =>
     | {
         id: string;
