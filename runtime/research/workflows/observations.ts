@@ -1,0 +1,180 @@
+import { decimal, percent } from "../../../contracts/research-lesson.ts";
+import { handClass, physicalCard } from "../../../contracts/research-harness.ts";
+import { studyCombo } from "../../../contracts/solver/offline-study.ts";
+import { comboKey } from "../../../src/modules/analysis/workbench-data.ts";
+import type { Analysis, Fact, WorkflowPlan } from "./protocol.ts";
+
+// These describe the scope of a reading. They must not become action menu
+// entries or a comparison with a different denominator in the lesson model.
+const target = (s: string) =>
+  s === "range"
+    ? "本席整个范围"
+    : handClass.safeParse(s).success || studyCombo.safeParse(s).success
+      ? s
+      : undefined;
+const rate = (f?: Fact) =>
+  f?.unit === "pct" && typeof f.value === "number" && f.value >= 0 && f.value <= 100
+    ? percent(f.value / 100)
+    : undefined;
+function move(label: string) {
+  if (label === "check") return "过牌";
+  if (label === "fold") return "弃牌";
+  if (label === "call") return "跟注";
+  const m = /^(bet|raise)-to:(\d{1,10})$/.exec(label);
+  if (m) return (m[1] === "raise" ? "加注到" : "下注") + decimal(Number(m[2]) / 100) + " bb";
+}
+function lineDetails(facts: Fact[], notes: string[], combo?: string) {
+  const line = facts.filter((f) => f.source.op === "range.lineage");
+  const sequence: string[] = [];
+  for (const f of line) {
+    if (f.metric !== "lineStep" || typeof f.value !== "string") continue;
+    const index = /^steps\[(\d+)\]\.incoming$/.exec(f.source.path)?.[1];
+    if (!index || !f.subject.endsWith("@" + index) || !target(f.subject.split("@")[0])) continue;
+    const actor = /^(OOP|IP) (\S+)$/.exec(f.value);
+    const action = actor && move(actor[2]);
+    if (!actor || !action) {
+      if (physicalCard.safeParse(f.value).success) sequence.push("发出 " + f.value);
+      continue;
+    }
+    const incoming = rate(
+      line.find(
+        (x) =>
+          x.metric === "incomingFrequencyPct" &&
+          x.subject === f.subject &&
+          x.source.ref === f.source.ref &&
+          x.source.path === f.source.path + ".selectedJointWeightedFrequency" &&
+          x.action === actor[2] &&
+          x.denominator === "prior-target-compatible-joint-mass",
+      ),
+    );
+    sequence.push(actor[1] + " " + action + (incoming ? "（该组当时占 " + incoming + "）" : ""));
+  }
+  if (sequence.length) notes.push("最近的行动线为 " + sequence.join(" → ") + "。");
+  const conditional = line.find(
+    (f) =>
+      f.metric === "actionLineReachPct" &&
+      f.source.path === "actionLine.probability" &&
+      f.denominator?.startsWith("conditioned-on-board; "),
+  );
+  const root = line
+    .filter((f) => f.metric === "absoluteReachPct" && f.denominator === "study-root-including-chance")
+    .at(-1);
+  const subject =
+    conditional &&
+    (combo &&
+    studyCombo.safeParse(conditional.subject).success &&
+    comboKey(combo) === comboKey(conditional.subject)
+      ? combo
+      : target(conditional.subject));
+  if (subject && rate(conditional))
+    notes.push("给定当前公共牌，" + subject + " 沿这条行动线到达这里的概率为 " + rate(conditional) + "。");
+  if (rate(root) && Number(root?.value) >= 1)
+    notes.push("从研究根节点算，含发牌在内的节点到达概率为 " + rate(root) + "。");
+  const responses = facts.filter(
+    (f) =>
+      f.source.op === "action.response" &&
+      f.metric === "responsePct" &&
+      /^actualSelectedBet\.actions\[\d+\]\.shareOfExpectedCompatibleMass$/.test(f.source.path) &&
+      !!f.action &&
+      move(f.action) &&
+      rate(f),
+  );
+  const item = responses[0],
+    bet = item && move(/^actual-selected-(\S+)-compatible-mass=/.exec(item.denominator ?? "")?.[1] ?? "");
+  if (
+    item &&
+    bet &&
+    target(item.subject) &&
+    responses.every(
+      (f) =>
+        f.source.ref === item.source.ref &&
+        f.subject === item.subject &&
+        f.denominator === item.denominator,
+    )
+  ) {
+    notes.push(
+      "按 " +
+        target(item.subject) +
+        " 实际" +
+        bet +
+        "后的相容权重计算，对手的回应为 " +
+        responses
+          .slice(0, 8)
+          .map((f) => move(f.action!) + " " + rate(f))
+          .join("、") +
+        "。",
+    );
+  }
+}
+
+export function evidenceNotes(data: Analysis, plan: WorkflowPlan, combo?: string): string {
+  const notes: string[] = [];
+  if (plan.intent === "line.explain") lineDetails(data.facts, notes, combo);
+  for (const f of data.facts) {
+    if (
+      f.metric !== "archivedLegal" ||
+      f.unit !== "count" ||
+      !handClass.safeParse(f.subject).success ||
+      typeof f.value !== "number" ||
+      !Number.isInteger(f.value) ||
+      f.value < 0 ||
+      !(
+        (f.source.op === "range.analyze" &&
+          /^groups\[\d+\]\.coverage\.archivedLegal$/.test(f.source.path)) ||
+        (f.source.op === "range.equity" && f.source.path === "coverage.targetArchivedRows")
+      )
+    )
+      continue;
+    const total = Number(/^legal=(\d+)$/.exec(f.denominator ?? "")?.[1]);
+    if (total > f.value && total <= 16)
+      notes.push(
+        f.subject +
+          " 有 " +
+          total +
+          " 个合法组合，本档只收录 " +
+          f.value +
+          " 个。统计只覆盖收录的组合，缺失组合不能按零处理。",
+      );
+  }
+  return [...new Set(notes)].slice(0, 8).join("");
+}
+
+const missing: Record<string, string> = {
+  NO_EXPLICIT_VALUE_PERMISSION: "这次提问没有明确授权读取所需数值。请指定想核对的指标和手牌或范围。",
+  REACHED_EQUITY_UNSUPPORTED: "当前档不支持按到达权重计算权益分布，不能从平均值推算分位点。",
+  REACHED_EQUITY_NOT_AUTHORIZED: "本轮限制不允许按需计算权益。没有用其他指标代替。",
+  PERCENTILES_NOT_REPORTED: "本档没有返回权益分位点，分箱占比不能充当分位点。",
+  CHANCE_NODE_REQUIRED: "请先切换到要比较的发牌节点，再指定公共牌。",
+  REPORT_IS_RANGE_CONDITIONED: "这里的发牌报告以范围为条件。要查看该报告，请先取消单手限定。",
+  TURN_OR_RIVER_REQUIRED: "当前只支持在转牌或河牌节点核对这项构成。",
+  AMBIGUOUS_ACTION_SIZE: "可选金额不止一档，请指明要比较的下注或加注金额。",
+  ACTION_NOT_IN_MENU: "所选行动不在当前菜单中，请核对位置和金额。",
+  ONE_LINE_TARGET_REQUIRED: "行动线一次只能追溯一个组合、牌类或范围，请先指定一个对象。",
+  ONE_RANGE_AND_HIGHLIGHT_ONLY: "一张权益曲线只对应一个范围，最多可突出一手牌或一类牌。",
+  NOT_ACTING_SEAT: "请先切换到当前行动方，再看它的策略。",
+  NEED_ACTING_COMBO_OR_CLASS: "要核对下注后的实际回应，请先选定行动方的一手牌或牌类。",
+  NO_ACTUAL_BET_SUPPORT: "该组在这档下注上没有可用的实际权重，不能据此推断对手回应。",
+  RESPONSE_COVERAGE_INCOMPLETE: "回应分支覆盖不全，未覆盖的部分没有补成零。",
+  NO_VERIFIED_GROUP_CACHE: "本轮只用已有值，当前没有核验过的分组读数。",
+  COMBINED_READ_FORBIDDEN: "本轮限制不允许联合读取这些指标。",
+  SELECTION_MISMATCH: "所问对象与当前选牌不一致，请核对组合与席位。",
+  BOARD_BLOCKED: "这手牌与公共牌冲突，不能按可以到达的组合计算。",
+  NO_ARCHIVED_MASS: "本档没有可核验的该组相容权重，无法计算条件读数。",
+  ZERO_COMBO_REACH: "这手牌的相容到达权重为零，无法给出条件读数。",
+  ZERO_REACH: "该组在这里的相容到达权重为零，无法给出条件读数。",
+  POLICY_VALUE_WAIT_EXPIRED: "本轮等待估值已到时，未把尚未返回的值当作结果。",
+  INFORMATION_RESTRICTED: "当前读取权限或数值限制不允许取得这一项。",
+  DIFFERENT_STREET: "请先切到要比较的街，再按该处的行动菜单提问。",
+  LEDGER_UNAVAILABLE: "当前无法核对实际行动和金额，未按猜测还原。",
+  EVIDENCE_MISMATCH: "读取的来源与当前位置不一致，未采用这项数据。",
+};
+
+export function missingNote(data: Analysis) {
+  return [
+    ...new Set(
+      data.gaps.map((g) => (Object.hasOwn(missing, g.reason) ? missing[g.reason] : "")).filter(Boolean),
+    ),
+  ]
+    .slice(0, 2)
+    .join("");
+}

@@ -12,19 +12,26 @@ import {
   type Antecedent,
   type Issue,
 } from "./planner.ts";
-import type { Analysis, ComposeLesson, Lesson, RunAnalysis, WorkflowPlan } from "./protocol.ts";
+import type { Analysis, Lesson, RunAnalysis, WorkflowPlan } from "./protocol.ts";
+import type { composeWithOptions } from "./teaching.ts";
 import { active, revalidate, workflowReads, workflowScope, type WorkflowHost } from "./reads.ts";
 
-export type WorkflowServices = { runAnalysis: RunAnalysis; composeLesson: ComposeLesson };
+export type WorkflowServices = {
+  runAnalysis: RunAnalysis;
+  composeLesson: typeof composeWithOptions;
+  notes?: (data: Analysis, plan: WorkflowPlan, combo?: string) => string;
+  prepare?: (data: Analysis, plan: WorkflowPlan, ctx: Parameters<RunAnalysis>[1]) => Analysis;
+};
 export type Outcome = {
   answer: string;
+  lesson?: Lesson;
   antecedent?: Antecedent;
   plan?: WorkflowPlan;
   visual: boolean;
   shown?: boolean;
   stale?: boolean;
 };
-function verify(data: Analysis, key: string, sources: Set<string>) {
+function verify(data: Analysis, key: string, sources: Set<string>, host: WorkflowHost) {
   const ids = new Set<string>();
   if (data.scopeKey !== key || data.status === "stale") throw new WorkflowError("stale");
   for (const f of data.facts) {
@@ -33,6 +40,7 @@ function verify(data: Analysis, key: string, sources: Set<string>) {
       !f.id ||
       ids.has(f.id) ||
       !sources.has(f.source.op) ||
+      (host.receipt && !host.receipt(f.source.op, f.source.ref)) ||
       (typeof f.value === "number" && !Number.isFinite(f.value))
     )
       throw new WorkflowError("stale");
@@ -54,7 +62,8 @@ function validateLesson(lesson: Lesson, data: Analysis) {
     throw new WorkflowError("lesson");
   const text = withoutDisplayClaims(lesson.text);
   if (!hasVisibleAnswer(text)) throw new WorkflowError("lesson");
-  return { ...lesson, text };
+  // The teaching service binds the original frozen object to the registry.
+  return lesson;
 }
 // Preserve both evidence sets. Local fact IDs may be numbered independently
 // in each analysis. Rebind duplicate facts and disambiguate collisions here,
@@ -80,7 +89,14 @@ function merge(base: Analysis, next: Analysis): Analysis {
     ...base.displays,
     ...next.displays.map((d) => ({ ...d, factIds: d.factIds.map((id) => refs.get(id)!) })),
   ];
-  const gaps = [...base.gaps, ...next.gaps];
+  const unresolved = base.gaps.filter(
+    (g) =>
+      g.reason !== "deferred" ||
+      !next.facts.some(
+        (f) => f.metric === g.metric || f.metric === g.metric + "Bb" || f.metric === g.metric + "Pct",
+      ),
+  );
+  const gaps = [...unresolved, ...next.gaps];
   return { scopeKey: base.scopeKey, facts, displays, gaps, status: gaps.length ? "partial" : "ok" };
 }
 export async function runWorkflow(
@@ -112,18 +128,20 @@ export async function runWorkflow(
     }
     if (!budget.countToolRound()) throw new WorkflowError("budget");
     const reads = workflowReads(host, ctx, scope);
+    let observed = "";
     async function analyze(target: WorkflowPlan, extra = false) {
       const pass = reads.open(target, extra);
       try {
         const data = await services.runAnalysis(target, pass);
         reads.check();
-        verify(data, scope, reads.sources);
-        return data;
+        verify(data, scope, reads.sources, host);
+        if (!extra) observed = services.notes?.(data, target, q.focus?.combo) ?? "";
+        return services.prepare?.(data, target, pass) ?? data;
       } finally {
         reads.close();
       }
     }
-    async function teach(data: Analysis) {
+    async function teach(data: Analysis, extra = false) {
       let used = false,
         finished = false;
       try {
@@ -139,6 +157,15 @@ export async function runWorkflow(
             reads.check();
             return result;
           },
+          {
+            previous: ctx.prior ? { scopeKey: scope, question: q.history.at(-1)!.question } : undefined,
+            allowSupplement: !extra && !budget.reason(),
+            onInvalid: () => {
+              audit.fallback ??= "lesson";
+              budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");
+              if (budget.stop === "answer") budget.markIncomplete("provider-incomplete");
+            },
+          },
         );
         reads.check();
         return validateLesson(lesson, data);
@@ -148,6 +175,7 @@ export async function runWorkflow(
     }
     let data = await analyze(plan);
     let lesson = await teach(data);
+    let limitation = "";
     if (lesson.supplement) {
       // There is no loop: a model may request one new observation, never
       // another agent turn, a navigation, a wider grant or a new study.
@@ -165,14 +193,14 @@ export async function runWorkflow(
           const start = reads.count,
             attempts = reads.attempts;
           const more = await analyze(next, true);
-          if (reads.count === start)
+          if (reads.count === start || more.status !== "ok")
             audit.supplement = reads.attempts === attempts ? "duplicate" : "unavailable";
           else {
             const combined = merge(data, more);
             if (combined.facts.length === data.facts.length) audit.supplement = "duplicate";
             else {
               audit.supplement = "read";
-              lesson = await teach(combined);
+              lesson = await teach(combined, true);
               data = combined;
             }
           }
@@ -185,13 +213,14 @@ export async function runWorkflow(
       if (audit.supplement !== "read" || lesson.supplement) {
         budget.markIncomplete();
         budget.noteMissing("WORKFLOW_SUPPLEMENT_UNVERIFIED");
-        lesson.text += en ? "\nAdditional evidence remains unverified." : "\n补充依据未能核实。";
+        limitation = en ? "\nAdditional evidence remains unverified." : "\n补充依据未能核实。";
       }
     }
     audit.facts = data.facts.length;
     audit.gaps = data.gaps.length;
     if (data.status !== "ok" || data.gaps.length) {
       budget.noteMissing("WORKFLOW_EVIDENCE_INCOMPLETE");
+      for (const gap of data.gaps) if (/^[A-Z_]{1,48}$/.test(gap.reason)) budget.noteMissing(gap.reason);
       budget.markIncomplete();
     }
     await revalidate(host, scope);
@@ -212,10 +241,15 @@ export async function runWorkflow(
           ? "\nThe requested display was not verified."
           : "\n未确认目标面板已正确显示，以上依据对应提问时的位置。"
         : "";
-    const answer = boundPublicAnswer(lesson.text, en, suffix);
+    const answer = boundPublicAnswer(
+      [withoutDisplayClaims(lesson.text), observed].filter(Boolean).join("\n\n"),
+      en,
+      limitation + suffix,
+    );
     if (answer.truncated) budget.markIncomplete("public-text-limit");
     return {
       answer: answer.text,
+      lesson,
       plan,
       shown,
       visual: !!lesson.displays.length && !missing,

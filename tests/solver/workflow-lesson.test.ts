@@ -534,6 +534,13 @@ test("real contract validates ACK plus independent revised position, not status 
   };
   const fresh = { ...f.view, revision: nextRevision };
   assert.equal(openingStatus(req, requestId, ack, fresh), "rendered");
+  const updated = { ...ack, viewRevision: nextRevision };
+  for (const [hand, state] of [["QJs","rendered"],["QJo","stale"],["AA","stale"]]) {
+    const workbench = { ...fresh, focus: { ...f.focus, combo: "JdQd", hand } };
+    assert.equal(openingStatus(req, requestId, updated, workbench, revision), state);
+  }
+  assert.equal(openingStatus(req, requestId, ack, fresh, revision), "stale");
+  assert.equal(openingStatus(req, requestId, updated, fresh, nextRevision), "stale");
   assert.equal(
     openingStatus(req, requestId, { status: "shown" }, fresh),
     "failed",

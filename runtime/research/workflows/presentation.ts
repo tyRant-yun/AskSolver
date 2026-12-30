@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { researchLesson, validLesson, type ResearchLesson } from "../../../contracts/research-lesson.ts";
+import { comboHand } from "../../../src/modules/analysis/workbench-data.ts";
 import { matchesSheet } from "../../../contracts/research-contributions.ts";
 import { noChart } from "../../../contracts/research-composition.ts";
 import {
@@ -102,6 +104,7 @@ function targetFor(
     ...new Set(rows.map((r) => r.subject).filter((v) => v !== "范围")),
   ];
   const panel =
+    kind==="range" && rows.every(r=>r.source.op==="range.lineage")?"lineage":
     kind === "chance"
       ? "report"
       : kind === "contributions"
@@ -119,7 +122,7 @@ function targetFor(
     return;
   // A range distribution is an inline projection. Opening Ranges is only
   // navigation to its source, never an assurance of the same curve there.
-  const individual = panel === "strategy" || panel === "ev";
+  const individual = panel === "strategy" || panel === "ev" || panel === "lineage";
   if (individual && people.length > 1) return;
   const combo =
     individual && people[0] && geometry(people[0], p.board)
@@ -129,7 +132,7 @@ function targetFor(
     individual && people[0] && handClass.safeParse(people[0]).success
       ? people[0]
       : undefined;
-  if (hand && panel !== "strategy") return;
+  if (hand && panel !== "strategy" && panel!=="lineage") return;
   const { studyId, path, seat } = p.focus;
   return operations["view.show"].safeParse({
     studyId,
@@ -355,6 +358,31 @@ function compatibleVisual(v: Visual, p: Position) {
   }
   return true;
 }
+// Project only the validated rows which the existing registry could not draw.
+// Keep the original turn, receipt and revision. A JSON copy of the public
+// lesson cannot acquire a binding in saved.
+function inlineEvidence(binding:Binding,trace:ResearchTrace,covered:Set<CardOption>) {
+  const cards=binding.cards.filter(c=>!covered.has(c));
+  if(!cards.length)return;
+  const {p,turn,snapshot}=binding;
+  const rows=new Map<number,unknown>();
+  const projected=cards.map(c=>{
+    const card=snapshot.cards[binding.cards.indexOf(c)];
+    return {kind:c.kind,references:card.rows.map((r,i)=>{
+      rows.set(r.reference,{
+        reference:r.reference,label:r.label,unit:r.unit,raw:r.raw,percentile:r.percentile,
+        operation:r.operation,receipt:c.rows[i].source.ref,
+      });
+      return r.reference;
+    })};
+  });
+  const v=researchLesson.safeParse({
+    turn,revision:p.revision,focus:p.focus,board:p.board,rows:[...rows.values()].sort(
+      (a,b)=>(a as LessonRow).reference-(b as LessonRow).reference),cards:projected,
+  }).data;
+  return v && validLesson(v,trace)?v:undefined;
+}
+
 type Registry = ReturnType<typeof presentationRegistry>;
 // Keep the original Visual instances through compile. WeakMap bindings prove
 // which trace event produced them. Return only the chosen, detached subset to
@@ -366,7 +394,7 @@ export function compileLessonPresentation(
   visuals: Visual[],
 ) {
   const binding = saved.get(lesson);
-  const none = { visuals: [] as Visual[], presentation: undefined };
+  const none = { visuals: [] as Visual[], presentation: undefined, lesson:undefined as ResearchLesson|undefined };
   if (
     !binding ||
     binding.turn !== trace.turn ||
@@ -376,6 +404,7 @@ export function compileLessonPresentation(
   const { p, cards } = binding;
   const blocks: PresentationPlan["blocks"] = [],
     selected: Visual[] = [];
+  const covered=new Set<CardOption>();
   for (const card of cards) {
     const view =
       card.kind === "frequency"
@@ -433,6 +462,7 @@ export function compileLessonPresentation(
           ))
       )
         continue;
+      covered.add(card);
       if (!selected.includes(v)) selected.push(v);
       if (
         !blocks.some(
@@ -444,15 +474,15 @@ export function compileLessonPresentation(
       break;
     }
   }
-  if (!blocks.length) return none;
-  const presentation = registry.compile(
+  const presentation = blocks.length ? registry.compile(
     { version: 1, blocks },
     trace,
     selected,
-  );
+  ):undefined;
+  const lessonCards=inlineEvidence(binding,trace,presentation?covered:new Set());
   return presentation
-    ? structuredClone({ visuals: selected, presentation })
-    : none;
+    ? structuredClone({ visuals: selected, presentation:{...presentation,origin:"application" as const},lesson:lessonCards })
+    : {...none,lesson:lessonCards};
 }
 
 // Never invoked by a model response. B6 still checks authorization, current
@@ -488,6 +518,7 @@ export function openingStatus(
   requestId: string,
   raw: unknown,
   readback: unknown,
+  issuedRevision?:string,
 ): Opening {
   const ack = presentationAck.safeParse(raw).data;
   if (!ack) return "failed";
@@ -524,14 +555,22 @@ export function openingStatus(
     focus.combo && comboKey(focus.combo) === comboKey(request.proof.combo)
       ? request.proof.combo
       : focus.combo;
+  // A workbench focus may include the selected matrix class as well as
+  // its physical combo. The proof carries only the most specific target.
+  // Check the class before projecting, never drop a conflicting selection.
+  if (actualCombo && focus.hand && focus.hand !== comboHand(actualCombo)) return "stale";
   const checked = presentationTarget.safeParse({
     identity,
     panel: focus.panel,
     ...(actualCombo ? { combo: actualCombo } : {}),
-    ...(focus.hand ? { hand: focus.hand } : {}),
+    ...(!actualCombo && focus.hand ? { hand: focus.hand } : {}),
   }).data;
   if (
-    ack.viewRevision !== request.revision ||
+    // The embedded runtime publishes the rendered revision after its
+    // authenticated reread. A detached caller must instead prove the issue
+    // revision in its ACK. Never accept either revision interchangeably.
+    (issuedRevision===undefined ? ack.viewRevision !== request.revision :
+      issuedRevision!==request.revision || ack.viewRevision!==fresh.revision) ||
     fresh.revision === request.revision ||
     focus.studyId !== request.input.studyId ||
     !same(focus.path, request.input.path) ||

@@ -6,6 +6,8 @@ import { comboKey } from "../../../src/modules/analysis/workbench-data.ts";
 import { hiddenValues } from "../coach-value-policy.ts";
 import { position, samePosition, type Position } from "../small-model-position.ts";
 import { WorkflowError } from "./model.ts";
+import { sameImmutable } from "../turn-recovery.ts";
+import { openingRequest, openingStatus } from "./presentation.ts";
 import { permitsNavigation } from "./planner.ts";
 import { active, type WorkflowHost } from "./reads.ts";
 import type { Lesson, WorkflowPlan } from "./protocol.ts";
@@ -24,8 +26,14 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
     policy.eq.access !== "on-demand"
   )
     return "unconfirmed";
+  const requested = lesson.displays
+    .map((_, i) => openingRequest(lesson, i, true, host.sameTarget()))
+    .find((req) => req && plan.show!.includes(req.input.panel));
+  // A desktop attempt must have a live object from the current teaching
+  // service. An unbound/deserialized lesson cannot navigate.
+  if (host.issued && !requested) return "unconfirmed";
   const kind = plan.show.find((k) => lesson.displays.some((d) => d.kind === k && d.factIds.length));
-  const panel = presentationPanel.safeParse(kind).data;
+  const panel = requested?.input.panel ?? presentationPanel.safeParse(kind).data;
   if (!panel) return "unconfirmed";
   const { studyId, path, seat } = p.id;
   const subject = plan.subjects?.find(
@@ -36,13 +44,27 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
   const hand = handClass.safeParse(subject).data ?? (subject === "class" ? p.focus?.hand : undefined);
   const specific = panel === "ev" || panel === "lineage" || panel === "strategy";
   const selection = hand && panel !== "ev" ? { hand } : { combo: named ?? p.focus?.combo };
-  const target = operations["view.show"].safeParse({
-    studyId,
-    path,
-    panel,
-    ...(panel === "report" ? {} : { seat, ...(specific ? selection : {}) }),
-  });
+  const target = operations["view.show"].safeParse(
+    requested?.input ?? {
+      studyId,
+      path,
+      panel,
+      ...(panel === "report" ? {} : { seat, ...(specific ? selection : {}) }),
+    },
+  );
   if (!target.success || !researchOpAllowed(q, "view.show", target.data)) return "unconfirmed";
+  const input = target.data;
+  if (
+    input.studyId !== studyId ||
+    JSON.stringify(input.path) !== JSON.stringify(path) ||
+    (input.seat !== undefined && input.seat !== seat) ||
+    (input.combo &&
+      ![p.focus?.combo, ...(plan.subjects ?? [])].some(
+        (c) => c && comboKey(c) === comboKey(input.combo!),
+      )) ||
+    (input.hand && ![p.focus?.hand, ...(plan.subjects ?? [])].includes(input.hand) && subject !== "class")
+  )
+    return "unconfirmed";
   active(host);
   if (!budget.countSemantic()) return "unconfirmed";
   const end = host.latency.begin("tool", "view.show");
@@ -71,6 +93,27 @@ export async function present(host: WorkflowHost, p: Position, plan: WorkflowPla
       (target.data.hand && target.data.hand !== focus.hand)
     )
       throw new WorkflowError("stale");
+    if (host.issued && panel !== "report") {
+      const issued = host.issued();
+      // Use the independently issued proof, never values copied from the
+      // renderer. The host may have materialized the same deferred policy.
+      if (
+        !requested ||
+        !issued ||
+        !sameImmutable(issued.proof.identity, requested.proof.identity) ||
+        issued.proof.panel !== requested.proof.panel ||
+        issued.proof.hand !== requested.proof.hand ||
+        comboKey(issued.proof.combo ?? "") !== comboKey(requested.proof.combo ?? "") ||
+        openingStatus(
+          { ...requested, proof: issued.proof },
+          issued.id,
+          issued.ack,
+          data.screen,
+          issued.issuedRevision,
+        ) !== "rendered"
+      )
+        throw new WorkflowError("stale");
+    }
     budget.verified("view.show");
     end("ok");
     return panel === "report" ? "unconfirmed" : "shown";
