@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>混合策略中的频率与行动 EV · AskSolver</title>
+<meta name="description" content="区分单个组合的过牌频率、全范围下注比例与行动 EV，用同一张 A♣ 转牌复查三个读数。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="混合策略中的频率与行动 EV · AskSolver"><meta property="og:description" content="区分单个组合的过牌频率、全范围下注比例与行动 EV，用同一张 A♣ 转牌复查三个读数。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/mixed-strategies/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="混合策略中的频率与行动 EV · AskSolver"><meta name="twitter:description" content="区分单个组合的过牌频率、全范围下注比例与行动 EV，用同一张 A♣ 转牌复查三个读数。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"很少下注，意味着下注代价很大吗？","item":"https://tyrant-yun.github.io/AskSolver/mixed-strategies/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"很少下注，意味着下注代价很大吗？","url":"https://tyrant-yun.github.io/AskSolver/mixed-strategies/","inLanguage":"zh-Hans","description":"区分单个组合的过牌频率、全范围下注比例与行动 EV，用同一张 A♣ 转牌复查三个读数。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"很少下注，意味着下注代价很大吗？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/mixed-strategies/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://tyrant-yun.github.io/AskSolver/sandbox/","https://tyrant-yun.github.io/AskSolver/quick-start/"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/mixed-strategies/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">读解与复盘</div>
+  <h1>很少下注，意味着下注代价很大吗？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>7♠7♥ 在 A♣ 转牌上的过牌频率为 83.36%。选择 40% 底池下注，与过牌的 EV 相差 0.025 bb。频率回答策略怎样分配行动，EV 差值才衡量这两个选择相隔多远。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">先定住决策点</a><a href="#part-2">确认分母</a><a href="#part-3">再换一张转牌</a></nav></aside>
+  <article><section id="part-1"><h2>先定住决策点</h2><p>双人 3-bet 底池，翻牌 Q♠ 8♥ 4♦，底池 20 bb，后手 90 bb。BB 下注 33% 底池，BTN 跟注。发出 A♣ 后，停在 BB 第一次行动之前。再点过牌，就已经到了另一个节点。</p><figure class="read-table"><table>
+<caption>7♠7♥ · Q♠ 8♥ 4♦ A♣ · v0.5.3</caption><thead><tr><th scope="col">行动</th><th scope="col">EV</th></tr></thead>
+<tbody><tr><th scope="row">过牌</th><td>3.886 bb</td></tr><tr><th scope="row">下注 40% 底池</th><td>3.861 bb</td></tr></tbody></table></figure><a class="read-action" href="../sandbox/?case=astra&amp;node=1-1-ac&amp;combo=7s7h">核对原始频率与 EV <span aria-hidden="true">↗</span></a></section>
+<section id="part-2"><h2>确认分母</h2><p>这里 BB 全范围下注频率是 66.31%。它汇总到达这里的相容组合，计入各自权重与阻断。7♠7♥ 的过牌频率只看这一组牌的行动。两个数字的分母不同，不能加起来。</p></section>
+<section id="part-3"><h2>再换一张转牌</h2><p>回到发转牌前，分别选 2♣ 和 K♣。每次先记全范围下注比例，再比较同一组合的行动 EV。只要某个组合被公共牌阻断，就将它记为不可用。频率接近零与没有合法组合是两种情况。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="../sandbox/">公开示例牌局</a></li><li><a href="../quick-start/">复现双方输入</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../equity-vs-ev/">四成权益，跟注为什么亏？ →</a><a href="../quick-start/">复现一手 HU 3-bet 底池 →</a><a href="../node-locking/">如果对手少诈唬，对九还该跟吗？ →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

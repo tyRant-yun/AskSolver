@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTX 4060 的 8 GB 显存够跑扑克求解器吗？ · AskSolver</title>
+<meta name="description" content="用 2,348,076 个公开节点的同一棵树对比 FP32、河牌 binary16 与 DCFR 自动布局。解释 GPU 缓冲区、显存余量和预检的区别。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/gpu-memory/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="RTX 4060 的 8 GB 显存够跑扑克求解器吗？ · AskSolver"><meta property="og:description" content="用 2,348,076 个公开节点的同一棵树对比 FP32、河牌 binary16 与 DCFR 自动布局。解释 GPU 缓冲区、显存余量和预检的区别。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/gpu-memory/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="RTX 4060 的 8 GB 显存够跑扑克求解器吗？ · AskSolver"><meta name="twitter:description" content="用 2,348,076 个公开节点的同一棵树对比 FP32、河牌 binary16 与 DCFR 自动布局。解释 GPU 缓冲区、显存余量和预检的区别。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"8 GB 显存，能放下多大的翻牌树？","item":"https://tyrant-yun.github.io/AskSolver/gpu-memory/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"8 GB 显存，能放下多大的翻牌树？","url":"https://tyrant-yun.github.io/AskSolver/gpu-memory/","inLanguage":"zh-Hans","description":"用 2,348,076 个公开节点的同一棵树对比 FP32、河牌 binary16 与 DCFR 自动布局。解释 GPU 缓冲区、显存余量和预检的区别。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"8 GB 显存，能放下多大的翻牌树？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/gpu-memory/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/scripts/site/reproduce-memory.py","https://github.com/tyRant-yun/AskSolver-Core/blob/0b40e76c96f025662b3861d43e2572e0080f4d56/cuda/worker/worker.py","https://github.com/tyRant-yun/AskSolver-Core/blob/5ea7da55b22f8fcb798d9fd50eca5e739417bb5f/cuda/worker/game.py"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/gpu-memory/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">性能与硬件</div>
+  <h1>8 GB 显存，能放下多大的翻牌树？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>以 RTX 4060 这类 8 GB 显卡为例，同一棵树可以在一种布局下通过预检，在另一种布局下超出预算。先看计算所需的缓冲区，再算运行时余量。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">固定输入</a><a href="#part-2">把数字代入预算</a><a href="#part-3">能推断什么</a><a href="#part-4">实际预检失败后</a></nav></aside>
+  <article><section id="part-1"><h2>固定输入</h2><p>合成测试采用 8♥ 7♦ 2♣，底池 20 bb，有效后手 90 bb，双方分别有 671 和 451 个组合。三条街共 2,348,076 个公开节点。以下为两份指定 Core 源码的预检估算，单位 GiB，1 GiB 为 2³⁰ 字节。</p><figure class="read-table"><table>
+<caption>预估 GPU 缓冲区</caption><thead><tr><th scope="col">布局</th><th scope="col">字节</th><th scope="col">GiB</th></tr></thead>
+<tbody><tr><th scope="row">FP32</th><td>9,081,755,236</td><td>8.458</td></tr><tr><th scope="row">River binary16</th><td>6,930,578,208</td><td>6.455</td></tr><tr><th scope="row">DCFR · Auto v2</th><td>4,645,962,116</td><td>4.327</td></tr></tbody></table></figure></section>
+<section id="part-2"><h2>把数字代入预算</h2><p>假设扣除设备预留后的可用预算为 5.378 GiB。三种配置还需各自加上 0.375 GiB 运行开销。自动布局合计约 4.702 GiB，能通过这道检查。若把上限设为 4 GiB，连这种布局也会被拒绝。</p><fieldset class="read-budget"><legend>切换有效预算，比较预计需求</legend>
+<input id="b0" type="radio" name="budget"><label for="b0">4 GiB</label><input id="b1" type="radio" name="budget" checked><label for="b1">5.378 GiB</label><input id="b2" type="radio" name="budget"><label for="b2">8 GiB</label>
+<div class="result-0"><div class="read-meter"><div><b>FP32</b> 8.833 GiB</div><span>超预算</span><meter min="0" max="10" value="8.833043668419123" aria-label="FP32 GiB"></meter></div><div class="read-meter"><div><b>River binary16</b> 6.830 GiB</div><span>超预算</span><meter min="0" max="10" value="6.829603940248489" aria-label="River binary16 GiB"></meter></div><div class="read-meter"><div><b>DCFR · Auto v2</b> 4.702 GiB</div><span>超预算</span><meter min="0" max="10" value="4.7018893994390965" aria-label="DCFR · Auto v2 GiB"></meter></div></div><div class="result-1"><div class="read-meter"><div><b>FP32</b> 8.833 GiB</div><span>超预算</span><meter min="0" max="10" value="8.833043668419123" aria-label="FP32 GiB"></meter></div><div class="read-meter"><div><b>River binary16</b> 6.830 GiB</div><span>超预算</span><meter min="0" max="10" value="6.829603940248489" aria-label="River binary16 GiB"></meter></div><div class="read-meter fits"><div><b>DCFR · Auto v2</b> 4.702 GiB</div><span>预算内</span><meter min="0" max="10" value="4.7018893994390965" aria-label="DCFR · Auto v2 GiB"></meter></div></div><div class="result-2"><div class="read-meter"><div><b>FP32</b> 8.833 GiB</div><span>超预算</span><meter min="0" max="10" value="8.833043668419123" aria-label="FP32 GiB"></meter></div><div class="read-meter fits"><div><b>River binary16</b> 6.830 GiB</div><span>预算内</span><meter min="0" max="10" value="6.829603940248489" aria-label="River binary16 GiB"></meter></div><div class="read-meter fits"><div><b>DCFR · Auto v2</b> 4.702 GiB</div><span>预算内</span><meter min="0" max="10" value="4.7018893994390965" aria-label="DCFR · Auto v2 GiB"></meter></div></div>
+<small>三项都含 384 MiB 运行开销，条长按 10 GiB 标尺绘制。仅演示容量计算，未读取你的设备。</small></fieldset></section>
+<section id="part-3"><h2>能推断什么</h2><p>标准布局的 FP32 双表本身需要 8,665,655,152 字节，另有临时区、映射和描述符。旧 binary16 只压缩河牌平均策略。自动布局同时改变了算法和编码。这里只验证容量，没在这棵大树上跑完整求解，不能用它承诺耗时、精度或下载版一定能运行。</p></section>
+<section id="part-4"><h2>实际预检失败后</h2><p>先核对驱动、局面和版本支持，再检查其他程序的显存占用。若要保留完全相同的问题，可以手动选择支持该输入的 CPU 路径。若减少尺度或修改范围，请新建研究并重新预检。链接中的源码实验只用于复核数据，桌面选项以实际版本为准。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/scripts/site/reproduce-memory.py">复算表中数据 · Python</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/0b40e76c96f025662b3861d43e2572e0080f4d56/cuda/worker/worker.py">Core · 0b40e76</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/5ea7da55b22f8fcb798d9fd50eca5e739417bb5f/cuda/worker/game.py">Core · 5ea7da5</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../cpu-vs-gpu/">第一手牌该用 CPU 还是 GPU？ →</a><a href="../study-gpu-benchmark/">如何读 GPU 基准数据 →</a><a href="../performance/">CPU 保存与首查实测 →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

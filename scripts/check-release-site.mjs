@@ -6,6 +6,7 @@ import { nativeSandboxFiles } from "./site/native-sandbox-assets.mjs";
 import { benchmarkLinks } from "./site/performance.mjs";
 import { slugs } from "./site/guides.mjs";
 import { withdrawn } from "./site/withdrawal.mjs";
+import { readingExternals } from "./site/reading.mjs";
 import { studySlugs } from "./site/study-guides.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync, existsSync } from "node:fs";
@@ -202,6 +203,7 @@ for (const language of ["", "en/"]) {
         assert(
           url.href === repo || [repo + "-Core", repo + "-Bot"].includes(url.href) ||
             url.href.startsWith(repo + "/") ||
+            (Object.hasOwn(readingExternals, slug) && readingExternals[slug].includes(url.href)) ||
             (slug === "performance/" && benchmarkLinks.includes(url.href)) ||
             (slug === "study-gpu-benchmark/" && ["paper.zh-CN.md", "README.md"].some((name) => url.href === repo + "-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/" + name)),
           ref,

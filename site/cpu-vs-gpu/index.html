@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>德州扑克求解器选 CPU 还是 GPU · AskSolver</title>
+<meta name="description" content="先看起始街、抽水和硬件限制，再对齐精度与计时终点。用 CPU 首查和 GPU W4 两份实验理解计时边界。"><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="德州扑克求解器选 CPU 还是 GPU · AskSolver"><meta property="og:description" content="先看起始街、抽水和硬件限制，再对齐精度与计时终点。用 CPU 首查和 GPU W4 两份实验理解计时边界。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:title" content="德州扑克求解器选 CPU 还是 GPU · AskSolver"><meta name="twitter:description" content="先看起始街、抽水和硬件限制，再对齐精度与计时终点。用 CPU 首查和 GPU W4 两份实验理解计时边界。">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"学习中心","item":"https://tyrant-yun.github.io/AskSolver/learn/"},{"@type":"ListItem","position":3,"name":"第一手牌该用 CPU 还是 GPU？","item":"https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"第一手牌该用 CPU 还是 GPU？","url":"https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/","inLanguage":"zh-Hans","description":"先看起始街、抽水和硬件限制，再对齐精度与计时终点。用 CPU 首查和 GPU W4 两份实验理解计时边界。","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"第一手牌该用 CPU 还是 GPU？","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md","https://github.com/tyRant-yun/AskSolver-Core/blob/1b76258357e59e7d560677fc1330608f7188faec/benchmarks/flop_save/README.md","https://github.com/tyRant-yun/AskSolver-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/paper.zh-CN.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">跳至正文</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="主导航">
+  <a class="read-brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">学习中心</a>
+  <a href="../en/cpu-vs-gpu/" lang="en" hreflang="en">English</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">性能与硬件</div>
+  <h1>第一手牌该用 CPU 还是 GPU？</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>初次复盘可以先用 CPU 构建最小的完整研究。准备从翻牌开始、输入符合 GPU Beta 条件时，再比较两条路径花了多久才真正读到策略。</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="本页目录"><b>本页目录</b><a href="#part-1">先确认后端能够接收输入</a><a href="#part-2">把计时终点放在第一次查询</a><a href="#part-3">做一次公平的本机对照</a><a href="#part-4">哪些数字不能相除</a></nav></aside>
+  <article><section id="part-1"><h2>先确认后端能够接收输入</h2><p>CPU 支持从翻牌、转牌或河牌开始。GPU Beta 需要兼容的 NVIDIA 硬件和驱动，适用于受支持的单挑、无抽水、等有效筹码翻牌局面。通过显存预检后，还要核对磁盘、内存和保存方式。</p></section>
+<section id="part-2"><h2>把计时终点放在第一次查询</h2><p>一次 CPU 3-bet 实验中，首次查到策略从 15.651 秒缩短到 2.401 秒。单看保存，耗时从 13.871 秒缩到 0.661 秒。这里主要改善的是写入阶段。换显卡无法直接解释这样的变化。</p><figure class="read-table"><table>
+<caption>同一 CPU 实验 · 单次引擎计时</caption><thead><tr><th scope="col">阶段</th><th scope="col">原流程</th><th scope="col">快速保存</th></tr></thead>
+<tbody><tr><th scope="row">仅保存</th><td>13.871 s</td><td>0.661 s</td></tr><tr><th scope="row">派发至首查</th><td>15.651 s</td><td>2.401 s</td></tr></tbody></table></figure><a class="read-action" href="../performance/">查看计时条件 <span aria-hidden="true">↗</span></a></section>
+<section id="part-3"><h2>做一次公平的本机对照</h2><p>固定双方范围、下注树、精度目标和存档模式。分开记录建树、训练、独立复核、写盘、重开与首查时间。GPU 串行测试，冷启动和热启动分开。任何一端无法复现同样条件，就把两份记录分别报告。</p></section>
+<section id="part-4"><h2>哪些数字不能相除</h2><p>CPU 保存实验与 GPU W4 研究使用了不同任务和质量约束，无法据此计算 CPU 对 GPU 的加速比。若目标是每晚复盘多手牌，还应另记第二次打开已有解需要多久。</p></section>
+  <section class="read-sources"><h2>资料与复核</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">桌面使用手册</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/1b76258357e59e7d560677fc1330608f7188faec/benchmarks/flop_save/README.md">CPU 保存实测</a></li><li><a href="https://github.com/tyRant-yun/AskSolver-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/paper.zh-CN.md">GPU W4 原始论文</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="接着读"><b>接着读</b>
+<a href="../study-gpu-benchmark/">如何读 GPU 基准数据 →</a><a href="../performance/">CPU 保存与首查实测 →</a><a href="../gpu-memory/">8 GB 显存，能放下多大的翻牌树？ →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · 仅供离桌研究</span>
+<a href="../about/">产品与使用边界</a> <a href="../windows/">安装与校验</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

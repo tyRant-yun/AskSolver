@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to read a mixed poker strategy · AskSolver</title>
+<meta name="description" content="Read a combo’s check frequency, a range’s overall bet frequency and the difference in action EV at the same turn node."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="How to read a mixed poker strategy · AskSolver"><meta property="og:description" content="Read a combo’s check frequency, a range’s overall bet frequency and the difference in action EV at the same turn node."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="How to read a mixed poker strategy · AskSolver"><meta name="twitter:description" content="Read a combo’s check frequency, a range’s overall bet frequency and the difference in action EV at the same turn node.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"How much does a low-frequency bet cost?","item":"https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"How much does a low-frequency bet cost?","url":"https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/","inLanguage":"en","description":"Read a combo’s check frequency, a range’s overall bet frequency and the difference in action EV at the same turn node.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"How much does a low-frequency bet cost?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://tyrant-yun.github.io/AskSolver/en/sandbox/","https://tyrant-yun.github.io/AskSolver/en/quick-start/"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../mixed-strategies/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Read a solution</div>
+  <h1>How much does a low-frequency bet cost?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>On the A♣ turn, 7♠7♥ checks 83.36% of the time. Betting 40% pot is 0.025 bb behind checking. Frequency tells you how the strategy allocates actions. The EV gap measures what separates those actions.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Fix the decision</a><a href="#part-2">Check the denominator</a><a href="#part-3">Change one public card</a></nav></aside>
+  <article><section id="part-1"><h2>Fix the decision</h2><p>Start from Q♠ 8♥ 4♦ in a heads-up 3-bet pot, 20 bb in the pot and 90 bb behind. BB bets 33% pot and BTN calls. Deal A♣ and stop before BB acts. Checking would take you to a different decision.</p><figure class="read-table"><table>
+<caption>7♠7♥ · Q♠ 8♥ 4♦ A♣ · v0.5.3</caption><thead><tr><th scope="col">Action</th><th scope="col">EV</th></tr></thead>
+<tbody><tr><th scope="row">Check</th><td>3.886 bb</td></tr><tr><th scope="row">Bet 40% pot</th><td>3.861 bb</td></tr></tbody></table></figure><a class="read-action" href="../sandbox/?case=astra&amp;node=1-1-ac&amp;combo=7s7h">Inspect the action values <span aria-hidden="true">↗</span></a></section>
+<section id="part-2"><h2>Check the denominator</h2><p>BB bets 66.31% across the range here. That figure weights compatible combos reaching this decision, accounting for card removal. The check frequency for 7♠7♥ conditions on those exact cards. The two percentages have different denominators.</p></section>
+<section id="part-3"><h2>Change one public card</h2><p>Go back to the deal and choose 2♣, then K♣. For each card record the range bet frequency before comparing the same combo’s action EVs. Mark a blocked combo as unavailable. A legal combo with near-zero frequency is a different observation.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="../sandbox/">Public study</a></li><li><a href="../quick-start/">Both input ranges</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../equity-vs-ev/">Why can a call lose money with 40% equity? →</a><a href="../quick-start/">Recreate the 3-bet study →</a><a href="../node-locking/">Would pocket nines still call against fewer bluffs? →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

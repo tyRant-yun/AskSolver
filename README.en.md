@@ -19,6 +19,8 @@ Open-source heads-up postflop solver and AI coach. Define your ranges and bettin
 
 *Actual desktop capture from a pre-release 0.5.0 candidate, not a mockup.* [Case and original inputs](docs/examples/0.5-studies.md) · [54-second film · From KJ by suit to calling with pocket nines](https://tyrant-yun.github.io/AskSolver/en/#film)
 
+[Learning center](https://tyrant-yun.github.io/AskSolver/en/learn/) · [Local solving vs. lookup](https://tyrant-yun.github.io/AskSolver/en/local-vs-library/) · [Will a solve fit in 8 GB of VRAM?](https://tyrant-yun.github.io/AskSolver/en/gpu-memory/) · [Read-only MCP setup](https://tyrant-yun.github.io/AskSolver/en/mcp/)
+
 ## Why AskSolver?
 
 A solver gives you bet frequencies and EV. A poker player often has a different question:

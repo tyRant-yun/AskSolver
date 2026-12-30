@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poker node locking with a river control study · AskSolver</title>
+<meta name="description" content="Design a controlled river node lock. Separate combo constraints, aggregate frequencies and fixed-policy responses, then inspect the derived study."><meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/node-locking/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/node-locking/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/node-locking/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/node-locking/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AskSolver">
+<meta property="og:title" content="Poker node locking with a river control study · AskSolver"><meta property="og:description" content="Design a controlled river node lock. Separate combo constraints, aggregate frequencies and fixed-policy responses, then inspect the derived study."><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/node-locking/">
+<meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AskSolver"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394"><meta name="twitter:title" content="Poker node locking with a river control study · AskSolver"><meta name="twitter:description" content="Design a controlled river node lock. Separate combo constraints, aggregate frequencies and fixed-policy responses, then inspect the derived study.">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.03a8edc14e114ca9.css">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Learning center","item":"https://tyrant-yun.github.io/AskSolver/en/learn/"},{"@type":"ListItem","position":3,"name":"Would pocket nines still call against fewer bluffs?","item":"https://tyrant-yun.github.io/AskSolver/en/node-locking/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","name":"Would pocket nines still call against fewer bluffs?","url":"https://tyrant-yun.github.io/AskSolver/en/node-locking/","inLanguage":"en","description":"Design a controlled river node lock. Separate combo constraints, aggregate frequencies and fixed-policy responses, then inspect the derived study.","about":{"@id":"https://tyrant-yun.github.io/AskSolver/#software","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/"},"headline":"Would pocket nines still call against fewer bluffs?","mainEntityOfPage":"https://tyrant-yun.github.io/AskSolver/en/node-locking/","image":"https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394","datePublished":"2026-12-30","author":{"@type":"Organization","name":"AskSolver","url":"https://github.com/tyRant-yun/AskSolver"},"citation":["https://github.com/tyRant-yun/AskSolver/blob/main/docs/examples/postflop-window-lock.md","https://github.com/tyRant-yun/AskSolver/blob/main/docs/research/paired-node-lock.md","https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md"]}</script>
+</head>
+<body class="reading-site">
+<a class="read-skip" href="#content">Skip to content</a>
+<div class="read-width">
+<nav class="read-nav" aria-label="Main">
+  <a class="read-brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="32" height="32">AskSolver</a>
+  <a href="../learn/">Learning center</a>
+  <a href="../../node-locking/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+</nav>
+<main id="content">
+
+<div class="read-intro">
+  <div class="read-kicker">Read a solution</div>
+  <h1>Would pocket nines still call against fewer bluffs?</h1>
+<div class="read-byline">AskSolver · <time datetime="2026-12-30">2026-12-30</time></div>
+  <p>Turn “this opponent bluffs too little” into a testable assumption. Start from a desktop study with a reconstructable river, keep the baseline intact and compare calling with folding at the same decision.</p>
+
+</div>
+<div class="read-columns">
+  <aside><nav aria-label="On this page"><b>On this page</b><a href="#part-1">Specify the affected combos</a><a href="#part-2">Distinguish two experiments</a><a href="#part-3">Check which result you received</a><a href="#part-4">Return to the call</a></nav></aside>
+  <article><section id="part-1"><h2>Specify the affected combos</h2><p>Suppose KJ misses a draw on a river where the opponent can check or jam. Verify the suits, reach weights and original bet mix. A 50% check, 50% jam lock reduces the jam frequency of a combo only if it originally jammed more than half the time.</p></section>
+<section id="part-2"><h2>Distinguish two experiments</h2><p>With a partial lock, the remaining legal actions can redistribute. A best response to a fixed opponent requires the rest of their policy to be fixed too. Record the experiment type, weights and scope of adaptation.</p><figure class="read-table"><table>
+<caption>Experiment record</caption><thead><tr><th scope="col">Baseline</th><th scope="col">Variant</th></tr></thead>
+<tbody><tr><th scope="row">Study ID and action path</th><td>Keep path and actor fixed</td></tr><tr><th scope="row">Original KJ mix by suit</th><td>Specify reachable combos and target mix</td></tr><tr><th scope="row">Call EV minus fold EV for nines</th><td>Use identical cards and units</td></tr></tbody></table></figure></section>
+<section id="part-3"><h2>Check which result you received</h2><p>Preview the constraint first. A regular river lock can create a derived study. Bounded CPU windows and paired experiments have their own admission rules and outputs. A paired report cannot stand in for a full saved solution. If reach is zero, an action is forced or preflight fails, keep the reason and revise the experiment.</p></section>
+<section id="part-4"><h2>Return to the call</h2><p>Compare call EV, fold EV and original reach for the exact pair of nines. A sign change in the gap suggests the preferred action may change under this assumption. Establishing that a real opponent behaves this way takes separate observations.</p></section>
+  <section class="read-sources"><h2>Sources and checks</h2><ul><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/examples/postflop-window-lock.md">Bounded CPU node locks</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research/paired-node-lock.md">Paired experiments</a></li><li><a href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md">CLI and MCP guide</a></li></ul></section></article>
+</div>
+<nav class="read-next" aria-label="Read next"><b>Read next</b>
+<a href="../ai-poker-analysis/">How can you check an AI hand review? →</a><a href="../equity-vs-ev/">Why can a call lose money with 40% equity? →</a><a href="../strategy-library/">Could you reproduce this study next month? →</a></nav>
+</main>
+<div class="read-end"><span>AskSolver · Off-table study only</span>
+<a href="../about/">Product facts</a> <a href="../windows/">Install and verify</a> <a href="https://github.com/tyRant-yun/AskSolver">GitHub ↗</a></div>
+</div>
+</body></html>

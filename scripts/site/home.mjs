@@ -69,10 +69,10 @@ function nativeHero(en,t,media){
 }
 function capabilities(t){
  const cards=[
- ["01",t("本地求解","Local solving"),t("CPU 与受支持的 NVIDIA GPU；在自己的电脑完成解算。","CPU and supported NVIDIA GPU solving on your own computer."),"windows/"],
+ ["01",t("本地求解","Local solving"),t("CPU 与受支持的 NVIDIA GPU；在自己的电脑完成解算。","CPU and supported NVIDIA GPU solving on your own computer."),"cpu-vs-gpu/"],
  ["02",t("范围工作室","Range Studio"),t("构造并调整翻前范围，为翻后分析建模。","Build and edit preflop ranges for postflop studies."),"quick-start/"],
  ["03",t("策略与行动线","Strategy & action paths"),t("按花色组合检查频率、EV、权益，并逐张比较转牌策略。","Inspect combo frequencies, EV and equity, then compare turn cards."),"sandbox/?case=astra"],
- ["04",t("锁点与对手偏离","Node locking"),t("在桌面版锁定行动频率，另存实验并比较策略变化。","Lock action frequencies and compare a separate experiment on desktop."),"windows/"],
+ ["04",t("锁点与对手偏离","Node locking"),t("在桌面版锁定行动频率，另存实验并比较策略变化。","Lock action frequencies and compare a separate experiment on desktop."),"node-locking/"],
  ["05",t("AI 教练","AI coach"),t("根据求解证据解释策略；桌面内置或通过 CLI/MCP 接入。","Discuss solver evidence in the built-in coach or through CLI/MCP."),"#guide"],
  ["06",t("练习与复盘","Practice & review"),t("从桌面练习的一次决策回到研究，重新审视牌局。","Revisit a desktop practice decision in the Research workbench."),"#film"],
  ];
@@ -99,7 +99,7 @@ function intro(t) {
  <div class="chapter-row" id="case"><div class="chapter-copy"><span class="index-no">02</span><div>
  <h3>${t("明明有四成权益，为什么还要弃？","Why fold with 40% equity?")}</h3>
  <p>${t("转牌过牌后，BTN 打满池。跟完还有一轮行动。换成 9♦9♠，看看跟注和弃牌还差多少。","BB checks and BTN bets pot. There is still a river to play. Switch to 9♦9♠ and compare calling with folding.")}</p>
- ${more("sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9d9s", t("对照 77 和 99","Compare 77 and 99"))}
+ ${more("sandbox/?case=astra&amp;node=1-1-ac-0-2&amp;combo=7s7h&amp;compare=9d9s", t("对照 77 和 99","Compare 77 and 99"))}　${more("equity-vs-ev/", t("拆解跟注 EV","Read call EV"))}
  </div></div>
  <div class="comparison-tease"><div>${["Qs","8h","4d","Ac"].map(cardHtml).join("")}</div>
  <p>40.84% <span>→</span> −1.85 bb</p>
@@ -129,12 +129,12 @@ export function renderHome(en) {
     media = root + "media/",
     loc = base + (en ? "en/" : "");
   const title = t(
-    "AskSolver｜开源德州扑克翻后求解器与策略研究台",
-    "AskSolver | Open-source postflop poker solver",
+    "AskSolver｜免费开源的德州扑克翻后求解器与 AI 复盘",
+    "AskSolver | Free open-source postflop poker solver for Windows",
   );
   const desc = t(
-    "下载本地德州扑克 GTO 求解器，或在线比较同一手牌的组合、下注频率和行动 EV，从翻牌走到转牌。",
-    "Download the free desktop poker solver or explore a HU 3-bet pot online. Compare suits, action EV and 49 turns.",
+    "在 Windows 本地求解双人德州扑克翻后策略，自定义范围和下注树，用 AI 核对行动 EV。在线体验一手预计算的 3-bet 底池，无需安装。",
+    "Solve heads-up Hold’em spots locally on Windows. Set ranges and bet sizes, inspect EV with an AI coach, or explore a precomputed hand in your browser.",
   );
   const nav = [
     ["features", t("案例", "Studies")],
@@ -145,8 +145,11 @@ export function renderHome(en) {
   const schema = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
+    "@id": base + "#software",
     name: "AskSolver",
     url: loc,
+    mainEntityOfPage: loc,
+    license: repo + "/blob/main/LICENSE-SCOPE.md",
     description: desc,
     operatingSystem: r.platform,
     applicationCategory: "EducationalApplication",
@@ -182,6 +185,8 @@ export function renderHome(en) {
     ),
     inLanguage: "zh-CN",
     duration: "PT54S",
+    // First Pages upload of this film (7733f4f), independent of future installers.
+    uploadDate: "2026-12-29T17:32:57+08:00",
     thumbnailUrl: base + "media/ranges.jpg",
     contentUrl: base + "media/ranges.mp4",
   };
@@ -199,14 +204,14 @@ ${metadata(en, "", title, desc)}
 <a class="skip" href="#overview">${t("跳至主要内容", "Skip to content")}</a>
 <header class="as-header"><div class="wrap head-row">
 ${brand(media, "#top")}
-<nav id="nav" aria-label="${t("主导航", "Main menu")}">${nav.map(([k, x]) => `<a href="#${k}">${x}</a>`).join("")}<a href="quick-start/">${t("使用指南", "Quick start")}</a><a class="nav-github" href="${repo}">GitHub ${arrow}</a></nav>
+<nav id="nav" aria-label="${t("主导航", "Main menu")}">${nav.map(([k, x]) => `<a href="#${k}">${x}</a>`).join("")}<a href="learn/">${t("学习中心", "Learn")}</a><a class="nav-github" href="${repo}">GitHub ${arrow}</a></nav>
 ${locale(en, en ? "../" : "en/")}<button aria-expanded="false" aria-label="${t("菜单", "Menu")}" aria-controls="nav" id="menu"><span></span><span></span></button></div></header>
 <main>
 <section class="wrap hero" id="overview">
 <div class="hero-copy">
 <p class="kicker"><i></i>${t("免费 · 开源 · 本地运行", "Free · Open source · Local")}</p>
 <h1>${t("从策略，<br>到<span>理解</span>。", "Solve it.<br>Understand<br><span>why.</span>")}</h1>
-<p class="lead">${t("开源、本地运行的德州扑克翻后求解器与 AI 教练。从建立范围到研究策略，再用真实的求解证据理解每个决策。", "An open-source local postflop poker solver and AI coach. Build your ranges, study strategies and understand each decision with real solver evidence.")}</p>
+<p class="lead">${t("在本机研究双人德州扑克翻后策略。自己设定范围和下注尺度，再让 AI 对照求解结果解释每个决策。", "A local solver for heads-up Hold’em. Set ranges and bet sizes, then ask an AI coach to explain a decision using the actual solution.")}</p>
 <div class="hero-actions">
 ${withdrawn ? `<a class="home-primary" href="windows/">${withdrawal(t).status}</a>` : `<a class="home-primary" href="${download}">${iconWin} ${t("下载桌面版", "Download desktop")}</a>`}
 <a class="home-secondary" href="${repo}"><span aria-hidden="true">★</span> GitHub Star</a>
@@ -226,14 +231,14 @@ ${intro(t)}
 <div><blockquote>${t("“我过牌，他打满池。我的 77 有四成权益，怎么跟了还亏？”","“I checked and he bet pot. Why does calling lose money with 40% equity?”")}</blockquote>
 <p>${t("查解、预检和 CPU 求解都可离线完成。可选用内置助手或通过 Skill、CLI、MCP 连接自己的 Agent。先授予只读访问，核对局面和来源后再决定是否授权计算。", "Inspect a study, run preflight and solve on CPU offline. Optionally connect the built-in coach or your own agent through the skill, CLI or MCP. Start with read access. Verify the spot and evidence before granting compute access.")}</p>
 <p class="caption">${t("连接在线模型时，问题及所选上下文会发往配置的服务商。AI API 费用由服务商另计。", "Online models receive your question and selected context. AI API fees are billed separately by your provider.")}</p>
-${more(repo + "/blob/main/docs/research-agent.md", t("研究接口文档", "Research interface guide"))}
+${more("ai-poker-analysis/", t("复盘提问示例", "Hand review example"))}　${more("mcp/", t("连接 MCP", "Connect MCP"))}
 ${withdrawn ? "" : `<details><summary>${t("让 Agent 协助安装", "Install with an agent")}</summary>${agentSetup(t)}</details>`}
 </div></section>
 ${install(t)}
 <section class="wrap reading" id="evidence">
 <h2>${t("继续研究", "Further reading")}</h2>
 <div><p>${t("网页开放翻牌与转牌。要设置自己的范围、计算河牌或调用 AI 教练，请使用桌面版。","Explore the flop and turn online. Set custom ranges, solve the river and ask the AI coach on desktop.")}</p>
-<div class="read-links">${more("quick-start/",t("复现牌局","Study setup"))}${more("windows/",t("安装桌面版","Install desktop"))}${more("study-gpu-benchmark/",t("GPU 首查","First GPU query"))}${more("performance/",t("性能实测","Benchmarks"))}</div></div></section>
+<div class="read-links">${more("learn/",t("学习中心","Learn"))}${more("about/",t("产品与边界","Product facts"))}${more("gpu-memory/",t("显存估算","GPU memory"))}${more("quick-start/",t("复现牌局","Study setup"))}${more("windows/",t("安装桌面版","Install desktop"))}${more("study-gpu-benchmark/",t("GPU 首查","First GPU query"))}${more("performance/",t("性能实测","Benchmarks"))}</div></div></section>
 </main>
 <footer class="bottom"><div class="wrap">${brand(media, "#top")}<div><a href="${repo}/blob/main/LICENSE">AGPL-3.0</a><a href="${repo}/blob/main/docs/site-release.md">${t("分发记录", "Distribution")}</a><a href="known-issues/">${t("已知问题", "Known issues")}</a><a href="${repo}/issues/new?template=bug.yml">${t("反馈问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("合作", "Collaborate")}</a></div></div></footer>
 </body></html>

@@ -19,6 +19,8 @@
 
 *公开实机采证：0.5.0 正式版发布前的同系列候选包；不是合成效果图。* [案例与原始输入](docs/examples/0.5-studies.md) · [54 秒产品短片 · 从 KJ 的花色到对九的跟注 EV](https://tyrant-yun.github.io/AskSolver/#film)
 
+[学习中心](https://tyrant-yun.github.io/AskSolver/learn/) · [本地求解与在线查库](https://tyrant-yun.github.io/AskSolver/local-vs-library/) · [8 GB 显存能算多大的树？](https://tyrant-yun.github.io/AskSolver/gpu-memory/) · [MCP 只读接入](https://tyrant-yun.github.io/AskSolver/mcp/)
+
 ## 为什么做 AskSolver？
 
 Solver 给出了下注频率和 EV，但学习者真正想问的往往是另一件事：

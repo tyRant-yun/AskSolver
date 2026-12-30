@@ -70,4 +70,134 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/sandbox/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/sandbox/"/>
   </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/about/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/about/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/about/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/about/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/about/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/about/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/about/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/about/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/learn/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/learn/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/learn/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/learn/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/learn/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/learn/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/learn/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/learn/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/choose-a-solver/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/choose-a-solver/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/choose-a-solver/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/local-vs-library/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/local-vs-library/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/local-vs-library/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/local-vs-library/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/local-vs-library/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/asksolver-vs-gto-wizard/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/asksolver-vs-gto-wizard/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/asksolver-vs-gto-wizard/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/asksolver-vs-gto-wizard/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/strategy-library/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/strategy-library/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/strategy-library/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/strategy-library/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/strategy-library/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/strategy-library/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/strategy-library/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/strategy-library/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/equity-vs-ev/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/equity-vs-ev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/equity-vs-ev/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/equity-vs-ev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/equity-vs-ev/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/equity-vs-ev/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/mixed-strategies/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mixed-strategies/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mixed-strategies/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/node-locking/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/node-locking/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/node-locking/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/node-locking/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/node-locking/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/node-locking/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/node-locking/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/node-locking/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/ai-poker-analysis/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/ai-poker-analysis/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/mcp/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mcp/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mcp/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mcp/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/mcp/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/mcp/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/mcp/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/mcp/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/gpu-memory/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/gpu-memory/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/gpu-memory/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/gpu-memory/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/gpu-memory/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/cpu-vs-gpu/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/cpu-vs-gpu/"/>
+  </url>
 </urlset>
