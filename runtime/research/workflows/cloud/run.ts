@@ -343,7 +343,10 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     const suffix =
       (!composed.taught && audit.serviceFailure === "timeout"
         ? "\n\n模型讲解超时，已保留本轮核实的读数。"
-        : "") + (display === "unconfirmed" ? "\n\n未能确认工作台已打开所需页面，读数对应提问时的位置。" : "");
+        : !composed.taught && audit.serviceFailure === "billing"
+          ? "\n\n模型服务返回 HTTP 402，请检查账户额度或计费设置。已保留核实的读数。"
+          : "") +
+      (display === "unconfirmed" ? "\n\n未能确认工作台已打开所需页面，读数对应提问时的位置。" : "");
     const answer = boundPublicAnswer(composed.text, false, suffix);
     if (answer.truncated) budget.markIncomplete("public-text-limit");
     const anchor = captureAnchor(p, host, allFacts().facts, batch, mode, layout);
@@ -382,6 +385,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         timeout: "模型生成研究计划超时。",
         connection: "与模型服务的连接中断。",
         auth: "模型服务拒绝了当前凭据，请检查模型设置。",
+        billing: "模型服务返回 HTTP 402，请检查账户额度或计费设置。",
         rate: "模型服务暂时限流，请稍后再试。",
         server: "模型服务暂时不可用。",
         limit: "研究计划超出了本轮输出上限。",

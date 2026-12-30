@@ -21,6 +21,10 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     notes.push(
       "所有 response 里的弃牌和跟注都是对手的行动。每手的分母是与这手相容的对手权重，全范围的分母是实际下注后的双方联合权重。权重不是组合个数。若要解释换牌差异，先核对相同下注下两手的分子分母，不凭一手断言具体阻断牌。",
     );
+  if (kinds.has("response-contrast"))
+    notes.push(
+      "按用户关心的对手动作选择一条 response-contrast 直接当 lead，分子与分母的解释用 response-denominator。无需再用口头方向、其他行动或席位提示重复答案。",
+    );
   if (kinds.has("paired-policy"))
     notes.push(
       "两个动作的方向和差额已由程序给出。不重述频率方向。换花色时用 distinct 区分两手，共有的牌不能区分它们。",

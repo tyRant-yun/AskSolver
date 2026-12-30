@@ -1389,3 +1389,67 @@ test("the outcome table preserves frequency weighting across actions and avoids 
   assert.ok(thin);
   assert.equal(thin.values[1].net, undefined);
 });
+
+test("the model selects a checked response comparison with one range baseline and no inferred action", () => {
+  const data: Analysis = { scopeKey: "s", status: "ok", facts: [], displays: [], gaps: [] };
+  function branch(id: string, subject: string, fold: number) {
+    const source = { op: "action.response", ref: id.repeat(64), path: "query.action" };
+    const entry = (metric: string, value: number | string, action: string, who: string = subject): Fact => ({
+      id: id + metric + action,
+      metric,
+      value,
+      subject: who,
+      scopeKey: "s",
+      unit: typeof value === "number" ? "pct" : "text",
+      action,
+      source,
+    });
+    data.facts.push(
+      entry("responseBet", "bet-to:132", "bet-to:132", "range"),
+      entry("childResponsePct", 8.373, "fold", "range"),
+      entry("childResponsePct", 91.627, "call", "range"),
+      entry("responseCoveragePct", 100, "bet-to:132"),
+      entry("responsePct", fold, "fold"),
+      entry("responsePct", 100 - fold, "call"),
+    );
+  }
+  branch("a", "4cQh", 8.784688);
+  branch("b", "4cQd", 10.244161);
+  const checked = reconciled(data);
+  assert.equal(checked.facts.filter((f) => f.metric === "childResponsePct").length, 2);
+  const rows = observations(checked, here, { passes: [], previous: false });
+  const leads = rows.filter((r) => r.kind === "response-contrast");
+  assert.equal(leads.length, 2);
+  const use = leads[0].id;
+  const response = compose(
+    { call: "teach", lead: { use }, sections: [{ use: [use], explain: "相容手牌的分母变小了。" }] },
+    rows,
+    checked,
+  );
+  assert.equal(response.taught, true);
+  assert.ok(response.text.startsWith(leads[0].text));
+  assert.match(response.text, /面对Qd4c时比面对Qh4c时高 1.459 个百分点/);
+  assert.equal(response.text.split("10.244%").length, 2);
+  assert.ok(response.text.endsWith("相容手牌的分母变小了。"));
+  assert.doesNotMatch(response.text, /覆盖|跟注/);
+  const opposite = compose(
+    { call: "teach", lead: { use: leads[1].id }, sections: [{ use: [leads[1].id], explain: "分母不同。" }] },
+    rows,
+    checked,
+  );
+  assert.match(opposite.text, /面对Qh4c时比面对Qd4c时高 1.459 个百分点/);
+  data.facts.at(-5)!.value = 9;
+  assert.throws(() => reconciled(data));
+});
+
+test("billing refusal remains a service issue and cannot trigger a planner retry", () =>
+  trial(async ({ ask, sent }) => {
+    const out = await ask([new Response("", { status: 402 }), plan(strategy)]);
+    assert.equal(sent.length, 1);
+    assert.match(out.answer, /402/);
+    assert.equal(out.trace?.budget?.status, "partial");
+    const second = await ask([plan(strategy), new Response("", { status: 402 })]);
+    assert.equal(sent.length, 2);
+    assert.match(second.answer, /402/);
+    assert.match(second.answer, /30%/);
+  }));

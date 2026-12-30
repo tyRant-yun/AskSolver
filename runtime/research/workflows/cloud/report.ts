@@ -21,7 +21,32 @@ const sameReading = (x: number, y: number) => Math.abs(x - y) <= Math.max(0.0000
 export function reconciled(data: Analysis) {
   const seen = new Map<string, number>();
   const facts: Fact[] = [];
+  const byReceipt = new Map(
+    data.facts
+      .filter(
+        (f) => f.source.op === "action.response" && f.metric === "responseBet" && f.action && f.source.ref,
+      )
+      .map((f) => [f.source.ref!, f.action!]),
+  );
   for (const f of data.facts) {
+    // Several holding-specific requests can contain the very same public
+    // child. Its range is independent of the inspected holding. Require
+    // agreement before retaining one copy per bet and child action.
+    if (
+      f.source.op === "action.response" &&
+      (f.metric === "childResponsePct" || f.metric === "responseJointMass") &&
+      f.source.ref &&
+      byReceipt.has(f.source.ref)
+    ) {
+      const key = JSON.stringify(["child", byReceipt.get(f.source.ref), f.metric, f.action, f.unit]);
+      if (typeof f.value !== "number" || f.subject !== "range") throw new WorkflowError("read");
+      const prev = seen.get(key);
+      if (prev != null) {
+        if (!sameReading(prev, f.value)) throw new WorkflowError("stale");
+        continue;
+      }
+      seen.set(key, f.value);
+    }
     if (
       typeof f.value !== "number" ||
       !["evBb", "eqPct", "frequencyPct", "actionEvBb", "actionSizePct", "actionToBb", "sharePct"].includes(
@@ -641,6 +666,52 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
   }
   const responses = facts.filter((f) => f.metric === "responsePct");
   const choices = facts.filter((f) => f.metric === "responseCoveragePct" && f.action);
+  // Offer one verified comparison per response. The teacher selects a
+  // comparison by id. No language matching determines the target action.
+  const publicBets = facts.filter((f) => f.metric === "responseBet" && f.action);
+  const bet = choices[0]?.action;
+  if (
+    bet &&
+    choices.length <= 2 &&
+    choices.every((c) => c.action === bet && Number(c.value) >= 99.99999) &&
+    publicBets.length &&
+    publicBets.every((p) => p.action === bet) &&
+    !data.gaps.length
+  ) {
+    const range = facts.filter((f) => f.metric === "childResponsePct" && f.action);
+    for (const moveRow of range) {
+      const points = choices.flatMap((choice) => {
+        const found = responses.find(
+          (f) =>
+            f.subject === choice.subject && f.source.ref === choice.source.ref && f.action === moveRow.action,
+        );
+        return found ? [{ name: who(choice.subject), value: Number(found.value) }] : [];
+      });
+      if (!points.length || points.length !== choices.length) continue;
+      const whole = { name: "整个下注范围", value: Number(moveRow.value) };
+      const [a, b = whole] = points;
+      const diff = Math.abs(a.value - b.value);
+      const high = a.value > b.value ? a : b;
+      const low = high === a ? b : a;
+      const delta =
+        diff < 1e-7
+          ? "两者相同"
+          : "面对" + high.name + "时比面对" + low.name + "时高 " + decimal(diff) + " 个百分点";
+      include(
+        "response-contrast",
+        "我方" +
+          move(bet, facts) +
+          "后，对手" +
+          move(moveRow.action!, []) +
+          "率为" +
+          [...points, whole].map((entry) => entry.name + " " + pct(entry.value)).join("、") +
+          "。" +
+          delta +
+          "。",
+        false,
+      );
+    }
+  }
   for (const bet of choices) {
     const group = responses.filter((r) => r.subject === bet.subject && r.source.ref === bet.source.ref);
     if (!group.length) continue;

@@ -194,6 +194,30 @@
     padding: 10px;
   }
 }
+/* The assistant has a compact default button height. A source can span
+   multiple lines and must expand its row without covering the next one. */
+#rl-research-assistant .rl-lesson .rl-guided-point {
+  height:auto;
+  max-height:none;
+  min-height:32px;
+  min-width:0;
+  white-space:normal;
+  line-height:1.45;
+}
+#rl-research-assistant .rl-guided-point .rl-guided-origin,
+#rl-research-assistant .rl-guided-point .rl-guided-origin > * {
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+#rl-research-assistant .rl-guided-origin code {font-size:11px;line-height:1.55}
+#rl-research-assistant .rl-guided-point .rl-guided-origin {
+  grid-template-columns:minmax(0,1fr);
+  gap:4px;
+  text-align:left;
+}
 .rl-guided-answer .rl-answer-lead {
   margin-block: 4px 10px;
   text-wrap: pretty;

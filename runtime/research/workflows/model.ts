@@ -39,7 +39,7 @@ export type Audit = {
   facts?: number;
   gaps?: number;
   repaired?:boolean;
-  serviceFailure?: "timeout" | "connection" | "rate" | "auth" | "server" | "limit" | "other";
+  serviceFailure?: "timeout" | "connection" | "rate" | "auth" | "billing" | "server" | "limit" | "other";
   responseIssue?: "json" | "missing" | "tool" | "limit" | "private";
   planIssue?: "format" | "reference" | "subject" | "position" | "scope" | "action" | "street" | "previous";
   planFields?: string[];
@@ -303,6 +303,7 @@ async function transmit(host:HostModel,audit:Audit,endpoint:string,body:string,f
     pending.finish(signal.aborted ? "cancelled" : "error", e?.usage);
     guard();
     audit.serviceFailure = deadline.aborted && !signal.aborted ? "timeout"
+      : e?.httpStatus===402 ? "billing"
       : kind === "provider-rate-limit" ? "rate"
       : kind === "provider-auth" ? "auth"
       : kind === "provider-server" ? "server"
