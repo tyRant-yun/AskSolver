@@ -90,6 +90,7 @@ import { productWorkflows } from "./workflows/bindings.ts";
 import { compileLessonPresentation } from "./workflows/presentation.ts";
 import { runWorkflow } from "./workflows/orchestrator.ts";
 import { runCloud } from "./workflows/cloud/run.ts";
+import { resolveTargets } from "./workflows/cloud/targets.ts";
 import type { Anchor } from "./workflows/cloud/context.ts";
 import type { WorkflowHost } from "./workflows/reads.ts";
 import { auditWorkflow } from "./workflows/model.ts";
@@ -957,6 +958,12 @@ export function embeddedAgent(
     const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const suitTargets=suitNavigation(q);
+    // Only the host compiles physical alternatives from the user's words.
+    // A model cannot opt in by manufacturing a tool name or a different ID.
+    const planningPosition=cloud?position(current,rules,q.focus??undefined):undefined;
+    const named=planningPosition&&!q.selection?resolveTargets(q.question,planningPosition):undefined;
+    const comparedHands=named&&!named.invalid&&named.combos.length
+      ?new Set([...named.combos,named.current].map(c=>keyOf(c)).filter(Boolean)):undefined;
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
@@ -1020,7 +1027,12 @@ export function embeddedAgent(
       // Explicit comparisons, dealt lines and defense reads have separate scopes.
       const handRead = name === "combo.inspect" || name === "combo.contributions";
       const parentRead = name === "node.inspect" || name === "range.report";
-      if (handConflict && (handRead || parentRead || (lane && !bothRanges && !crossComparison)))
+      const verifiedAlternate=cloud && scenario==="workflow" && handRead &&
+        currentIdentity && currentIdentity.actor===currentIdentity.seat &&
+        local.revision===initialRevision && currentIdentity.studyId===valueInput.studyId &&
+        currentIdentity.seat===valueInput.seat && hash(currentIdentity.path)===hash(valueInput.path) &&
+        !!valueInput.combo && comparedHands?.has(keyOf(valueInput.combo));
+      if (handConflict && !verifiedAlternate && (handRead || parentRead || (lane && !bothRanges && !crossComparison)))
         return failure("Clarify the physical hand and seat before requesting values.");
       if (handRead && stored?.gap === "NUMERIC_TARGET_BOARD_BLOCKED")
         return failure("The requested physical hand overlaps a board card.");
@@ -1032,7 +1044,7 @@ export function embeddedAgent(
         if (local.revision !== initialRevision || valueInput.studyId !== anchor.studyId ||
             hash(valueInput.path) !== hash(anchor.path) ||
             (valueInput.seat !== undefined && valueInput.seat !== anchor.seat) ||
-            (handRead && directCombo && keyOf(valueInput.combo) !== keyOf(directCombo)))
+            (handRead && !verifiedAlternate && directCombo && keyOf(valueInput.combo) !== keyOf(directCombo)))
           return failure("Use the requested physical hand at the current study, node and seat.");
       }
       if (directCombo && name === "node.inspect" && valueInput.includeValues &&
@@ -1075,14 +1087,14 @@ export function embeddedAgent(
             : currentValuePlan?.target.kind==="combos" && name==="combo.inspect"
               ? currentValuePlan.target.combos
               : selectedCombo ? [keyOf(selectedCombo)!] : undefined;
-          if(hand && ((permitted&&!permitted.includes(keyOf(hand)!))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
+          if(hand && ((!verifiedAlternate&&permitted&&!permitted.includes(keyOf(hand)!))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
             return failure("Use the selected compatible physical hand.");
           if(!requestedValue && selectedCombo && !hand && name!=="range.equity" && name!=="view.show")
             return failure("Read the selected physical combo before substituting a wider range.");
           if(!requestedValue && ((local.focus.seat===0?/\bIP\b/i:/\bOOP\b/i).test(q.question)))
             return failure("The question and the displayed seat differ. Clarify the seat.");
         }
-        if(stored && valueInput.includeValues && name==="combo.inspect" && stored.target.kind==="combo"&&keyOf(valueInput.combo)!==keyOf(stored.target.combo))
+        if(stored && !verifiedAlternate && valueInput.includeValues && name==="combo.inspect" && stored.target.kind==="combo"&&keyOf(valueInput.combo)!==keyOf(stored.target.combo))
           return failure("Read the requested archived hand at this node and seat.");
       }
       const existingArchive = currentIdentity?.valueAvailability==="stored-deferred" &&

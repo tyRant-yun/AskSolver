@@ -1,3 +1,4 @@
+import { effectiveZeroMassCap, effectiveZeroShare } from "../../../../src/modules/analysis/effective-reach.ts";
 import { decimal } from "../../../../contracts/research-lesson.ts";
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import type { Position } from "../../small-model-position.ts";
@@ -9,6 +10,29 @@ import type { Batch } from "./plan.ts";
 import { WorkflowError } from "../model.ts";
 
 const pct=(n:number)=>decimal(n)+"%";
+const sameReading=(x:number,y:number)=>Math.abs(x-y)<=Math.max(0.00001,1e-5*Math.abs(y));
+// Facts from several tools are allowed only when they agree at the same
+// grain. Never pool different denominators, sub-line steps, or action sheets.
+export function reconciled(data:Analysis){
+  const seen=new Map<string,number>();
+  const facts:Fact[]=[];
+  for(const f of data.facts){
+    if(typeof f.value!=="number"||!["evBb","eqPct","frequencyPct","actionEvBb","actionSizePct","actionToBb","sharePct"].includes(f.metric)||
+      f.source.op==="chance.report"||f.source.op==="action.response"||f.source.op==="range.lineage"){
+      facts.push(f);
+      continue;
+    }
+    const key=JSON.stringify([f.metric,physical(f.subject)?comboKey(f.subject):f.subject,f.action,f.unit]);
+    const other=seen.get(key);
+    if(other!=null){
+      if(!sameReading(other,f.value))throw new WorkflowError("stale");
+      continue;
+    }
+    seen.set(key,f.value);
+    facts.push(f);
+  }
+  return {...data,facts};
+}
 const chips=(n:number)=>decimal(n)+" bb";
 const seat=(n:number)=>n===0?"OOP":"IP";
 const who=(s:string)=>s==="range"?"全范围":s;
@@ -39,13 +63,18 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
   const board=p.id.board;
   const contributions=match("ev.contributions");
   const actors=seat(p.id.seat);
+  const wants=(metric:string,name?:string)=>batch.passes.some(s=>
+    (!name || s.plan.subjects?.includes(name))&&s.plan.metrics?.includes(metric));
+  if(match("counterfactual.preview"))include("counterfactual",
+    "当前只核验了原局面，无法用单点行动差推算整条线的变化。需要保留基准，另建相同输入的对照，明确是固定其余策略重估，还是允许对手和上游重新调整。");
+  if(batch.previous&&!old)include("previous-gap","没有可匹配的上轮读数，以下只用当前位置。");
   const primary=[...new Set(facts.filter(f=>["evBb","frequencyPct","eqPct","sharePct","actionEvBb"].includes(f.metric)
     && f.source.op!=="chance.report" && !f.subject.includes("@") && f.source.op!=="action.response").map(f=>f.subject))];
   const compared:{name:string;ev:number}[]=[];
   if (match("chance.compare") && p.id.kind==="chance"){
     const deals=facts.filter(f=>f.metric==="dealProbabilityPct");
     if(deals.length){
-      include("deal","这里正在等发牌，双方栏位的空值不代表零胜率。按当前行动线的相容范围，"+
+      include("deal",board.join(" ")+" 后等待发"+(board.length===3?"转牌":"河牌")+"，底池 "+chips(p.view.potBb)+"。此时没有行动方，双方栏位的空值不代表零胜率。按当前行动线的相容范围，"+
         deals.map(f=>f.subject+" 的发牌概率为 "+pct(Number(f.value))).join("，")+"。");
       const rates=deals.flatMap(d=>facts.filter(f=>f.subject===d.subject&&f.source.op==="chance.report"&&f.metric==="frequencyPct"));
       if(rates.length)include("conditional",rates.map(f=>f.subject+" 发出后，行动方范围"+move(f.action!,facts)+" "+pct(Number(f.value))).join("；")+"。",false);
@@ -82,19 +111,49 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
     const rates=action.map(a=>move(a,facts)+" "+pct(first(group,"frequencyPct",a)!));
     const actionEV=action.map(a=>({a,ev:first(group,"actionEvBb",a)})).filter((m):m is {a:string;ev:number}=>m.ev!=null);
     const showFrequency=match("strategy.compare")||match("values.compare");
-    const details=[shape?.made,eq!=null?"权益 "+pct(eq):null,
-      v!=null&&!contributions?"策略 EV "+chips(v):null,share!=null?"在本方范围中占 "+pct(share):null].filter(Boolean);
+    const details=[shape&&[shape.made,...shape.flush].join("，"),eq!=null?"权益 "+pct(eq):null,
+      v!=null&&first(group,"totalContributionBb")==null?"策略 EV "+chips(v):null,share!=null&&name!=="range"?"在本方范围中占 "+pct(share):null].filter(Boolean);
     if(combo && v!=null)compared.push({name,ev:v});
-    if(details.length)include("hand",label+"，"+details.join("，")+"。",!contributions);
+    if(details.length)include("hand",label+"，"+details.join("，")+"。",
+      (!old||!changed||!current)&&(!contributions||eq!=null));
+    if(combo&&share!=null&&share>0&&share/100<effectiveZeroShare){
+      // Even a full HU grid has no more than 1326 combos. The UI applies the
+      // cumulative cap in ascending mass order, so only assert a definite
+      // mute if every possible earlier row would fit.
+      const muted=share/100*1326<=effectiveZeroMassCap;
+      const ready=["fixed-policy-ready","archived-ready"].includes(p.id.valueAvailability)||v!=null;
+      include("low-mass",label+" 在本方的相容权重占比为 "+pct(share)+"，极低但非零。"+
+        (muted?"工作台默认隐藏这类近零读数。":"这类组合可能被工作台淡化。")+
+        (ready?"此处估值已就绪。":"")+
+        "“显示近零原值”只切换显示，不改变策略或范围，原值不宜直接作实战建议。");
+    }
     if(rates.length && showFrequency){
-      include("policy",label+(p.id.actions.length===1?" 只有一个可选动作，":" 的策略为 ")+rates.join("、")+"。",name!=="range"||match("strategy.compare"));
+      include("policy",label+(p.id.actions.length===1?" 只有一个可选动作，":" 的策略为 ")+rates.join("、")+"。",!contributions && (name!=="range"||match("strategy.compare")));
     }
     if(actionEV.length>1){
+      const call=p.view.callBb,price=actionEV.find(e=>e.a==="call")?.ev;
+      if(combo && call!=null && call>0 && p.view.potBb>0 && price!=null){
+        const total=p.view.potBb+call,threshold=100*call/total;
+        const showdown=board.length===5 && eq!=null && Math.abs(total*eq/100-call-price)<0.001;
+        if(showdown){
+          include("price","底池已有 "+chips(p.view.potBb)+"，补 "+chips(call)+" 后共 "+chips(total)+
+            "。河牌跟注的回本权益是 "+decimal(call)+" ÷ "+decimal(total)+" = "+pct(threshold)+
+            "。用这手的权益复核，跟注 EV ≈ "+decimal(total)+" × "+pct(eq!)+" − "+decimal(call)+" = "+chips(price)+"。");
+        }else include("price","底池已有 "+chips(p.view.potBb)+"，还需跟 "+chips(call)+
+          "。只计当前价格的回本线是 "+pct(threshold)+"，不能据此跳过后续行动或费用。",wants("price"));
+      }
       const ordered=[...actionEV].sort((a,b)=>b.ev-a.ev);
       const best=ordered[0],worst=ordered.at(-1)!;
       const diff=best.ev-worst.ev;
       const spread=diff>1e-8?move(best.a,facts)+"比"+move(worst.a,facts)+"高 "+chips(diff):"两端读数相同";
-      include("actions",label+" 在固定后续策略下，"+actionEV.map(({a,ev})=>move(a,facts)+" EV "+chips(ev)).join("，")+"。"+spread+"。");
+      include("actions",label+" 在固定后续策略下，"+actionEV.map(({a,ev})=>move(a,facts)+" EV "+chips(ev)).join("，")+"。"+spread+"。",wants("actionEv",name)||wants("price",name)||!contributions&&!changed&&!compared.length);
+      const mixed=actionEV.filter(x=>(first(group,"frequencyPct",x.a)??0)>1e-7);
+      if(combo&&v!=null&&mixed.length>1&&action.length===actionEV.length){
+        const total=mixed.reduce((sum,x)=>sum+x.ev*first(group,"frequencyPct",x.a)!/100,0);
+        if(sameReading(v,total))include("mixture","按策略混合，"+
+          mixed.map(x=>pct(first(group,"frequencyPct",x.a)!)+" × ("+decimal(x.ev)+")").join(" + ")+" ≈ "+chips(v)+"。"+
+          (diff>0.01?"动作之间仍有可见差距，混合频率本身不能证明无差异。":""),wants("actionEv",name));
+      }
       const pure=ordered.find(({a})=>(first(group,"frequencyPct",a)??0)>=99.999);
       if(pure && best.ev-pure.ev>0.0001)
         include("quality","存档里纯选的动作并非此处行动 EV 最高的动作。频率描述当前策略，不能单独证明最优。");
@@ -109,7 +168,8 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
         if(x==null||y==null)continue;
         before.push(label+"从 "+format(x)+" 到 "+format(y)+(Math.abs(x-y)<1e-6?"（不变）":""));
       }
-      if(before.length)include("previous","与上一步 "+oldName+(oldShape?"（"+oldShape.made+"）":"")+" 对比，"+before.join("，")+"。");
+      if(before.length)include("previous","从 "+oldName+(oldShape?"（"+oldShape.made+"）":"")+
+          " 到 "+label+(shape?"（"+[shape.made,...shape.flush].join("，")+"）":"")+"，"+before.join("，")+"。");
       if(old.seat!==p.id.seat && comboKey(old.combo)===comboKey(name))
         include("physical","这是分别假定这副牌在两席手里的条件读数。相同实体牌不能同时发给两人。");
       if(old.seat===p.id.seat && JSON.stringify(old.path)===JSON.stringify(p.id.path)){
@@ -118,7 +178,7 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
       }
     }
   }
-  if(compared.length>=2){
+  if(compared.length===2){
     const [x,y]=compared.slice(0,2).sort((a,b)=>b.ev-a.ev);
     include("difference",x.ev===y.ev?"两手策略 EV 相同。":x.name+" 的策略 EV 比 "+y.name+" 高 "+chips(x.ev-y.ev)+"。");
   }
@@ -132,9 +192,5 @@ export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
   if(line)include("line","在已知公共牌的条件下，这条行动线的到达率为 "+pct(Number(line.value))+"。");
   const response=facts.filter(f=>f.metric==="responsePct");
   if(response.length)include("response","面对实际下注范围，对手回应为 "+response.map(f=>move(f.action!,facts)+" "+pct(Number(f.value))).join("、")+"。");
-  if(p.view.callBb!=null && p.view.callBb>0 && p.view.potBb>0 && p.id.actions.includes("call") && match("values.compare")){
-    const call=p.view.callBb;
-    include("price","当前底池 "+chips(p.view.potBb)+"，跟注还需 "+chips(call)+"。",false);
-  }
   return rows;
 }

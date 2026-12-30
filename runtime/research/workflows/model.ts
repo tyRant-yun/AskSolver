@@ -38,6 +38,7 @@ export type Audit = {
   bytes?: number;
   facts?: number;
   gaps?: number;
+  repaired?:boolean;
   supplement?: "none" | "invalid" | "budget" | "duplicate" | "read" | "unavailable";
   display?: "skipped" | "shown" | "unconfirmed";
 };

@@ -56,6 +56,8 @@ export function planPacket(q:Question,p:Position,t:Targets,old?:Anchor){
     targets:{combos:t.combos,classes:t.hands,deals:t.deals},
     previous:old?{board:old.board,seat:side(old.seat),combo:old.combo,hand:old.hand,
       question:prior&&!privateMaterial(prior)?prior.slice(0,360):undefined,
-      available:[...new Set(old.facts.map(f=>f.metric))]}:null,
+      available:[...new Set(old.facts.map(f=>({
+        eqPct:"eq",evBb:"ev",sharePct:"share",frequencyPct:"frequency",actionEvBb:"actionEv"
+      } as Record<string,string>)[f.metric]).filter(Boolean))]}:null,
   };
 }

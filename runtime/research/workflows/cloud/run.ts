@@ -15,7 +15,7 @@ import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protoco
 import { captureAnchor, planPacket, priorFor, type Anchor } from "./context.ts";
 import { resolveTargets } from "./targets.ts";
 import { compile, proposal, supplement, Need, planInstructions, type Batch } from "./plan.ts";
-import { observations } from "./report.ts";
+import { observations, reconciled } from "./report.ts";
 import { instruction, extraInstruction, compose } from "./teach.ts";
 
 function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:string,turn:string){
@@ -58,8 +58,21 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     const old=priorFor(p,host,prior);
     const targets=resolveTargets(q.question,p);
     const packet=planPacket(q,p,targets,old);
-    const choice=proposal.safeParse(await cloudJSON(host,audit,planInstructions,packet,false));
+    let choice=proposal.safeParse(await cloudJSON(host,audit,planInstructions,packet,false));
     active(host);
+    if(!choice.success && !budget.reason() && budget.requests+1<budget.receipt().limitRequests){
+      // Invalid envelopes have no side effects. A single repair is allowed
+      // before any analysis begins. Never reflect untrusted output or retry
+      // refusals, provider errors, clarification, or failed study reads.
+      const fields=["call","tasks","name","subjects","action","metrics","panel","previous","reason"];
+      const repair=choice.error.issues.slice(0,3).map(i=>({
+        field:i.path.filter(x=>fields.includes(String(x))).slice(-1)[0]??"contract",code:i.code
+      }));
+      audit.repaired=true;
+      choice=proposal.safeParse(await cloudJSON(host,audit,planInstructions+
+        "\n上次调用的字段无效。只传指定的枚举，没有必要的参数全部省略。",{...packet,repair},false));
+      active(host);
+    }
     if(!choice.success)throw new WorkflowError("protocol");
     if(choice.data.call==="agent")return;
     if(choice.data.call==="clarify")throw new Need(choice.data.reason??"subject");
@@ -79,7 +92,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
       if(!budget.countToolRound())throw new WorkflowError("budget");
       const count=done.size;
       for(const {plan:task,values} of target.passes){
-        const signature=hash([task.intent,task.subjects,task.action,values,task.metrics?.includes("share")]);
+        const signature=hash([task.intent,task.subjects,task.action,values,!!task.metrics?.includes("share")]);
         if(done.has(signature))continue;
         done.add(signature);
         const pass={...reads.open(task,more),requestedValues:values};
@@ -95,11 +108,24 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     }
     await run(batch);
     const priorEvidence=batch.previous?old:undefined;
-    let rows=observations(data,p,batch,priorEvidence);
+    const allFacts=()=>reconciled(data);
+    const project=()=>observations(allFacts(),p,batch,priorEvidence);
+    let rows=project();
     let raw:unknown;
     const teach=async (allowMore:boolean)=>{
       const facts=rows.map(({id,text,kind,required})=>({id,text,kind,required}));
+      // Separate checked quantities from pedagogy. Model-facing source
+      // aliases are per request and never leak receipt keys or study IDs.
+      const sources=new Map<string,number>();
+      const quantities=allFacts().facts.flatMap(f=>{
+        if(typeof f.value!=="number"||!["bb","pct"].includes(f.unit)||
+          !/^(?:frequencyPct|eqPct|evBb|sharePct|actionEvBb|dealProbabilityPct|absoluteReachPct|actionLineReachPct|responsePct|equityPercentilePct|outcome\..+Pct|contribution\..+Bb)$/.test(f.metric))return [];
+        const source=f.source.ref??f.source.op;
+        if(!sources.has(source))sources.set(source,sources.size+1);
+        return [[f.subject,f.metric,f.action??null,f.value,f.unit,f.source.op,sources.get(source)]];
+      });
       const payload={...packet,evidence:facts,gaps:data.gaps.slice(0,8),
+        columns:["subject","metric","action","value","unit","operation","source"],quantities:quantities.slice(0,48),
         checked:batch.passes.map(x=>x.plan),coverage:p.view.quality};
       const final=!allowMore;
       if(final && !budget.synthesis)budget.startSynthesis("answer");
@@ -118,7 +144,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
             if(await run(next,true) && data.facts.length>before){
               audit.supplement="read";
               batch.passes.push(...next.passes);
-              rows=observations(data,p,batch,priorEvidence);
+              rows=project();
             }else audit.supplement="duplicate";
           }catch(error){
             if(!(error instanceof Need))throw error;
@@ -154,7 +180,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     audit.facts=data.facts.length;
     audit.gaps=data.gaps.length;
     await revalidate(host,scope);
-    const lesson=!hiddenValues(policy)?makeLesson(reads.context,data,plan,composed.text,q.turn):undefined;
+    const lesson=!hiddenValues(policy)?makeLesson(reads.context,allFacts(),plan,composed.text,q.turn):undefined;
     const display=lesson?await present(host,p,plan,lesson):batch.panel?"unconfirmed":"skipped";
     host.guard();
     audit.display=display;
@@ -166,7 +192,7 @@ export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOut
     const answer=boundPublicAnswer(composed.text,false,suffix);
     if(answer.truncated)budget.markIncomplete("public-text-limit");
     return {answer:answer.text,plan,lesson,visual:!!lesson,shown:display==="shown",
-      anchor:captureAnchor(p,host,data.facts)};
+      anchor:captureAnchor(p,host,allFacts().facts)};
   }catch(error){
     host.guard();
     if(error instanceof Need){
