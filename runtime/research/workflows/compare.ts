@@ -216,6 +216,10 @@ export function sizes(s: Session) {
     );
     const path = "node.ledgerFacts.actions[" + i + "].";
     s.fact(s.initial, path + "toBb", "node", "actionToBb", to, "bb", "street-total", a.action);
+    if (s.requestedValues && a.allIn === true && a.addedBb != null && l.remainingStacksBb) {
+      verify(Math.abs(a.addedBb - l.remainingStacksBb[s.id.seat]) < 1e-8);
+      s.fact(s.initial, path + "allIn", "node", "actionAllIn", true, "boolean", "actor-stack", a.action);
+    }
     s.fact(
       s.initial,
       path + "relativePotFraction",

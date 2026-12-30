@@ -56,6 +56,10 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     notes.push(
       "两个动作的方向和差额由 paired-policy 给出。多了听牌可能同时改善过牌和下注，不能推断下注更频繁或更合适。讲花色先看共用牌与 distinct，再分清实际混合频率、策略 EV 与两动作的 EV 差。",
     );
+  if (kinds.has("low-mass"))
+    notes.push(
+      "low-mass 解释工作台的近零保护。先讲权重、显示开关与估值状态。显示开关不改变原策略、求解和整个范围的频率。区分单个组合在本节点的占比、其条件行动概率、整条线的到达概率。",
+    );
   if (kinds.has("previous-actions"))
     notes.push(
       "上轮已核实的行动收益见 previous-actions，属于换牌前的手牌。只在玩家询问或解释确实需要时引用。",

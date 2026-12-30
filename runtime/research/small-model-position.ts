@@ -40,12 +40,18 @@ export function position(
   const verifiedLedger = ledger?.status === "verified" && ledger.actor === n.actor &&
     ledger.potBb === n.potBb && ledger.actions.length === n.actions.length &&
     ledger.actions.every((a,i) => a.action === n.actions[i] && a.index === i) ? ledger : undefined;
-  const actions = n.actions.map((action, i) => {
+  const actions = n.actions.map((action, i): {
+    action: string; allIn?: true; potPct?: number | null; basis?: "current-pot" | "pot-after-call";
+  } => {
     const a = verifiedLedger?.actions[i];
     const bet = action.startsWith("bet-to:");
     if (!bet && !action.startsWith("raise-to:")) return { action };
     const basis = bet ? "current-pot" : "pot-after-call";
-    return { action, potPct: a?.relativePotBasis === basis && a.relativePotFraction !== null
+    const remaining = verifiedLedger?.remainingStacksBb?.[id.seat];
+    const allIn = a?.allIn === true && n.actor === id.seat && a.addedBb != null && remaining != null &&
+      Math.abs(a.addedBb - remaining) < 1e-8;
+    return { action, ...(allIn ? {allIn:true as const} : {}),
+      potPct: a?.relativePotBasis === basis && a.relativePotFraction !== null
       ? pct(a.relativePotFraction) : null, basis };
   });
   function vector(v: number[] | null | undefined) {
@@ -96,7 +102,10 @@ export function position(
   const shareHint = playable && row && hand && hand.jointMass>0 && hand.share!=null &&
     hand.combos.some(x=>comboKey(x)===comboKey(row.combo))
     ? hand.share*row.jointMass/hand.jointMass : undefined;
-  return { id, view, focus, ...(shareHint!=null?{shareHint}:{}) };
+  // Never report an unnormalised mass as the share. For a sparse snapshot
+  // it can still justify requesting the actual range denominator.
+  return { id, view, focus, ...(shareHint!=null?{shareHint}:{}),
+    ...(playable && row ? {jointMassHint:row.jointMass} : {}) };
 }
 
 export type Position = NonNullable<ReturnType<typeof position>>;

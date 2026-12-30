@@ -262,18 +262,25 @@ export function compile(
       all.some((s) => physical(s) && comboKey(s) === comboKey(current)) &&
       all.every((s) => s === "range" || (physical(s) && comboKey(s) === comboKey(current)));
     const studyingValue = passes.some((p) => p.plan.intent === "values.compare");
+    // Very small reach can hide a row before a player ever asks about EV.
+    // Request a denominator, never infer a display state from a raw mass.
+    // An ordinary local strategy or value read needs no extra lookup.
+    const nearZero =
+      p.shareHint != null
+        ? p.shareHint > 0 && p.shareHint < effectiveZeroShare
+        : p.jointMassHint != null && p.jointMassHint > 0 && p.jointMassHint < effectiveZeroShare;
+    if (
+      currentOnly &&
+      current &&
+      nearZero &&
+      p.id.actor === p.id.seat &&
+      (studyingValue || passes.some((x) => x.plan.intent === "strategy.compare")) &&
+      passes.length < 8 &&
+      !passes.some((x) => x.plan.metrics?.includes("share"))
+    ) {
+      add("strategy.compare", [current], ["share"]);
+    }
     if (currentOnly && studyingValue && current) {
-      // Never infer a rare hand's reliability from its action values. Use
-      // the same, current range denominator as the display-muting policy.
-      if (
-        p.shareHint != null &&
-        p.shareHint > 0 &&
-        p.shareHint < effectiveZeroShare &&
-        passes.length < 8 &&
-        !passes.some((p) => p.plan.metrics?.includes("share"))
-      ) {
-        add("strategy.compare", [current], ["share"]);
-      }
       // A comparator for the already selected hand and actor is a local
       // projection of view.current. It never fetches a second value lane.
       const decision = passes.some(
@@ -323,10 +330,10 @@ export const planInstructions = [
   "access 一般为 standard。仅频率或排除两种估值选 frequency，仅取已有值或禁止计算选 cached，禁止 EV 或 EQ 分别选 noEv、noEq。读取和对固定策略估值不会改解。禁止改策略、提交实验与仅能取现成值是不同条件，按玩家的真实要求分别决定。layout 默认 inline 允许内嵌图卡，要求无图选 text。",
   "lastRequest 是同会话上一问的原话、查询口径和限制，只帮助理解追问。按本轮意思判断延续、变更或取消什么。换牌后照上问核对时，沿用相关口径和限制，按新对象重新查，不能沿用上轮跳页或操作要求。永远不把问句里的数字当证据。previous 仅在有可比读数时提供，复用问法不需要 previous:true。",
   "tasks 每项传 name、subjects、metrics，可选 action，收益构成还可以传 outcomes。name 和 metrics 只用工具清单的枚举。action 只用 current.actions 里的 action 标识（不是数值或中文），问所有行动时省略 action。",
-  '任务 subjects 默认为 current 当前选中手牌，class 当前牌类，range 行动方范围。多个对象在同一任务内列全。手牌与范围对照可列两者，单手打法若需附范围频率可在顶层加 includeRange:true。只有明确对照上轮读数时加 previous:true，只取当前手，用 previous.available 确认上轮有哪些字段。当前、已选上轮对象和牌面已有绑定，不要为它们填 references。用上轮记录对比时只传 subjects:["current"] 和顶层 previous:true，哪怕玩家只描述了改动而没写牌码。未选 previous 时，点名旧手牌表示在当前位置重新查询。',
+  '任务 subjects 默认为 current 当前选中手牌，class 当前牌类，range 行动方范围。多个对象在同一任务内列全。手牌与范围对照可列两者，单手打法若需附范围频率可在顶层加 includeRange:true。用户或旁人对手牌的转述可能有误。先核对 current，再只查实际要比较的对象。只有明确对照上轮读数时加 previous:true，只取当前手，用 previous.available 确认上轮有哪些字段。当前、已选上轮对象和牌面已有绑定，不要为它们填 references。用上轮记录对比时只传 subjects:["current"] 和顶层 previous:true，哪怕玩家只描述了改动而没写牌码。未选 previous 时，点名旧手牌表示在当前位置重新查询。',
   '新引入的实体、牌类、点名的发牌，在顶层 references 数组逐一写 {"value":"规范牌码","quote":"用户原话中的连续片段"}。花色按黑桃s 红桃h 方块d 梅花c，T代表十。具体手牌须两张完整牌码，如 Kc8d。若在更换花色，结合当前手牌保留未换的那张。比较两手时 subjects 传 current 和新手的完整牌码。缺少依据不能编造，不能把一张牌当整手。',
   '等待发牌节点用 {"name":"chance.compare","subjects":["range"]}，可解释空栏和发牌概率。有点名的下一张牌时，每张牌单独写 references，如 {"value":"Ks","quote":"黑桃K"}，不用进入下一街。只有明确问发牌后的打法时才增加 metrics:["frequency"] 和 action:"bet" 或 "check"。',
-  "strategy.compare 用 frequency 行动频率或 share 在本方范围中的占比。values.compare 用 ev 混合收益、eq 权益、actionEv 各动作收益与差、price 跟注价格；问本手的权益、收益和本方范围占比或换席复核用 snapshot 一次取全这三项。少拿多少、亏不亏、是否值得都用 actionEv。actionEv 自带 eq、ev 和策略，其他价值也附频率。不要漏掉手牌和范围的不同分母。",
+  "strategy.compare 用 frequency 行动频率或 share 在本方范围中的占比。遇到组合的空白、淡化、隐藏或到达很少，先查 share 和当前读数状态，用来区分频率、权重与显示保护。values.compare 用 ev 混合收益、eq 权益、actionEv 各动作收益与差、price 跟注价格；问本手的权益、收益和本方范围占比或换席复核用 snapshot 一次取全这三项。比较两手各自按策略打的价值只需 ev，附有频率。少拿多少、亏不亏、是否值得都用 actionEv。actionEv 自带 eq、ev 和策略，其他价值也附频率。不要漏掉手牌和范围的不同分母。",
   "ev.contributions 已含总 EV、各结果概率、平均净收益与加权贡献。仅问这份账，不必取行动 EV 或权益。若还要比较权益和到摊牌的概率，须显式加 eq 指标或一项 values.compare。equity.distribution 取范围权益曲线。line.explain 取含发牌和固定当前公共牌的两种到达率，以所选手牌或范围为 subjects，已发的牌不是单独查询对象。问行动后对手怎么接，只需 line.explain，附 action 填真实菜单 ID，metrics 用 response，同一读数已自动区分本手和全范围，不需要额外查本方策略。counterfactual.preview 讨论假设，问能否从现有数字推断、如何验证等方法问题时顶层加 purpose:method，未做配对重解不能报实际效果。",
   '问某类结果每次发生时平均赚多少钱，用 ev.contributions 加 metrics:["conditionalNet"]。指定哪两类结果比较时在该 task 加 outcomes 数组，按提问顺序选两项，opponentFold 对手弃牌（自己拿池），fold 自己弃牌（对手拿池），showdown 摊牌。视角始终是查看席。动作与结果类型不同，不能互换。',
   "读取数据不会自动打开任何界面。判断玩家想让你带他看产品里的页面，还是只想在回答里看图。需要你调出页面时，不论有没有说出功能名，顶层同时传 panel 和 openQuote（逐字引用此请求）。只选 catalog.panel 列出的页面，搭配 catalog.panelFrom 给出的数据来源。strategy 策略、ev 收益构成、report 发牌、ranges 范围、lineage 行动线。只为本轮明确要求的页面跳转，不能用其他面板替代。如果只要求解读或内嵌图，或对方在引用别人的请求，传 panel:null。",

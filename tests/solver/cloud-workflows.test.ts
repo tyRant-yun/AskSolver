@@ -21,6 +21,7 @@ import { outcome, askAgent } from "../../contracts/research-agent.ts";
 import { lessonProjection, validLesson, sameLessonPosition } from "../../contracts/research-lesson.ts";
 import { startRuntime } from "../../runtime/server.ts";
 import { focus, studyId, syntheticStudy } from "./local-harness-fixture.ts";
+import { sizes } from "../../runtime/research/workflows/compare.ts";
 import { compile, Need, proposal } from "../../runtime/research/workflows/cloud/plan.ts";
 import { quoted, resolveTargets, targetProblem } from "../../runtime/research/workflows/cloud/targets.ts";
 import { observations, reconciled } from "../../runtime/research/workflows/cloud/report.ts";
@@ -1583,4 +1584,114 @@ test("an outcome comparison does not automatically start an unrelated value look
   const also = study(["actionEv"], true);
   assert.equal(also.passes.length, 2);
   assert.deepEqual(also.passes[1].values, { ev: true, eq: true });
+});
+
+test("rare strategy-only rows request a real denominator and never turn raw mass into node share", () => {
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    question: "右侧的空白怎么回事？",
+    config,
+    history: [],
+    focus: here.focus,
+  });
+  const checked = (p: Position) =>
+    compile(
+      {
+        call: "workflow.run",
+        tasks: [{ name: "strategy.compare", subjects: ["current"], metrics: ["frequency"] }],
+      },
+      p,
+      q,
+      resolveTargets(q.question, p),
+      false,
+    );
+  const sparse = { ...here, jointMassHint: 8e-29 };
+  const batch = checked(sparse);
+  assert.deepEqual(
+    batch.passes.map((r) => r.plan.metrics),
+    [["frequency"], ["share"]],
+  );
+  assert.ok(batch.passes.every((x) => !x.values.ev && !x.values.eq));
+  assert.equal(checked({ ...sparse, shareHint: 0.1 }).passes.length, 1);
+  assert.equal(checked({ ...here, jointMassHint: 0 }).passes.length, 1);
+  const data: Analysis = { scopeKey: "k", status: "ok", facts: [], gaps: [], displays: [] };
+  assert.equal(
+    observations(data, sparse, batch).some((x) => x.kind === "low-mass"),
+    false,
+  );
+  data.facts.push({
+    id: "r",
+    metric: "sharePct",
+    subject: "4cQh",
+    value: 6.97e-26,
+    unit: "pct",
+    scopeKey: "k",
+    source: { op: "range.analyze", path: "groups[0].share.value" },
+  });
+  const low = observations(
+    data,
+    { ...sparse, id: { ...sparse.id, valueAvailability: "fixed-policy-ready" } },
+    batch,
+  ).find((x) => x.kind === "low-mass");
+  assert.match(low?.text ?? "", /6\.97e-26%.*估值已就绪.*显示近零原值/);
+});
+
+test("a jam is determined by the verified stack and contribution, never by the size of the bet", () => {
+  const captured: Fact[] = [];
+  const lookup = (remaining: number, allIn: boolean | null) => {
+    captured.length = 0;
+    const ctx = {
+      requestedValues: { ev: false, eq: false },
+      id: { actions: ["bet-to:400"], actor: 0, seat: 0, path: [] },
+      node: { potBb: 2 },
+      initial: { op: "view.current" },
+      ledger: {
+        status: "verified",
+        potBb: 2,
+        actor: 0,
+        streetCommitmentsBb: [0, 0],
+        remainingStacksBb: [remaining, 8],
+        history: [],
+        actions: [
+          {
+            action: "bet-to:400",
+            index: 0,
+            toBb: 4,
+            addedBb: 4,
+            increaseAboveCallBb: 4,
+            relativePotBasis: "current-pot",
+            relativePotFraction: 2,
+            allIn,
+          },
+        ],
+      },
+      fact: (
+        source: Fact["source"],
+        path: string,
+        subject: string,
+        metric: string,
+        value: Fact["value"],
+        unit: string,
+        denominator: string,
+        action: string,
+      ) =>
+        captured.push({
+          source: { ...source, path },
+          subject,
+          metric,
+          value,
+          unit,
+          denominator,
+          action,
+          id: metric,
+          scopeKey: "k",
+        }),
+    };
+    sizes(ctx as unknown as Parameters<typeof sizes>[0]);
+    return captured.some((x) => x.metric === "actionAllIn");
+  };
+  assert.equal(lookup(4, true), true);
+  assert.equal(lookup(12, false), false);
+  assert.equal(lookup(4, null), false);
+  assert.throws(() => lookup(12, true));
 });

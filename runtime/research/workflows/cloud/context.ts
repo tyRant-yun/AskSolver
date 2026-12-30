@@ -175,6 +175,7 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
       actions: p.view.actions,
       line: p.view.line,
       quality: p.view.quality,
+      valueAvailability: p.id.valueAvailability,
     },
     ...(p.id.kind === "chance" ? { nextStreet: p.id.board.length === 3 ? "turn" : "river" } : {}),
     previous: old

@@ -128,10 +128,13 @@ function move(a: string, facts: Fact[]) {
   if (Object.hasOwn(basic, a)) return basic[a];
   const to = first(facts, "actionToBb", a),
     size = first(facts, "actionSizePct", a);
-  const label = a.startsWith("raise") ? "加注" : "下注";
+  const jam = facts.some(
+    (f) => f.subject === "node" && f.metric === "actionAllIn" && f.action === a && f.value === true,
+  );
+  const label = (jam ? "全下" : "") + (a.startsWith("raise") ? "加注" : "下注");
   return (
     label +
-    (size != null ? " " + pct(size) + (label === "加注" ? "（跟注后底池）" : " 底池") : "") +
+    (size != null ? " " + pct(size) + (a.startsWith("raise") ? "（跟注后底池）" : " 底池") : "") +
     (to != null
       ? "（到 " + chips(to) + "）"
       : a.includes("-to:")
