@@ -1,4 +1,7 @@
-import { effectiveZeroMassCap, effectiveZeroShare } from "../../../../src/modules/analysis/effective-reach.ts";
+import {
+  effectiveZeroMassCap,
+  effectiveZeroShare,
+} from "../../../../src/modules/analysis/effective-reach.ts";
 import { decimal } from "../../../../contracts/research-lesson.ts";
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import type { Position } from "../../small-model-position.ts";
@@ -9,207 +12,462 @@ import type { Anchor } from "./context.ts";
 import type { Batch } from "./plan.ts";
 import { WorkflowError } from "../model.ts";
 
-const pct=(n:number)=>decimal(n)+"%";
-const sameReading=(x:number,y:number)=>Math.abs(x-y)<=Math.max(0.00001,1e-5*Math.abs(y));
+const pct = (n: number) => decimal(n) + "%";
+const sameReading = (x: number, y: number) => Math.abs(x - y) <= Math.max(0.00001, 1e-5 * Math.abs(y));
 // Facts from several tools are allowed only when they agree at the same
 // grain. Never pool different denominators, sub-line steps, or action sheets.
-export function reconciled(data:Analysis){
-  const seen=new Map<string,number>();
-  const facts:Fact[]=[];
-  for(const f of data.facts){
-    if(typeof f.value!=="number"||!["evBb","eqPct","frequencyPct","actionEvBb","actionSizePct","actionToBb","sharePct"].includes(f.metric)||
-      f.source.op==="chance.report"||f.source.op==="action.response"||f.source.op==="range.lineage"){
+export function reconciled(data: Analysis) {
+  const seen = new Map<string, number>();
+  const facts: Fact[] = [];
+  for (const f of data.facts) {
+    if (
+      typeof f.value !== "number" ||
+      !["evBb", "eqPct", "frequencyPct", "actionEvBb", "actionSizePct", "actionToBb", "sharePct"].includes(
+        f.metric,
+      ) ||
+      f.source.op === "chance.report" ||
+      f.source.op === "action.response" ||
+      f.source.op === "range.lineage"
+    ) {
       facts.push(f);
       continue;
     }
-    const key=JSON.stringify([f.metric,physical(f.subject)?comboKey(f.subject):f.subject,f.action,f.unit]);
-    const other=seen.get(key);
-    if(other!=null){
-      if(!sameReading(other,f.value))throw new WorkflowError("stale");
+    const key = JSON.stringify([
+      f.metric,
+      physical(f.subject) ? comboKey(f.subject) : f.subject,
+      f.action,
+      f.unit,
+    ]);
+    const other = seen.get(key);
+    if (other != null) {
+      if (!sameReading(other, f.value)) throw new WorkflowError("stale");
       continue;
     }
-    seen.set(key,f.value);
+    seen.set(key, f.value);
     facts.push(f);
   }
-  return {...data,facts};
+  return { ...data, facts };
 }
-const chips=(n:number)=>decimal(n)+" bb";
-const seat=(n:number)=>n===0?"OOP":"IP";
-const who=(s:string)=>s==="range"?"全范围":s;
-const value=(f?:Fact)=>typeof f?.value==="number"?f.value:undefined;
-const first=(a:Fact[],metric:string,action?:string)=>value(a.find(x=>x.metric===metric&&(!action||x.action===action)));
-function subjectFacts(facts:Fact[],name:string){
-  return facts.filter(f=>f.subject===name || physical(name)&&physical(f.subject)&&comboKey(name)===comboKey(f.subject));
-}
-
-function move(a:string,facts:Fact[]){
-  const basic:Record<string,string>={check:"过牌",call:"跟注",fold:"弃牌",bet:"下注",raise:"加注"};
-  if(Object.hasOwn(basic,a))return basic[a];
-  const to=first(facts,"actionToBb",a),size=first(facts,"actionSizePct",a);
-  const label=a.startsWith("raise")?"加注":"下注";
-  return label+(size!=null?" "+pct(size)+(label==="加注"?"（跟注后底池）":" 底池"):"")+
-    (to!=null?"（到 "+chips(to)+"）":a.includes("-to:")?"到 "+chips(Number(a.split(":")[1])/100):"");
+const chips = (n: number) => decimal(n) + " bb";
+const seat = (n: number) => (n === 0 ? "OOP" : "IP");
+const who = (s: string) => (s === "range" ? "全范围" : s);
+const value = (f?: Fact) => (typeof f?.value === "number" ? f.value : undefined);
+const first = (a: Fact[], metric: string, action?: string) =>
+  value(a.find((x) => x.metric === metric && (!action || x.action === action)));
+function subjectFacts(facts: Fact[], name: string) {
+  return facts.filter(
+    (f) =>
+      f.subject === name || (physical(name) && physical(f.subject) && comboKey(name) === comboKey(f.subject)),
+  );
 }
 
-export type Observation = {id:string;text:string;required:boolean;kind:string};
-export function observations(data:Analysis,p:Position,batch:Batch,old?:Anchor) {
-  const rows:Observation[]=[];
-  const include=(kind:string,text:string,required=true)=>{
-    if(text && !rows.some(r=>r.text===text)) rows.push({id:"r"+(rows.length+1),text,required,kind});
+function move(a: string, facts: Fact[]) {
+  const basic: Record<string, string> = {
+    check: "过牌",
+    call: "跟注",
+    fold: "弃牌",
+    bet: "下注",
+    raise: "加注",
   };
-  const {facts}=data;
-  const selected=p.focus?.combo && comboKey(p.focus.combo);
-  const match=(n:string)=>batch.passes.some(s=>s.plan.intent===n);
-  const board=p.id.board;
-  const contributions=match("ev.contributions");
-  const actors=seat(p.id.seat);
-  const wants=(metric:string,name?:string)=>batch.passes.some(s=>
-    (!name || s.plan.subjects?.includes(name))&&s.plan.metrics?.includes(metric));
-  if(match("counterfactual.preview"))include("counterfactual",
-    "当前只核验了原局面，无法用单点行动差推算整条线的变化。需要保留基准，另建相同输入的对照，明确是固定其余策略重估，还是允许对手和上游重新调整。");
-  if(batch.previous&&!old)include("previous-gap","没有可匹配的上轮读数，以下只用当前位置。");
-  const primary=[...new Set(facts.filter(f=>["evBb","frequencyPct","eqPct","sharePct","actionEvBb"].includes(f.metric)
-    && f.source.op!=="chance.report" && !f.subject.includes("@") && f.source.op!=="action.response").map(f=>f.subject))];
-  const compared:{name:string;ev:number}[]=[];
-  if (match("chance.compare") && p.id.kind==="chance"){
-    const deals=facts.filter(f=>f.metric==="dealProbabilityPct");
-    if(deals.length){
-      include("deal",board.join(" ")+" 后等待发"+(board.length===3?"转牌":"河牌")+"，底池 "+chips(p.view.potBb)+"。此时没有行动方，双方栏位的空值不代表零胜率。按当前行动线的相容范围，"+
-        deals.map(f=>f.subject+" 的发牌概率为 "+pct(Number(f.value))).join("，")+"。");
-      const rates=deals.flatMap(d=>facts.filter(f=>f.subject===d.subject&&f.source.op==="chance.report"&&f.metric==="frequencyPct"));
-      if(rates.length)include("conditional",rates.map(f=>f.subject+" 发出后，行动方范围"+move(f.action!,facts)+" "+pct(Number(f.value))).join("；")+"。",false);
+  if (Object.hasOwn(basic, a)) return basic[a];
+  const to = first(facts, "actionToBb", a),
+    size = first(facts, "actionSizePct", a);
+  const label = a.startsWith("raise") ? "加注" : "下注";
+  return (
+    label +
+    (size != null ? " " + pct(size) + (label === "加注" ? "（跟注后底池）" : " 底池") : "") +
+    (to != null
+      ? "（到 " + chips(to) + "）"
+      : a.includes("-to:")
+        ? "到 " + chips(Number(a.split(":")[1]) / 100)
+        : "")
+  );
+}
+
+export type Observation = { id: string; text: string; required: boolean; kind: string };
+export function observations(data: Analysis, p: Position, batch: Batch, old?: Anchor) {
+  const rows: Observation[] = [];
+  const include = (kind: string, text: string, required = true) => {
+    if (text && !rows.some((r) => r.text === text))
+      rows.push({ id: "r" + (rows.length + 1), text, required, kind });
+  };
+  const { facts } = data;
+  const selected = p.focus?.combo && comboKey(p.focus.combo);
+  const match = (n: string) => batch.passes.some((s) => s.plan.intent === n);
+  const board = p.id.board;
+  const contributions = match("ev.contributions");
+  const actors = seat(p.id.seat);
+  const wants = (metric: string, name?: string) =>
+    batch.passes.some((s) => (!name || s.plan.subjects?.includes(name)) && s.plan.metrics?.includes(metric));
+  if (match("counterfactual.preview"))
+    include(
+      "counterfactual",
+      "当前只核验了原局面，无法用单点行动差推算整条线的变化。需要保留基准，另建相同输入的对照，明确是固定其余策略重估，还是允许对手和上游重新调整。",
+    );
+  if (batch.previous && !old) include("previous-gap", "没有可匹配的上轮读数，以下只用当前位置。");
+  const primary = [
+    ...new Set(
+      facts
+        .filter(
+          (f) =>
+            ["evBb", "frequencyPct", "eqPct", "sharePct", "actionEvBb"].includes(f.metric) &&
+            f.source.op !== "chance.report" &&
+            !f.subject.includes("@") &&
+            f.source.op !== "action.response",
+        )
+        .map((f) => f.subject),
+    ),
+  ];
+  const compared: { name: string; ev: number }[] = [];
+  if (match("chance.compare") && p.id.kind === "chance") {
+    const deals = facts.filter((f) => f.metric === "dealProbabilityPct");
+    if (deals.length) {
+      include(
+        "deal",
+        board.join(" ") +
+          " 后等待发" +
+          (board.length === 3 ? "转牌" : "河牌") +
+          "，底池 " +
+          chips(p.view.potBb) +
+          "。此时没有行动方，双方栏位的空值不代表零胜率。按当前行动线的相容范围，" +
+          deals.map((f) => f.subject + " 的发牌概率为 " + pct(Number(f.value))).join("，") +
+          "。",
+      );
+      const rates = deals.flatMap((d) =>
+        facts.filter(
+          (f) => f.subject === d.subject && f.source.op === "chance.report" && f.metric === "frequencyPct",
+        ),
+      );
+      if (rates.length)
+        include(
+          "conditional",
+          rates
+            .map(
+              (f) => f.subject + " 发出后，行动方范围" + move(f.action!, facts) + " " + pct(Number(f.value)),
+            )
+            .join("；") + "。",
+          false,
+        );
     }
   }
   if (contributions) {
-    for(const name of primary){
-      const fs=subjectFacts(facts,name);
-      if(first(fs,"totalContributionBb")==null)continue;
-      const buckets=["opponentFold","showdown","fold"].map((k,i)=>{
-        const sum=(metric:string)=>fs.filter(f=>f.metric===metric).reduce((n,f)=>n+Number(f.value),0);
-        return {name:["对手弃牌","摊牌","自己弃牌"][i],ev:sum("contribution."+k+"Bb"),rate:sum("outcome."+k+"Pct")};
+    for (const name of primary) {
+      const fs = subjectFacts(facts, name);
+      if (first(fs, "totalContributionBb") == null) continue;
+      const buckets = ["opponentFold", "showdown", "fold"].map((k, i) => {
+        const sum = (metric: string) =>
+          fs.filter((f) => f.metric === metric).reduce((n, f) => n + Number(f.value), 0);
+        return {
+          name: ["对手弃牌", "摊牌", "自己弃牌"][i],
+          ev: sum("contribution." + k + "Bb"),
+          rate: sum("outcome." + k + "Pct"),
+        };
       });
-      const ev=first(fs,"totalContributionBb")!;
-      if(Math.abs(buckets.reduce((n,b)=>n+b.ev,0)-ev)>0.0001 ||
-         Math.abs(buckets.reduce((n,b)=>n+b.rate,0)-100)>0.01)throw new WorkflowError("read");
-      const sorted=buckets.filter(b=>b.rate>0).sort((a,b)=>b.ev-a.ev);
-      include("outcomes",who(name)+" 的策略 EV 是 "+chips(ev)+"。"+
-        sorted.map(b=>b.name+"占 "+(b.rate>=99.9995&&sorted.length>1?"约 ":"")+pct(b.rate)+"，贡献 "+chips(b.ev)).join("；")+"。"+
-        (sorted.some(b=>b.rate<0.001)?"图上舍入为零或满频时，仍有极小概率分支。":""));
-      if(sorted.length>1)include("net","各项已按发生概率加权。"+sorted[0].name+"贡献最高，"+sorted.at(-1)!.name+"贡献最低。",false);
+      const ev = first(fs, "totalContributionBb")!;
+      if (
+        Math.abs(buckets.reduce((n, b) => n + b.ev, 0) - ev) > 0.0001 ||
+        Math.abs(buckets.reduce((n, b) => n + b.rate, 0) - 100) > 0.01
+      )
+        throw new WorkflowError("read");
+      const sorted = buckets.filter((b) => b.rate > 0).sort((a, b) => b.ev - a.ev);
+      include(
+        "outcomes",
+        who(name) +
+          " 的策略 EV 是 " +
+          chips(ev) +
+          "。" +
+          sorted
+            .map(
+              (b) =>
+                b.name +
+                "占 " +
+                (b.rate >= 99.9995 && sorted.length > 1 ? "约 " : "") +
+                pct(b.rate) +
+                "，贡献 " +
+                chips(b.ev),
+            )
+            .join("；") +
+          "。" +
+          (sorted.some((b) => b.rate < 0.001) ? "图上舍入为零或满频时，仍有极小概率分支。" : ""),
+      );
+      if (sorted.length > 1)
+        include(
+          "net",
+          "各项已按发生概率加权。" + sorted[0].name + "贡献最高，" + sorted.at(-1)!.name + "贡献最低。",
+          false,
+        );
     }
   }
-  const changed=!!old && (old.seat!==p.id.seat || JSON.stringify(old.path)!==JSON.stringify(p.id.path) ||
-    comboKey(old.combo??"")!==comboKey(selected??""));
-  for(const name of primary){
-    const local=subjectFacts(facts,name);
-    const group=local.filter(f=>f.source.op!=="action.response");
-    if(!group.some(f=>["frequencyPct","eqPct","evBb","actionEvBb","sharePct"].includes(f.metric)))continue;
-    const combo=physical(name);
-    const current=combo && comboKey(name)===selected;
-    const shape=combo?geometry(name,board):undefined;
-    const v=first(group,"evBb"), eq=first(group,"eqPct"),share=first(group,"sharePct");
-    const label=actors+" "+who(name);
-    const action=p.id.actions.filter(a=>first(group,"frequencyPct",a)!=null);
-    const rates=action.map(a=>move(a,facts)+" "+pct(first(group,"frequencyPct",a)!));
-    const actionEV=action.map(a=>({a,ev:first(group,"actionEvBb",a)})).filter((m):m is {a:string;ev:number}=>m.ev!=null);
-    const showFrequency=match("strategy.compare")||match("values.compare");
-    const tiny=combo && share!=null && share>0 && share/100<effectiveZeroShare;
-    const details=[shape&&[shape.made,...shape.flush].join("，"),eq!=null?"权益 "+pct(eq):null,
-      v!=null&&first(group,"totalContributionBb")==null?"策略 EV "+chips(v):null,share!=null&&!tiny&&name!=="range"?"在本方范围中占 "+pct(share):null].filter(Boolean);
-    if(combo && v!=null)compared.push({name,ev:v});
-    if(details.length&&(!tiny||eq!=null||v!=null))include("hand",label+"，"+details.join("，")+"。",
-      (!old||!changed||!current)&&(!contributions||eq!=null));
-    if(tiny){
+  const changed =
+    !!old &&
+    (old.seat !== p.id.seat ||
+      JSON.stringify(old.path) !== JSON.stringify(p.id.path) ||
+      comboKey(old.combo ?? "") !== comboKey(selected ?? ""));
+  for (const name of primary) {
+    const local = subjectFacts(facts, name);
+    const group = local.filter((f) => f.source.op !== "action.response");
+    if (!group.some((f) => ["frequencyPct", "eqPct", "evBb", "actionEvBb", "sharePct"].includes(f.metric)))
+      continue;
+    const combo = physical(name);
+    const current = combo && comboKey(name) === selected;
+    const shape = combo ? geometry(name, board) : undefined;
+    const v = first(group, "evBb"),
+      eq = first(group, "eqPct"),
+      share = first(group, "sharePct");
+    const label = actors + " " + who(name);
+    const action = p.id.actions.filter((a) => first(group, "frequencyPct", a) != null);
+    const rates = action.map((a) => move(a, facts) + " " + pct(first(group, "frequencyPct", a)!));
+    const actionEV = action
+      .map((a) => ({ a, ev: first(group, "actionEvBb", a) }))
+      .filter((m): m is { a: string; ev: number } => m.ev != null);
+    const showFrequency = match("strategy.compare") || match("values.compare");
+    const tiny = combo && share != null && share > 0 && share / 100 < effectiveZeroShare;
+    const details = [
+      shape && [shape.made, ...shape.flush].join("，"),
+      eq != null ? "权益 " + pct(eq) : null,
+      v != null && first(group, "totalContributionBb") == null ? "策略 EV " + chips(v) : null,
+      share != null && !tiny && name !== "range" ? "在本方范围中占 " + pct(share) : null,
+    ].filter(Boolean);
+    if (combo && v != null) compared.push({ name, ev: v });
+    if (details.length && (!tiny || eq != null || v != null))
+      include(
+        "hand",
+        label + "，" + details.join("，") + "。",
+        (!old || !changed || !current) && (!contributions || eq != null),
+      );
+    if (tiny) {
       // Even a full HU grid has no more than 1326 combos. The UI applies the
       // cumulative cap in ascending mass order, so only assert a definite
       // mute if every possible earlier row would fit.
-      const muted=share/100*1326<=effectiveZeroMassCap;
-      const ready=["fixed-policy-ready","archived-ready"].includes(p.id.valueAvailability)||v!=null;
-      include("low-mass",label+" 在本方的相容权重占比为 "+pct(share)+"，极低但非零。"+
-        (muted?"工作台默认隐藏这类近零读数。":"这类组合可能被工作台淡化。")+
-        (ready?"此处估值已就绪。":"")+
-        "“显示近零原值”只切换显示，不改变策略或范围，原值不宜直接作实战建议。");
+      const muted = (share / 100) * 1326 <= effectiveZeroMassCap;
+      const ready = ["fixed-policy-ready", "archived-ready"].includes(p.id.valueAvailability) || v != null;
+      include(
+        "low-mass",
+        label +
+          " 在本方的相容权重占比为 " +
+          pct(share) +
+          "，极低但非零。" +
+          (muted ? "工作台默认隐藏这类近零读数。" : "这类组合可能被工作台淡化。") +
+          (ready ? "此处估值已就绪。" : "") +
+          "“显示近零原值”只切换显示，不改变策略或范围，原值不宜直接作实战建议。",
+      );
     }
-    if(rates.length && showFrequency){
-      include("policy",label+(p.id.actions.length===1?" 只有一个可选动作，":" 的策略为 ")+rates.join("、")+"。",!contributions && (name!=="range"||match("strategy.compare")));
+    if (rates.length && showFrequency) {
+      include(
+        "policy",
+        label + (p.id.actions.length === 1 ? " 只有一个可选动作，" : " 的策略为 ") + rates.join("、") + "。",
+        !contributions && (name !== "range" || match("strategy.compare")),
+      );
     }
-    if(actionEV.length>1){
-      const call=p.view.callBb,price=actionEV.find(e=>e.a==="call")?.ev;
-      if(combo && call!=null && call>0 && p.view.potBb>0 && price!=null){
-        const total=p.view.potBb+call,threshold=100*call/total;
-        const showdown=board.length===5 && eq!=null && Math.abs(total*eq/100-call-price)<0.001;
-        if(showdown){
-          include("price","底池已有 "+chips(p.view.potBb)+"，补 "+chips(call)+" 后共 "+chips(total)+
-            "。河牌跟注的回本权益是 "+decimal(call)+" ÷ "+decimal(total)+" = "+pct(threshold)+
-            "。用这手的权益复核，跟注 EV ≈ "+decimal(total)+" × "+pct(eq!)+" − "+decimal(call)+" = "+chips(price)+"。");
-        }else include("price","底池已有 "+chips(p.view.potBb)+"，还需跟 "+chips(call)+
-          "。只计当前价格的回本线是 "+pct(threshold)+"，不能据此跳过后续行动或费用。",wants("price"));
+    if (actionEV.length > 1) {
+      const call = p.view.callBb,
+        price = actionEV.find((e) => e.a === "call")?.ev;
+      if (combo && call != null && call > 0 && p.view.potBb > 0 && price != null) {
+        const total = p.view.potBb + call,
+          threshold = (100 * call) / total;
+        const showdown =
+          board.length === 5 && eq != null && Math.abs((total * eq) / 100 - call - price) < 0.001;
+        if (showdown) {
+          include(
+            "price",
+            "底池已有 " +
+              chips(p.view.potBb) +
+              "，补 " +
+              chips(call) +
+              " 后共 " +
+              chips(total) +
+              "。河牌跟注的回本权益是 " +
+              decimal(call) +
+              " ÷ " +
+              decimal(total) +
+              " = " +
+              pct(threshold) +
+              "。用这手的权益复核，跟注 EV ≈ " +
+              decimal(total) +
+              " × " +
+              pct(eq!) +
+              " − " +
+              decimal(call) +
+              " = " +
+              chips(price) +
+              "。",
+          );
+        } else
+          include(
+            "price",
+            "底池已有 " +
+              chips(p.view.potBb) +
+              "，还需跟 " +
+              chips(call) +
+              "。只计当前价格的回本线是 " +
+              pct(threshold) +
+              "，不能据此跳过后续行动或费用。",
+            wants("price"),
+          );
       }
-      const ordered=[...actionEV].sort((a,b)=>b.ev-a.ev);
-      const best=ordered[0],worst=ordered.at(-1)!;
-      const diff=best.ev-worst.ev;
-      const spread=diff>1e-8?move(best.a,facts)+"比"+move(worst.a,facts)+"高 "+chips(diff):"两端读数相同";
-      include("actions",label+" 在固定后续策略下，"+actionEV.map(({a,ev})=>move(a,facts)+" EV "+chips(ev)).join("，")+"。"+spread+"。",wants("actionEv",name)||wants("price",name)||!contributions&&!changed&&!compared.length);
-      const mixed=actionEV.filter(x=>(first(group,"frequencyPct",x.a)??0)>1e-7);
-      if(combo&&v!=null&&mixed.length>1&&action.length===actionEV.length){
-        const total=mixed.reduce((sum,x)=>sum+x.ev*first(group,"frequencyPct",x.a)!/100,0);
-        if(sameReading(v,total))include("mixture","按策略混合，"+
-          mixed.map(x=>pct(first(group,"frequencyPct",x.a)!)+" × ("+decimal(x.ev)+")").join(" + ")+" ≈ "+chips(v)+"。"+
-          (diff>0.01?"动作之间仍有可见差距，混合频率本身不能证明无差异。":""),wants("actionEv",name));
+      const ordered = [...actionEV].sort((a, b) => b.ev - a.ev);
+      const best = ordered[0],
+        worst = ordered.at(-1)!;
+      const diff = best.ev - worst.ev;
+      const spread =
+        diff > 1e-8
+          ? move(best.a, facts) + "比" + move(worst.a, facts) + "高 " + chips(diff)
+          : "两端读数相同";
+      include(
+        "actions",
+        label +
+          " 在固定后续策略下，" +
+          actionEV.map(({ a, ev }) => move(a, facts) + " EV " + chips(ev)).join("，") +
+          "。" +
+          spread +
+          "。",
+        wants("actionEv", name) || wants("price", name) || (!contributions && !changed && !compared.length),
+      );
+      const mixed = actionEV.filter((x) => (first(group, "frequencyPct", x.a) ?? 0) > 1e-7);
+      if (combo && v != null && mixed.length > 1 && action.length === actionEV.length) {
+        const total = mixed.reduce((sum, x) => sum + (x.ev * first(group, "frequencyPct", x.a)!) / 100, 0);
+        if (sameReading(v, total))
+          include(
+            "mixture",
+            "按策略混合，" +
+              mixed
+                .map((x) => pct(first(group, "frequencyPct", x.a)!) + " × (" + decimal(x.ev) + ")")
+                .join(" + ") +
+              " ≈ " +
+              chips(v) +
+              "。" +
+              (diff > 0.01 ? "动作之间仍有可见差距，混合频率本身不能证明无差异。" : ""),
+            wants("actionEv", name),
+          );
       }
-      const pure=ordered.find(({a})=>(first(group,"frequencyPct",a)??0)>=99.999);
-      if(pure && best.ev-pure.ev>0.0001)
-        include("quality","存档里纯选的动作并非此处行动 EV 最高的动作。频率描述当前策略，不能单独证明最优。");
+      const pure = ordered.find(({ a }) => (first(group, "frequencyPct", a) ?? 0) >= 99.999);
+      if (pure && best.ev - pure.ev > 0.0001)
+        include(
+          "quality",
+          "存档里纯选的动作并非此处行动 EV 最高的动作。频率描述当前策略，不能单独证明最优。",
+        );
     }
-    if(current && old?.combo && changed){
-      const previous=subjectFacts(old.facts,old.combo);
-      const oldName=seat(old.seat)+" "+old.combo;
-      const oldShape=geometry(old.combo,old.board);
-      const before:string[]=[];
-      for(const [metric,label,format] of [["eqPct","权益",pct],["evBb","策略 EV",chips],["sharePct","范围占比",pct]] as const){
-        const x=first(previous,metric), y=first(group,metric);
-        if(x==null||y==null)continue;
-        before.push(label+"从 "+format(x)+" 到 "+format(y)+(Math.abs(x-y)<1e-6?"（不变）":""));
+    if (current && old?.combo && changed) {
+      const previous = subjectFacts(old.facts, old.combo);
+      const oldName = seat(old.seat) + " " + old.combo;
+      const oldShape = geometry(old.combo, old.board);
+      const before: string[] = [];
+      for (const [metric, label, format] of [
+        ["eqPct", "权益", pct],
+        ["evBb", "策略 EV", chips],
+        ["sharePct", "范围占比", pct],
+      ] as const) {
+        const x = first(previous, metric),
+          y = first(group, metric);
+        if (x == null || y == null) continue;
+        before.push(
+          label + "从 " + format(x) + " 到 " + format(y) + (Math.abs(x - y) < 1e-6 ? "（不变）" : ""),
+        );
       }
-      if(before.length)include("previous","从 "+oldName+(oldShape?"（"+oldShape.made+"）":"")+
-          " 到 "+label+(shape?"（"+[shape.made,...shape.flush].join("，")+"）":"")+"，"+before.join("，")+"。");
-      if(old.seat!==p.id.seat && comboKey(old.combo)===comboKey(name))
-        include("physical","这是分别假定这副牌在两席手里的条件读数。相同实体牌不能同时发给两人。");
-      if(old.seat===p.id.seat && JSON.stringify(old.path)===JSON.stringify(p.id.path)){
-        const shared=action.filter(a=>first(previous,"frequencyPct",a)!=null);
-        if(shared.length)include("previous-policy","换牌前 "+old.combo+" 的策略为 "+shared.map(a=>move(a,facts)+" "+pct(first(previous,"frequencyPct",a)!)).join("、")+"。");
+      if (before.length)
+        include(
+          "previous",
+          "从 " +
+            oldName +
+            (oldShape ? "（" + oldShape.made + "）" : "") +
+            " 到 " +
+            label +
+            (shape ? "（" + [shape.made, ...shape.flush].join("，") + "）" : "") +
+            "，" +
+            before.join("，") +
+            "。",
+        );
+      if (old.seat !== p.id.seat && comboKey(old.combo) === comboKey(name))
+        include("physical", "这是分别假定这副牌在两席手里的条件读数。相同实体牌不能同时发给两人。");
+      if (old.seat === p.id.seat && JSON.stringify(old.path) === JSON.stringify(p.id.path)) {
+        const shared = action.filter((a) => first(previous, "frequencyPct", a) != null);
+        if (shared.length)
+          include(
+            "previous-policy",
+            "换牌前 " +
+              old.combo +
+              " 的策略为 " +
+              shared.map((a) => move(a, facts) + " " + pct(first(previous, "frequencyPct", a)!)).join("、") +
+              "。",
+          );
       }
     }
   }
-  if(compared.length===2){
-    const [x,y]=compared.slice(0,2).sort((a,b)=>b.ev-a.ev);
-    include("difference",x.ev===y.ev?"两手策略 EV 相同。":x.name+" 的策略 EV 比 "+y.name+" 高 "+chips(x.ev-y.ev)+"。");
+  if (compared.length === 2) {
+    const [x, y] = compared.slice(0, 2).sort((a, b) => b.ev - a.ev);
+    include(
+      "difference",
+      x.ev === y.ev
+        ? "两手策略 EV 相同。"
+        : x.name + " 的策略 EV 比 " + y.name + " 高 " + chips(x.ev - y.ev) + "。",
+    );
   }
-  const points=facts.filter(f=>f.metric==="equityPercentilePct");
-  if(points.length)include("curve","把有权重的组合按权益从低到高排列，按相容到达权重累加。"+
-    points.map(f=>f.action!.toUpperCase()+" 为 "+pct(Number(f.value))).join("，")+"。"+
-    (new Set(points.map(f=>f.value)).size<points.length?"相同分位读数可能来自同一权益值上集中的权重。":""));
-  const bins=facts.filter(f=>f.metric==="equityBinSharePct"&&Number(f.value)>0).sort((a,b)=>Number(b.value)-Number(a.value));
-  if(bins.length)include("bins","按权重最大的几个权益区间看，"+bins.slice(0,3).map(f=>f.action+" 占 "+pct(Number(f.value))).join("、")+"。",false);
-  const deal=facts.filter(f=>f.metric==="absoluteReachPct").at(-1);
-  const lines=facts.filter(f=>f.metric==="actionLineReachPct");
-  if(deal)include("line","自研究根节点到此处的绝对到达率为 "+pct(Number(deal.value))+"（含发牌）。");
-  for(const line of lines)include("line","固定已知公共牌后，"+who(line.subject)+" 的行动线到达率为 "+pct(Number(line.value))+"。");
-  for(const bet of facts.filter(f=>f.metric==="responseBet"&&f.action)){
-    const group=facts.filter(f=>f.metric==="childResponsePct"&&f.source.ref===bet.source.ref);
-    if(group.length&&!group.some(f=>f.action?.startsWith("raise-to:")))
-      include("response-menu","这个下注后的行动菜单不含加注。这里没有加注分支，和有加注选项但频率为零含义不同。");
-    if(group.length)include("range-response","面对全范围的实际"+move(bet.action!,facts)+"，对手整体选择"+
-      group.map(f=>move(f.action!,[])+" "+pct(Number(f.value))).join("、")+"。");
+  const points = facts.filter((f) => f.metric === "equityPercentilePct");
+  if (points.length)
+    include(
+      "curve",
+      "把有权重的组合按权益从低到高排列，按相容到达权重累加。" +
+        points.map((f) => f.action!.toUpperCase() + " 为 " + pct(Number(f.value))).join("，") +
+        "。" +
+        (new Set(points.map((f) => f.value)).size < points.length
+          ? "相同分位读数可能来自同一权益值上集中的权重。"
+          : ""),
+    );
+  const bins = facts
+    .filter((f) => f.metric === "equityBinSharePct" && Number(f.value) > 0)
+    .sort((a, b) => Number(b.value) - Number(a.value));
+  if (bins.length)
+    include(
+      "bins",
+      "按权重最大的几个权益区间看，" +
+        bins
+          .slice(0, 3)
+          .map((f) => f.action + " 占 " + pct(Number(f.value)))
+          .join("、") +
+        "。",
+      false,
+    );
+  const deal = facts.filter((f) => f.metric === "absoluteReachPct").at(-1);
+  const lines = facts.filter((f) => f.metric === "actionLineReachPct");
+  if (deal) include("line", "自研究根节点到此处的绝对到达率为 " + pct(Number(deal.value)) + "（含发牌）。");
+  for (const line of lines)
+    include(
+      "line",
+      "固定已知公共牌后，" + who(line.subject) + " 的行动线到达率为 " + pct(Number(line.value)) + "。",
+    );
+  for (const bet of facts.filter((f) => f.metric === "responseBet" && f.action)) {
+    const group = facts.filter((f) => f.metric === "childResponsePct" && f.source.ref === bet.source.ref);
+    if (group.length && !group.some((f) => f.action?.startsWith("raise-to:")))
+      include(
+        "response-menu",
+        "这个下注后的行动菜单不含加注。这里没有加注分支，和有加注选项但频率为零含义不同。",
+      );
+    if (group.length)
+      include(
+        "range-response",
+        "面对全范围的实际" +
+          move(bet.action!, facts) +
+          "，对手整体选择" +
+          group.map((f) => move(f.action!, []) + " " + pct(Number(f.value))).join("、") +
+          "。",
+      );
   }
-  const responses=facts.filter(f=>f.metric==="responsePct");
-  const choices=facts.filter(f=>f.metric==="responseCoveragePct"&&f.action);
-  for(const bet of choices){
-    const group=responses.filter(r=>r.subject===bet.subject&&r.source.ref===bet.source.ref);
-    if(!group.length)continue;
-    include("response",who(bet.subject)+" 实际"+move(bet.action!,facts)+"时，在与其相容的对手范围内，"+
-      group.map(f=>move(f.action!,[])+" "+pct(Number(f.value))).join("、")+
-      "（覆盖 "+pct(Number(bet.value))+"）。");
+  const responses = facts.filter((f) => f.metric === "responsePct");
+  const choices = facts.filter((f) => f.metric === "responseCoveragePct" && f.action);
+  for (const bet of choices) {
+    const group = responses.filter((r) => r.subject === bet.subject && r.source.ref === bet.source.ref);
+    if (!group.length) continue;
+    include(
+      "response",
+      who(bet.subject) +
+        " 实际" +
+        move(bet.action!, facts) +
+        "时，在与其相容的对手范围内，" +
+        group.map((f) => move(f.action!, []) + " " + pct(Number(f.value))).join("、") +
+        "（覆盖 " +
+        pct(Number(bet.value)) +
+        "）。",
+    );
   }
   return rows;
 }

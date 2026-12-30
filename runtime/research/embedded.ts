@@ -1787,47 +1787,47 @@ export function embeddedAgent(
         const result=cloud?cloudResult:await runWorkflow(host,services,prior);
         check();
         if(result){
-        if(cloudResult?.anchor)stageAnchor?.(cloudResult.anchor);
-        if(!limitedOutput)charts.items.push(...initialCharts.items);
-        endFinalize=latency.begin("finalize");
-        activity({phase:"verifying"});
-        if(result.stale){
-          lifecycle?.markBlocked();
-          lifecycle?.markFailure("stale-context");
-          stageValue?.(undefined);
-          receiptCache=undefined;
-        }
-        // A missing observation is not a request-budget failure. In particular,
-        // retrying the same immutable archive cannot fill absent legal rows.
-        const receipt=budget.receipt();
-        if(lifecycle && lifecycle.failure==="none" && receipt.status==="partial" && receipt.stop==="answer"){
-          lifecycle.markFailure("tool-failure");
-          const missing=receipt.missingEvidence??[];
-          if(!lifecycle.missing.length) {
-            for(const code of missing)if(code!=="WORKFLOW_EVIDENCE_INCOMPLETE")lifecycle.noteMissing(code);
+          if(cloudResult?.anchor)stageAnchor?.(cloudResult.anchor);
+          if(!limitedOutput)charts.items.push(...initialCharts.items);
+          endFinalize=latency.begin("finalize");
+          activity({phase:"verifying"});
+          if(result.stale){
+            lifecycle?.markBlocked();
+            lifecycle?.markFailure("stale-context");
+            stageValue?.(undefined);
+            receiptCache=undefined;
           }
-          if(missing.some(code=>[
-            "LEGAL_ROWS_NOT_ARCHIVED","REACHED_EQUITY_UNSUPPORTED","PAIRED_SOLUTION_REQUIRED",
-            "NO_EXPLICIT_VALUE_PERMISSION","REACHED_EQUITY_NOT_AUTHORIZED","INFORMATION_RESTRICTED",
-            "DIFFERENT_STREET","BOARD_BLOCKED","NO_ARCHIVED_MASS","ZERO_COMBO_REACH","ZERO_REACH",
-            "NO_VERIFIED_VALUE_CACHE","NO_VERIFIED_GROUP_CACHE",
-            "CHANCE_NODE_REQUIRED","TURN_OR_RIVER_REQUIRED",
-          ].includes(code)))lifecycle.markBlocked();
-        }
-        if(result.antecedent)stageSubject?.(result.antecedent);
-        if(limitedOutput && result.plan && !result.shown && (
-            !rules.ev.show && /\bev\b|期望|价值|收益|盈亏|expected value/iu.test(result.answer) ||
-            !rules.eq.show && /\beq\b|equity|权益|胜率/iu.test(result.answer)
-        )){
-          result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
-            result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
-        }
-        const {visuals,presentation,lesson:cards}=result.lesson && result.visual && (!limitedOutput||cloud) && !noChart(q.question)
-          ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),limitedOutput?[]:charts.items,cloud)
-          :{visuals:[],presentation:undefined,lesson:undefined};
-        layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
-        return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,
-          ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
+          // A missing observation is not a request-budget failure. In particular,
+          // retrying the same immutable archive cannot fill absent legal rows.
+          const receipt=budget.receipt();
+          if(lifecycle && lifecycle.failure==="none" && receipt.status==="partial" && receipt.stop==="answer"){
+            lifecycle.markFailure("tool-failure");
+            const missing=receipt.missingEvidence??[];
+            if(!lifecycle.missing.length) {
+              for(const code of missing)if(code!=="WORKFLOW_EVIDENCE_INCOMPLETE")lifecycle.noteMissing(code);
+            }
+            if(missing.some(code=>[
+              "LEGAL_ROWS_NOT_ARCHIVED","REACHED_EQUITY_UNSUPPORTED","PAIRED_SOLUTION_REQUIRED",
+              "NO_EXPLICIT_VALUE_PERMISSION","REACHED_EQUITY_NOT_AUTHORIZED","INFORMATION_RESTRICTED",
+              "DIFFERENT_STREET","BOARD_BLOCKED","NO_ARCHIVED_MASS","ZERO_COMBO_REACH","ZERO_REACH",
+              "NO_VERIFIED_VALUE_CACHE","NO_VERIFIED_GROUP_CACHE",
+              "CHANCE_NODE_REQUIRED","TURN_OR_RIVER_REQUIRED",
+            ].includes(code)))lifecycle.markBlocked();
+          }
+          if(result.antecedent)stageSubject?.(result.antecedent);
+          if(limitedOutput && result.plan && !result.shown && (
+              !rules.ev.show && /\bev\b|期望|价值|收益|盈亏|expected value/iu.test(result.answer) ||
+              !rules.eq.show && /\beq\b|equity|权益|胜率/iu.test(result.answer)
+          )){
+            result.answer=visibleStrategy(q,current,rules,latestHand,verifiedEquity,
+              result.plan.subjects?.includes("range")) ?? clarification("subject",q.uiLocale==="en");
+          }
+          const {visuals,presentation,lesson:cards}=result.lesson && result.visual && (!limitedOutput||cloud) && !noChart(q.question)
+            ?compileLessonPresentation(result.lesson,registry,trace.snapshot(),limitedOutput?[]:charts.items,cloud)
+            :{visuals:[],presentation:undefined,lesson:undefined};
+          layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
+          return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,
+            ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
         }
         cloud=false;
       }

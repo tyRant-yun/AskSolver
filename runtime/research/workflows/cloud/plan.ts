@@ -8,142 +8,209 @@ import type { WorkflowPlan } from "../protocol.ts";
 import { allowsPanel, physical, type Targets } from "./targets.ts";
 
 export const methods = [
-  "strategy.compare", "values.compare", "line.explain", "equity.distribution",
-  "chance.compare","ev.contributions","counterfactual.preview",
+  "strategy.compare",
+  "values.compare",
+  "line.explain",
+  "equity.distribution",
+  "chance.compare",
+  "ev.contributions",
+  "counterfactual.preview",
 ] as const;
-const extra = ["combo.inspect","range.equity","range.lineage","action.response","combo.contributions","chance.report"] as const;
-const metric = z.enum(["frequency","share","ev","eq","actionEv","reach","distribution","response","probability","contribution","price","quality"]);
+const extra = [
+  "combo.inspect",
+  "range.equity",
+  "range.lineage",
+  "action.response",
+  "combo.contributions",
+  "chance.report",
+] as const;
+const metric = z.enum([
+  "frequency",
+  "share",
+  "ev",
+  "eq",
+  "actionEv",
+  "reach",
+  "distribution",
+  "response",
+  "probability",
+  "contribution",
+  "price",
+  "quality",
+]);
 const parameters = z.strictObject({
-  name:z.enum([...methods,...extra]), subjects:z.array(z.string().min(1).max(16)).max(6).optional(),
-  metrics:z.array(metric).max(8).optional(), action:z.string().max(40).nullish(),
+  name: z.enum([...methods, ...extra]),
+  subjects: z.array(z.string().min(1).max(16)).max(6).optional(),
+  metrics: z.array(metric).max(8).optional(),
+  action: z.string().max(40).nullish(),
 });
 export const proposal = z.strictObject({
-  call:z.enum(["workflow.run","agent","clarify"]),
-  tasks:z.array(parameters).max(5).optional(),
-  previous:z.boolean().optional(),
-  purpose:z.enum(["method","measure"]).optional(),
-  panel:presentationPanel.nullable().optional(),
-  reason:z.enum(["subject","street","action","position","previous","scope"]).optional()
+  call: z.enum(["workflow.run", "agent", "clarify"]),
+  tasks: z.array(parameters).max(5).optional(),
+  previous: z.boolean().optional(),
+  purpose: z.enum(["method", "measure"]).optional(),
+  panel: presentationPanel.nullable().optional(),
+  reason: z.enum(["subject", "street", "action", "position", "previous", "scope"]).optional(),
 });
 export const supplement = z.strictObject({
-  call:z.literal("workflow.read"), tasks:z.array(parameters).min(1).max(2),
+  call: z.literal("workflow.read"),
+  tasks: z.array(parameters).min(1).max(2),
 });
 export type Planned = z.infer<typeof proposal>;
-export type Pass = {plan:WorkflowPlan; values:{ev:boolean;eq:boolean}};
-export type Batch = {passes:Pass[]; previous:boolean; methodOnly?:boolean; panel?:z.infer<typeof presentationPanel>};
+export type Pass = { plan: WorkflowPlan; values: { ev: boolean; eq: boolean } };
+export type Batch = {
+  passes: Pass[];
+  previous: boolean;
+  methodOnly?: boolean;
+  panel?: z.infer<typeof presentationPanel>;
+};
 export class Need extends Error {
-  constructor(readonly reason: NonNullable<Planned["reason"]>){super(reason)}
+  constructor(readonly reason: NonNullable<Planned["reason"]>) {
+    super(reason);
+  }
 }
 
-const additional: Record<typeof extra[number],typeof methods[number]>={
-  "combo.inspect":"values.compare","range.equity":"equity.distribution","range.lineage":"line.explain",
-  "action.response":"line.explain","combo.contributions":"ev.contributions","chance.report":"chance.compare",
+const additional: Record<(typeof extra)[number], (typeof methods)[number]> = {
+  "combo.inspect": "values.compare",
+  "range.equity": "equity.distribution",
+  "range.lineage": "line.explain",
+  "action.response": "line.explain",
+  "combo.contributions": "ev.contributions",
+  "chance.report": "chance.compare",
 };
-const separate = new Set(["values.compare","line.explain","ev.contributions"]);
-const unique = <T>(a:T[])=>[...new Set(a)];
+const separate = new Set(["values.compare", "line.explain", "ev.contributions"]);
+const unique = <T>(a: T[]) => [...new Set(a)];
 export function compile(
-  input:Planned, p:Position, q:Question, t:Targets, hasPrevious:boolean, follow=false
-):Batch{
-  if(t.invalid)throw new Need("subject");
-  if(!input.tasks?.length)throw new Need(input.reason??"subject");
-  if(input.previous && !hasPrevious && !t.current && !t.hand)throw new Need("previous");
-  const selection=q.selection;
-  const owner=t.current ?? t.hand ?? "range";
-  const allowed=unique([...t.combos,...t.hands,owner,...(t.hand?[t.hand]:[]),"range"]);
-  const passes: Pass[]=[];
-  const seen=new Set<string>();
-  const add=(intent:WorkflowPlan["intent"],subjects:string[],metrics:string[],action?:string)=>{
-    const ev=metrics.some(k=>k==="ev"||k==="actionEv")||intent==="ev.contributions";
-    const eq=metrics.includes("eq")||intent==="equity.distribution";
-    const plan:WorkflowPlan={intent,subjects,metrics,...(action?{action}:{})};
-    const key=hash(plan);
-    if(seen.has(key))return;
-    if(passes.length>=8)throw new Need("subject");
+  input: Planned,
+  p: Position,
+  q: Question,
+  t: Targets,
+  hasPrevious: boolean,
+  follow = false,
+): Batch {
+  if (t.invalid) throw new Need("subject");
+  if (!input.tasks?.length) throw new Need(input.reason ?? "subject");
+  if (input.previous && !hasPrevious && !t.current && !t.hand) throw new Need("previous");
+  const selection = q.selection;
+  const owner = t.current ?? t.hand ?? "range";
+  const allowed = unique([...t.combos, ...t.hands, owner, ...(t.hand ? [t.hand] : []), "range"]);
+  const passes: Pass[] = [];
+  const seen = new Set<string>();
+  const add = (intent: WorkflowPlan["intent"], subjects: string[], metrics: string[], action?: string) => {
+    const ev = metrics.some((k) => k === "ev" || k === "actionEv") || intent === "ev.contributions";
+    const eq = metrics.includes("eq") || intent === "equity.distribution";
+    const plan: WorkflowPlan = { intent, subjects, metrics, ...(action ? { action } : {}) };
+    const key = hash(plan);
+    if (seen.has(key)) return;
+    if (passes.length >= 8) throw new Need("subject");
     seen.add(key);
-    passes.push({plan,values:{ev,eq}});
+    passes.push({ plan, values: { ev, eq } });
   };
-  for(const task of input.tasks){
-    if(!follow && !methods.includes(task.name as typeof methods[number]))throw new Need("scope");
-    const name=Object.hasOwn(additional,task.name)?additional[task.name as keyof typeof additional]:task.name as typeof methods[number];
-    let raw=task.subjects??[];
-    const action=task.action && task.action!=="any"?task.action:undefined;
-    if(name==="chance.compare"){
-      if(p.id.kind!=="chance")throw new Need("street");
-      if(raw.some(x=>!t.deals.includes(x)&&x!=="range"&&x!=="current"))throw new Need("street");
-      if(action&&!["check","bet","fold","call"].includes(action))throw new Need("action");
+  for (const task of input.tasks) {
+    if (!follow && !methods.includes(task.name as (typeof methods)[number])) throw new Need("scope");
+    const name = Object.hasOwn(additional, task.name)
+      ? additional[task.name as keyof typeof additional]
+      : (task.name as (typeof methods)[number]);
+    let raw = task.subjects ?? [];
+    const action = task.action && task.action !== "any" ? task.action : undefined;
+    if (name === "chance.compare") {
+      if (p.id.kind !== "chance") throw new Need("street");
+      if (raw.some((x) => !t.deals.includes(x) && x !== "range" && x !== "current")) throw new Need("street");
+      if (action && !["check", "bet", "fold", "call"].includes(action)) throw new Need("action");
       // Preserve every named physical deal in the order the user supplied.
       // A missing slot may never turn a named comparison into an extrema report.
-      if(!t.deals.length && /方[块片砖]|梅花|草花|红[桃心]|黑桃|[♠♥♦♣]|(?:diamond|spade|heart|club)s?/iu.test(q.question))
+      if (
+        !t.deals.length &&
+        /方[块片砖]|梅花|草花|红[桃心]|黑桃|[♠♥♦♣]|(?:diamond|spade|heart|club)s?/iu.test(q.question)
+      )
         throw new Need("street");
-      add(name,t.deals,task.metrics??[],action);
+      add(name, t.deals, task.metrics ?? [], action);
       continue;
     }
-    if(action&&!p.id.actions.includes(action))throw new Need("action");
+    if (action && !p.id.actions.includes(action)) throw new Need("action");
     // action.response verifies both the selected holding and actual child
     // range from the same read. Never approximate a range by the holding.
-    if(name==="line.explain" && action && raw.includes("range") && owner!=="range")
-      raw=unique(raw.map(x=>x==="range"?owner:x));
-    if(task.name==="action.response"&&!action?.includes("-to:"))throw new Need("action");
-    if(p.id.kind==="chance" && name!=="line.explain" && name!=="counterfactual.preview")throw new Need("street");
-    const subjects=unique((raw.length?raw:[name==="equity.distribution"?"range":owner]).map(v=>{
-      const item=v==="current"||v==="combo"?owner:v==="class"?t.hand:v;
-      if(!item)throw new Need("subject");
-      const found=allowed.find(a=>physical(item)&&physical(a)?comboKey(item)===comboKey(a):a===item);
-      if(!found)throw new Need("subject");
-      if(selection?.combo && (!physical(found)||comboKey(found)!==comboKey(selection.combo)))throw new Need("subject");
-      return found;
-    }));
-    if(task.name==="combo.inspect"&&subjects.some(v=>!physical(v)))throw new Need("subject");
-    if(name==="ev.contributions" && subjects.some(v=>handClass.safeParse(v).success))throw new Need("subject");
-    let metrics=unique(task.metrics??[]);
-    if(task.name==="action.response")metrics=["response"];
-    if(name==="line.explain" && action && name!==task.name && task.name!=="action.response")
+    if (name === "line.explain" && action && raw.includes("range") && owner !== "range")
+      raw = unique(raw.map((x) => (x === "range" ? owner : x)));
+    if (task.name === "action.response" && !action?.includes("-to:")) throw new Need("action");
+    if (p.id.kind === "chance" && name !== "line.explain" && name !== "counterfactual.preview")
+      throw new Need("street");
+    const subjects = unique(
+      (raw.length ? raw : [name === "equity.distribution" ? "range" : owner]).map((v) => {
+        if ((v === "current" && owner === "range") || (v === "combo" && !t.current))
+          throw new Need("subject");
+        const item = v === "current" || v === "combo" ? owner : v === "class" ? t.hand : v;
+        if (!item) throw new Need("subject");
+        const found = allowed.find((a) =>
+          physical(item) && physical(a) ? comboKey(item) === comboKey(a) : a === item,
+        );
+        if (!found) throw new Need("subject");
+        if (selection?.combo && (!physical(found) || comboKey(found) !== comboKey(selection.combo)))
+          throw new Need("subject");
+        return found;
+      }),
+    );
+    if (task.name === "combo.inspect" && subjects.some((v) => !physical(v))) throw new Need("subject");
+    if (name === "ev.contributions" && subjects.some((v) => handClass.safeParse(v).success))
+      throw new Need("subject");
+    let metrics = unique(task.metrics ?? []);
+    if (task.name === "action.response") metrics = ["response"];
+    if (name === "line.explain" && action && name !== task.name && task.name !== "action.response")
       throw new Need("action");
     // A routine values read on a selected, already valued combo bundles EQ,
     // mixed EV and action EV without an extra lookup. Keep EQ-only reads
     // cheap and never expand a restricted request at the service boundary.
-    if(metrics.some(k=>k==="actionEv"||k==="price"))metrics=unique([...metrics,"actionEv","eq","ev"]);
-    if(name==="values.compare" && !metrics.some(k=>["ev","actionEv","eq"].includes(k)))
-      metrics=[...metrics,"ev","eq"];
-    if(name==="values.compare"||name==="strategy.compare"){
-      if(metrics.includes("share")){
-        const concrete=subjects.filter(s=>s!=="range");
-        if(concrete.length)add("strategy.compare",concrete,["share"]);
-        if(subjects.includes("range"))add("strategy.compare",["range"],["frequency"]);
+    if (metrics.some((k) => k === "actionEv" || k === "price"))
+      metrics = unique([...metrics, "actionEv", "eq", "ev"]);
+    if (name === "values.compare" && !metrics.some((k) => ["ev", "actionEv", "eq"].includes(k)))
+      metrics = [...metrics, "ev", "eq"];
+    if (name === "values.compare" || name === "strategy.compare") {
+      if (metrics.includes("share")) {
+        const concrete = subjects.filter((s) => s !== "range");
+        if (concrete.length) add("strategy.compare", concrete, ["share"]);
+        if (subjects.includes("range")) add("strategy.compare", ["range"], ["frequency"]);
       }
-      if(name==="strategy.compare"&&!metrics.includes("share"))add(name,subjects,["frequency"]);
-      if(metrics.some(k=>["ev","eq","actionEv"].includes(k))){
-        for(const who of subjects)add("values.compare",[who],metrics.filter(v=>["ev","eq","actionEv"].includes(v)));
+      if (name === "strategy.compare" && !metrics.includes("share")) add(name, subjects, ["frequency"]);
+      if (metrics.some((k) => ["ev", "eq", "actionEv"].includes(k))) {
+        for (const who of subjects)
+          add(
+            "values.compare",
+            [who],
+            metrics.filter((v) => ["ev", "eq", "actionEv"].includes(v)),
+          );
       }
       continue;
     }
-    if(name==="equity.distribution"){
-      add(name,["range"],["distribution"]);
-    } else if(separate.has(name)){
-      for(const who of subjects)add(name,[who],metrics,action);
-    }else add(name,subjects,metrics,action);
+    if (name === "equity.distribution") {
+      add(name, ["range"], ["distribution"]);
+    } else if (separate.has(name)) {
+      for (const who of subjects) add(name, [who], metrics, action);
+    } else add(name, subjects, metrics, action);
   }
   // Outcome accounting and showdown equity answer different questions.
   // A selected combo's report is the default companion for outcome studies.
   // Reuse any explicit value pass and never expand a supplemental read.
-  if(!follow)for(const pass of [...passes]){
-    if(pass.plan.intent!=="ev.contributions")continue;
-    const who=pass.plan.subjects?.[0];
-    if(!who||!physical(who))continue;
-    const value=passes.find(x=>x.plan.intent==="values.compare"&&x.plan.subjects?.[0]===who);
-    if(value){
-      value.values.eq=true;
-      value.plan.metrics=unique([...(value.plan.metrics??[]),"eq"]);
-    }else if(passes.length<8)add("values.compare",[who],["eq","ev"]);
+  if (!follow)
+    for (const pass of [...passes]) {
+      if (pass.plan.intent !== "ev.contributions") continue;
+      const who = pass.plan.subjects?.[0];
+      if (!who || !physical(who)) continue;
+      const value = passes.find((x) => x.plan.intent === "values.compare" && x.plan.subjects?.[0] === who);
+      if (value) {
+        value.values.eq = true;
+        value.plan.metrics = unique([...(value.plan.metrics ?? []), "eq"]);
+      } else if (passes.length < 8) add("values.compare", [who], ["eq", "ev"]);
+    }
+  if (!follow) {
+    const all = passes.flatMap((x) => x.plan.subjects ?? []);
+    for (const c of t.combos)
+      if (!all.some((x) => physical(x) && comboKey(x) === comboKey(c))) throw new Need("subject");
+    if (t.deals.length && !passes.some((v) => v.plan.intent === "chance.compare")) throw new Need("street");
   }
-  if(!follow){
-    const all=passes.flatMap(x=>x.plan.subjects??[]);
-    for(const c of t.combos)if(!all.some(x=>physical(x)&&comboKey(x)===comboKey(c)))throw new Need("subject");
-    if(t.deals.length && !passes.some(v=>v.plan.intent==="chance.compare"))throw new Need("street");
-  }
-  const panel=!follow && input.panel && allowsPanel(q.question)?input.panel:undefined;
-  const methodOnly=input.purpose==="method" && passes.some(v=>v.plan.intent==="counterfactual.preview");
-  return {passes,previous:!!input.previous,methodOnly,panel};
+  const panel = !follow && input.panel && allowsPanel(q.question) ? input.panel : undefined;
+  const methodOnly =
+    input.purpose === "method" && passes.some((v) => v.plan.intent === "counterfactual.preview");
+  return { passes, previous: !!input.previous, methodOnly, panel };
 }
 
 export const planInstructions = [
@@ -154,5 +221,5 @@ export const planInstructions = [
   "ev.contributions 拆解结局的发生率与加权收益，选 current 或 range，省略 metrics。equity.distribution 权益曲线，选 range。line.explain 追溯到达，全线选 range，问手牌选 current。同时问两者就两个都传。问在某注下对手怎么接、弃跟加比例，使用 line.explain，subjects 选 current、metrics 选 response、action 照抄菜单中的下注或加注 ID，自动返回持有本手与全范围口径。counterfactual.preview 只讨论未重解的假设。明确只问实验设计、验证办法时在顶层填 purpose 为 method。索取实际量化影响时省略，不能假设已做重解。以上均可省略 metrics。",
   '等待发牌节点的发牌机会、空栏、牌面报告用 {"name":"chance.compare","subjects":["range"]}，程序自动比较目标发牌。无需挑牌。只有补问哪类牌更适合下/过才另传 action 为 bet 或 check。',
   "策略栏空白或组合占比很低时查 strategy.compare 的 share，并同查 range 的 frequency 以识别显示过滤。仅需和上轮读数比较时 previous=true，旧手不用再传。换席核对要复查上回的指标。没有上轮证据仍查当前。panel 默认 null，仅用户明确要求切换工作台才填 strategy 策略、ev 收益构成、report 公共牌报告、ranges 范围、lineage 行动线。同一节点打开面板和切换节点是两回事。已经切换或只在回答里画图不等于请你切换。",
-  '求解、编辑、设置锁定、导航其他研究、查其他库及其余通用任务返回 {"call":"agent"}。确实无法识别目标时 {"call":"clarify","reason":"subject"}。'
+  '求解、编辑、设置锁定、导航其他研究、查其他库及其余通用任务返回 {"call":"agent"}。确实无法识别目标时 {"call":"clarify","reason":"subject"}。',
 ].join("\n");

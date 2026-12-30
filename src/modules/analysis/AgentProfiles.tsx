@@ -490,8 +490,8 @@ export function AgentProfiles({
               : aiUi("更高推理强度可能增加耗时与费用。")}
         </p>
         {!custom && config.researchMode === "verified" && <p>
-          {t("在当前解库中按问题取数，核验后生成图文。建议使用中或高推理。其他研究仍可使用通用工具。",
-             "Queries the current archive and checks the data before composing an illustrated answer. Medium or high reasoning is recommended. Other research keeps general tools.")}
+          {t("中文界面下，按问题读取当前解库并核验图文。建议使用中或高推理。其他语言和研究入口沿用通用工具。",
+             "Available in the Chinese interface for the open archive. Medium or high reasoning is recommended. Other languages and research tasks use general tools.")}
         </p>}
         <AgentBudgetSettings config={config} change={setConfig}/>
         <details className="rl-profile-details">
