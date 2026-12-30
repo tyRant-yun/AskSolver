@@ -154,34 +154,16 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
       : null,
   };
 }
-// A model sometimes names the earlier holding explicitly instead of using
-// the previous flag. Consume that as a request for authenticated history.
-// Never turn it into a new off-focus read. A user who explicitly named the
-// alternate combo in the current question does request a fresh inspection.
-export function bindPrevious(choice: Planned, old: Anchor | undefined, p: Position, t: Targets) {
-  if (!old || !old.combo || !t.current || !choice.tasks?.length || choice.call !== "workflow.run")
-    return choice;
-  const last = comboKey(old.combo);
-  const different = last !== comboKey(t.current);
+// A previous read is an explicit model choice. Even when a hand happens to
+// coincide with the last selected combo, a fresh query must stay fresh.
+export function bindPrevious(choice: Planned) {
+  if (!choice.tasks?.length || choice.call !== "workflow.run") return choice;
   let previous = choice.previous;
   const tasks = choice.tasks.flatMap((task) => {
     if (!task.subjects?.length || !["strategy.compare", "values.compare"].includes(task.name)) return [task];
-    const subjects = task.subjects.filter((x) => {
-      if (
-        x === "previous" ||
-        x === "prior" ||
-        (different &&
-          physical(x) &&
-          comboKey(x) === last &&
-          !t.combos.includes(last) &&
-          p.id.seat === old.seat &&
-          JSON.stringify(old.path) === JSON.stringify(p.id.path))
-      ) {
-        previous = true;
-        return false;
-      }
-      return true;
-    });
+    const subjects = task.subjects.filter((x) => x !== "previous" && x !== "prior");
+    if (subjects.length === task.subjects.length) return [task];
+    previous = true;
     return subjects.length ? [{ ...task, subjects }] : [];
   });
   return { ...choice, tasks, previous };

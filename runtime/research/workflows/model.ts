@@ -39,6 +39,9 @@ export type Audit = {
   facts?: number;
   gaps?: number;
   repaired?:boolean;
+  planIssue?: "format" | "reference" | "subject" | "position" | "scope" | "action" | "street" | "previous";
+  planFields?: string[];
+  stage?: "planning" | "reading" | "explaining" | "presenting" | "handoff" | "clarified";
   supplement?: "none" | "invalid" | "budget" | "duplicate" | "read" | "unavailable";
   display?: "skipped" | "shown" | "unconfirmed";
 };

@@ -12,9 +12,9 @@ import { position as displayPosition, readings } from "../lesson-evidence.ts";
 import { cardOptions, saveLesson } from "../presentation.ts";
 import { present } from "../display.ts";
 import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protocol.ts";
-import { captureAnchor, planPacket, priorFor, bindPrevious, withReachHint, type Anchor } from "./context.ts";
-import { resolveTargets, targetProblem } from "./targets.ts";
-import { compile, proposal, supplement, Need, planInstructions, researchPolicy, type Batch } from "./plan.ts";
+import { captureAnchor, type Anchor } from "./context.ts";
+import { interpret } from "./interpret.ts";
+import { compile, supplement, Need, type Batch } from "./plan.ts";
 import { projections } from "./projections.ts";
 import { observations, reconciled } from "./report.ts";
 import { instruction, extraInstruction, compose, earlyReadings } from "./teach.ts";
@@ -96,66 +96,17 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       !host.receipt
     )
       throw new WorkflowError("scope");
-    // Planning sees typed position metadata, never prior assistant prose or
-    // numerical receipts. Subject binding happens only after interpretation.
-    const packet = planPacket(q, start, resolveTargets("", start), priorFor(start, host, prior));
-    let choice = proposal.safeParse(await cloudJSON(host, audit, planInstructions, packet, false));
-    active(host);
-    if (!choice.success && !budget.reason() && budget.requests + 1 < budget.receipt().limitRequests) {
-      // Invalid envelopes have no side effects. A single repair is allowed
-      // before any analysis begins. Never reflect untrusted output or retry
-      // refusals, provider errors, clarification, or failed study reads.
-      const fields = [
-        "call",
-        "access",
-        "layout",
-        "references",
-        "quote",
-        "openQuote",
-        "tasks",
-        "name",
-        "subjects",
-        "action",
-        "metrics",
-        "panel",
-        "previous",
-        "reason",
-      ];
-      const repair = choice.error.issues.slice(0, 3).map((i) => ({
-        field: i.path.filter((x) => fields.includes(String(x))).slice(-1)[0] ?? "contract",
-        code: i.code,
-      }));
-      audit.repaired = true;
-      choice = proposal.safeParse(
-        await cloudJSON(
-          host,
-          audit,
-          planInstructions + "\n上次调用的字段无效。只传指定的枚举，没有必要的参数全部省略。",
-          { ...packet, repair },
-          false,
-        ),
-      );
-      active(host);
-    }
-    if (!choice.success) throw new WorkflowError("protocol");
-    if (choice.data.call === "agent") return;
-    if (choice.data.call === "clarify") throw new Need(choice.data.reason ?? "subject");
-    if (!choice.data.access || !choice.data.layout) throw new WorkflowError("protocol");
-    const policy = researchPolicy(choice.data.access);
-    const p = position(host.view, policy, q.focus);
-    if (!p?.focus) throw new WorkflowError("scope");
-    const targets = resolveTargets(q.question, p, choice.data.references);
-    if (targets.invalid) {
+    const resolved = await interpret(host, start, audit, prior);
+    if (!resolved) return;
+    if (resolved.kind === "unavailable") {
       audit.fallback = "clarify";
-      return failed(targetProblem(targets) ?? clarification("subject", false), "WORKFLOW_TARGET_UNRESOLVED");
+      return failed(resolved.detail, "WORKFLOW_TARGET_UNRESOLVED");
     }
-    host = { ...host, policy };
+    const { policy, p, old, targets, batch, layout, packet, mode } = resolved;
+    audit.stage = "reading";
+    host = { ...host, policy, interpretation: { layout, panel: batch.panel } };
     const scope = workflowScope(host, host.view, p);
-    const old = priorFor(p, host, prior);
-    const selected = bindPrevious(choice.data, old, p, targets);
-    const batch = compile(selected, withReachHint(p, old), q, targets, !!old);
-    host.interpretation = { layout: choice.data.layout, panel: batch.panel };
-    host.bindInterpretation?.(policy, targets.combos, choice.data.layout === "inline");
+    host.bindInterpretation?.(policy, targets.combos, layout === "inline");
     const reads = workflowReads(host, { q, p }, scope);
     const services = productWorkflows();
     const done = new Set<string>();
@@ -203,7 +154,9 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     const project = () => observations(allFacts(), p, batch, priorEvidence);
     let rows = project();
     let raw: unknown;
+    let readError: Need["reason"] | undefined;
     const teach = async (allowMore: boolean, repair = false) => {
+      audit.stage = "explaining";
       const facts = rows.map(({ id, text, kind, required }) => ({ id, text, kind, required }));
       // Separate checked quantities from pedagogy. Model-facing source
       // aliases are per request and never leak receipt keys or study IDs.
@@ -226,6 +179,11 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         ...(labels.length ? { verifiedHands: labels } : {}),
         ...(notes.length ? { limits: notes } : {}),
         ...packet,
+        access: mode,
+        layout,
+        ...(audit.supplement !== "none"
+          ? { supplement: { status: audit.supplement, issue: readError } }
+          : {}),
         evidence: facts,
         gaps: data.gaps.slice(0, 8),
         columns: ["subject", "metric", "action", "value", "unit", "operation", "source"],
@@ -281,6 +239,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           } catch (error) {
             if (!(error instanceof Need)) throw error;
             audit.supplement = "invalid";
+            readError = error.reason;
           }
           raw = await teach(false);
           reads.check();
@@ -318,6 +277,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     }
     audit.facts = data.facts.length;
     audit.gaps = data.gaps.length;
+    audit.stage = "presenting";
     await revalidate(host, scope);
     const visualData = allFacts();
     if (hiddenValues(policy)) {
@@ -389,7 +349,12 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       );
     if (why === "budget")
       return failed("本轮研究预算已用完，尚未取得足够证据。", "RESEARCH_BUDGET_EXHAUSTED");
-    return failed("未能核实本次研究请求或读数。请核对所选手牌和节点后再试。", "WORKFLOW_PLAN_INVALID");
+    if (why === "protocol")
+      return failed(
+        "模型未能生成可执行的研究计划。本轮没有执行分析，也没有更改工作台。",
+        "WORKFLOW_PLAN_INVALID",
+      );
+    return failed("本次解库读数未通过校验，无法据此作答。已保留当前选择。", "WORKFLOW_READ_UNVERIFIED");
   } finally {
     auditWorkflow(audit, budget, 4);
   }

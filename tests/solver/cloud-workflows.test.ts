@@ -242,7 +242,8 @@ test("untrusted subjects, prohibited values, chart instructions and forged digit
   trial(async ({ ask, fixture, sent }) => {
     const bad = await ask([plan({ ...values, subjects: ["AsAh"] }), teach]);
     assert.equal(bad.trace?.budget?.status, "partial");
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
+    assert.equal(JSON.parse(sent[1]).repair.issue, "subject");
     assert.ok(!fixture.reads.some((r) => r.includeValues));
     const denied = await ask(
       [
@@ -732,30 +733,27 @@ test("a restricted explanation cites only the available response evidence", () =
   assert.doesNotMatch(out.text, /权益|收益/);
 });
 
-test("previous named holdings stay anchored and tiny prior shares can only trigger a fresh read", () => {
+test("only explicit history bindings reuse an anchor and tiny prior shares can only trigger a fresh read", () => {
   const prev = {
     combo: "Qd4c",
     seat: 0,
     path: here.id.path,
     facts: [{ subject: "4cQd", metric: "sharePct", value: 1e-10 }],
   } as unknown as Anchor;
-  const t = resolveTargets("新旧两手差多少？", here);
-  const ask = bindPrevious(
-    { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }] },
-    prev,
-    here,
-    t,
-  );
+
+  const ask = bindPrevious({
+    call: "workflow.run",
+    tasks: [{ name: "values.compare", subjects: ["current", "previous"] }],
+  });
   assert.equal(ask.previous, true);
   assert.deepEqual(ask.tasks?.[0].subjects, ["current"]);
-  const explicit = resolveTargets("把现在这手跟 Qd4c 比较", here, [{ value: "Qd4c", quote: "Qd4c" }]);
-  const named = bindPrevious(
-    { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }] },
-    prev,
-    here,
-    explicit,
-  );
+
+  const named = bindPrevious({
+    call: "workflow.run",
+    tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }],
+  });
   assert.equal(named.previous, undefined);
+  assert.deepEqual(named.tasks?.[0].subjects, ["current", "4cQd"]);
   assert.equal(withReachHint(here, prev).shareHint, undefined);
   assert.equal(withReachHint({ ...here, focus: { ...focus, combo: "Qd4c" } }, prev).shareHint, 1e-12);
 });
@@ -796,3 +794,106 @@ test("two physical hands on the same binary menu get code-derived frequency dire
   );
   assert.ok(scope.notes.length > 0);
 });
+
+test("the model owns the meaning of the same utterance, including negation, layout and data scope", () =>
+  trial(async ({ ask, fixture, sent }) => {
+    fixture.state.allowValues = true;
+    const prompt = { question: "他写着“不要图”，我说分别看一看，还是照刚才那样吧。" };
+    const a = await ask([{ ...plan(strategy), access: "frequency", layout: "inline" }, teach], prompt);
+    assert.equal(a.trace?.budget?.status, "complete");
+    assert.ok(a.lesson && validLesson(a.lesson, a.trace));
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+    assert.equal(JSON.parse(sent[1]).access, "frequency");
+    const b = await ask([{ ...plan(values), layout: "text" }, teach], prompt);
+    assert.equal(b.trace?.budget?.status, "complete");
+    assert.equal(b.lesson, undefined);
+    assert.ok(JSON.parse(sent[1]).quantities.some((row: string[]) => row[1] === "actionEvBb"));
+    assert.equal(JSON.parse(sent[1]).layout, "text");
+    const c = await ask([{ ...plan(values), layout: "text" }, teach], { question: "跟上面一样。" });
+    assert.equal(c.answer, b.answer);
+    assert.deepEqual(JSON.parse(sent[1]).checked, [
+      { intent: "values.compare", subjects: [focus.combo], metrics: ["actionEv", "ev", "eq"] },
+    ]);
+  }));
+
+test("a tool argument repair is structural, single-use and cannot escape the original turn", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    const invalid = {
+      ...plan({ ...strategy, metrics: ["not-a-metric"] }),
+      access: "frequency",
+      layout: "text",
+    };
+    const ok = await ask([invalid, { ...plan(strategy), access: "frequency", layout: "text" }, teach]);
+    assert.equal(ok.trace?.budget?.status, "complete");
+    assert.equal(ok.trace?.budget?.toolRounds, 1);
+    assert.equal(sent.length, 3);
+    const feedback = JSON.parse(sent[1]);
+    assert.ok(feedback.repair.fields.includes("tasks.0.metrics.0"));
+    assert.ok(feedback.catalog.metrics.includes("frequency"));
+    assert.ok(!sent[1].includes("not-a-metric"));
+    assert.equal(ok.lesson, undefined);
+    for (const retry of [
+      plan(values),
+      { call: "agent" },
+      { ...plan(strategy), panel: "ev", openQuote: "下注频率" },
+    ]) {
+      const stop = await ask([invalid, retry, teach]);
+      assert.equal(sent.length, 2);
+      assert.equal(stop.trace?.budget?.status, "partial");
+      assert.equal(stop.trace?.budget?.toolRounds, 0);
+      assert.equal(stop.lesson, undefined);
+      assert.doesNotMatch(stop.answer, /请核对|请明确|not-a-metric/);
+    }
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+    const clarify = await ask([{ call: "clarify", reason: "action" }, plan(strategy)]);
+    assert.equal(sent.length, 1);
+    assert.equal(clarify.trace?.budget?.toolRounds, 0);
+  }));
+
+test("declared alternatives do not force inspections of unrequested hands or deals", () => {
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    focus: here.focus,
+    config,
+    question: "Qd4c 先放下，看看目前这一手。",
+    history: [],
+  });
+  const hands = resolveTargets(q.question, here, [{ value: "Qd4c", quote: "Qd4c" }]);
+  const batch = compile(
+    { call: "workflow.run", tasks: [{ name: "values.compare", subjects: ["current"] }] },
+    here,
+    q,
+    hands,
+    false,
+  );
+  assert.deepEqual(
+    batch.passes.map((x) => x.plan.subjects),
+    [["Qh4c"]],
+  );
+  const chance = { ...here, id: { ...here.id, kind: "chance" as const, board: ["Jh", "9d", "2d"] } };
+  const deals = resolveTargets("4d 先不看。7d 呢？", chance, [
+    { value: "4d", quote: "4d" },
+    { value: "7d", quote: "7d" },
+  ]);
+  const chosen = compile(
+    { call: "workflow.run", tasks: [{ name: "chance.compare", subjects: ["7d"] }] },
+    chance,
+    q,
+    deals,
+    false,
+  );
+  assert.deepEqual(
+    chosen.passes.map((x) => x.plan.subjects),
+    [["7d"]],
+  );
+});
+
+test("a misbound subject can be corrected before any actual lookup, not guessed by the host", () =>
+  trial(async ({ ask, sent }) => {
+    const a = await ask([plan({ ...values, subjects: ["unbound"] }), plan(strategy), teach]);
+    assert.equal(a.trace?.budget?.status, "complete");
+    assert.equal(a.trace?.budget?.toolRounds, 1);
+    assert.equal(JSON.parse(sent[1]).repair.issue, "subject");
+    assert.ok(!sent[1].includes("unbound"));
+    assert.equal(JSON.parse(sent[2]).checked[0].intent, "strategy.compare");
+  }));
