@@ -121,7 +121,7 @@ export function turnBudget(
     if (remainingMs() <= reserveMs) return "time-limit";
     if (remainingTokens() <= reserveTokens) return "completion-limit";
   }
-  function begin(final: boolean) {
+  function begin(final: boolean, ceiling = provider.outputTokens) {
     if (pending) throw Error("Budget request already pending");
     if (
       requests >= maxRequests ||
@@ -134,7 +134,7 @@ export function turnBudget(
       remainingMs() - (final ? 0 : reserveMs),
     );
     const cap = Math.min(
-      provider.outputTokens,
+      provider.outputTokens, ceiling,
       remainingTokens() - (final ? 0 : reserveTokens),
     );
     if (allowedMs <= 0 || cap <= 0) return undefined;
@@ -173,8 +173,9 @@ export function turnBudget(
     stop = why;
     change?.("正在整理最终结论 · " + reasonText[why]);
   }
-  function localRead() {
-    if (local >= limit.local || remainingMs() <= reserveMs) {
+  function localRead(finalVerification = false) {
+    // A final identity check after synthesis needs no additional model reserve.
+    if (local >= limit.local || remainingMs() <= (finalVerification ? 0 : reserveMs)) {
       localLimit = local >= limit.local;
       return false;
     }
