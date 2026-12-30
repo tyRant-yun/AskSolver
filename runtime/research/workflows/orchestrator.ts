@@ -31,7 +31,7 @@ export type Outcome = {
   shown?: boolean;
   stale?: boolean;
 };
-function verify(data: Analysis, key: string, sources: Set<string>, host: WorkflowHost) {
+export function verify(data: Analysis, key: string, sources: Set<string>, host: WorkflowHost) {
   const ids = new Set<string>();
   if (data.scopeKey !== key || data.status === "stale") throw new WorkflowError("stale");
   for (const f of data.facts) {
@@ -68,7 +68,7 @@ function validateLesson(lesson: Lesson, data: Analysis) {
 // Preserve both evidence sets. Local fact IDs may be numbered independently
 // in each analysis. Rebind duplicate facts and disambiguate collisions here,
 // before asking the teaching service to select the final evidence.
-function merge(base: Analysis, next: Analysis): Analysis {
+export function merge(base: Analysis, next: Analysis): Analysis {
   const facts = [...base.facts],
     ids = new Set(facts.map((f) => f.id));
   const key = ({ id: _, ...f }: Analysis["facts"][number]) => hash(f);

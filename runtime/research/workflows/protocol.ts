@@ -26,6 +26,9 @@ export type WorkflowContext = {
   read: (op: string, input: unknown) => Promise<unknown>;
   isCurrent: () => Promise<boolean>;
   signal?: AbortSignal;
+  // Host-only. A validated cloud task can name the metric in the user's own
+  // words. This can never override the read grant or a restrictive ValuePolicy.
+  requestedValues?: Readonly<{ ev: boolean; eq: boolean }>;
 };
 export type Fact = {
   id: string;

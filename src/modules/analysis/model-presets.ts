@@ -22,6 +22,8 @@ export const modelPresets = {
 
 export function chooseModel(config: AgentConfig, model: string, preset: boolean, saved: boolean): AgentConfig {
   const next = { ...config, model };
+  if (preset && !saved && config.provider !== "compatible" && !config.researchMode)
+    next.researchMode = "verified";
   const choices = reasoningChoices(next);
   if (next.reasoning && !choices.includes(next.reasoning))
     next.reasoning = undefined;

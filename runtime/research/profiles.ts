@@ -103,6 +103,7 @@ function summary(data: Vault) {
       endpoint: config.endpoint,
       reasoning: config.reasoning,
       researchBudget: config.researchBudget,
+      ...(config.researchMode && { researchMode: config.researchMode }),
       maxOutputTokens: config.maxOutputTokens,
       maxModelRequests: config.maxModelRequests,
       maxToolRounds: config.maxToolRounds,
@@ -129,6 +130,7 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
     compatibleStream: _stream,
     reasoning: _old,
     researchBudget: _budget,
+    researchMode: _mode,
     maxOutputTokens: _output,
     maxModelRequests: _requests,
     maxToolRounds: _rounds,
@@ -137,6 +139,7 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
   return agentConfig.parse({
     ...credential,
     ...(config.grant && {grant:config.grant}),
+    ...(config.researchMode && { researchMode: config.researchMode }),
     ...(config.prices&&{prices:config.prices}),
     ...(config.compatibleStream&&{compatibleStream:config.compatibleStream}),
     model: config.model,

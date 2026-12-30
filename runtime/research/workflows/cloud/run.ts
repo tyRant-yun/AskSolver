@@ -1,0 +1,184 @@
+import { hash } from "../../../store.ts";
+import { noChart } from "../../../../contracts/research-composition.ts";
+import { hiddenValues } from "../../coach-value-policy.ts";
+import { boundPublicAnswer } from "../../final-answer.ts";
+import { position } from "../../small-model-position.ts";
+import { planningContext, clarification } from "../planner.ts";
+import { auditWorkflow, cloudJSON, WorkflowError, type Audit } from "../model.ts";
+import { active, workflowReads, workflowScope, revalidate, type WorkflowHost } from "../reads.ts";
+import { merge, verify, type Outcome } from "../orchestrator.ts";
+import { productWorkflows } from "../bindings.ts";
+import { position as displayPosition, readings } from "../lesson-evidence.ts";
+import { cardOptions, saveLesson } from "../presentation.ts";
+import { present } from "../display.ts";
+import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protocol.ts";
+import { captureAnchor, planPacket, priorFor, type Anchor } from "./context.ts";
+import { resolveTargets } from "./targets.ts";
+import { compile, proposal, supplement, Need, planInstructions, type Batch } from "./plan.ts";
+import { observations } from "./report.ts";
+import { instruction, extraInstruction, compose } from "./teach.ts";
+
+function makeLesson(ctx:WorkflowContext,data:Analysis,plan:WorkflowPlan,text:string,turn:string){
+  if(!data.facts.length||noChart(ctx.question))return;
+  const p=displayPosition(ctx);
+  if(!p)throw new WorkflowError("stale");
+  // All rows have already been checked against the host receipt registry.
+  // Re-validate the narrower visual projection and bind each row to its source.
+  const prepared=productWorkflows().prepare!(data,plan,ctx);
+  const rows=readings(prepared,p);
+  const options=cardOptions(prepared,rows,p,ctx.question);
+  if(!options.length)return;
+  const cards=options.filter(c=>c.rows.length).sort((a,b)=>
+    Number(plan.show?.includes(b.target?.panel??"")??false)-Number(plan.show?.includes(a.target?.panel??"")??false));
+  const ids=[...new Set(cards.flatMap(c=>c.rows.map(r=>r.id)))];
+  if(!ids.length||ids.length>160)return;
+  const lesson:Lesson={text,factIds:ids,displays:cards.map(c=>({
+    kind:c.kind, factIds:c.rows.map(r=>r.id),...(c.target?{target:c.target}:{})
+  }))};
+  return saveLesson(lesson,p,turn,rows,cards);
+}
+
+type CloudOutcome=Outcome & {anchor?:Anchor};
+// undefined explicitly hands an out-of-scope task to the full agent. Never
+// retry a failed model request, stale turn, or rejected read via this route.
+export async function runCloud(host:WorkflowHost,prior?:Anchor):Promise<CloudOutcome|undefined>{
+  const {q,budget,policy}=host;
+  const audit:Audit={bytes:0,supplement:"none"};
+  const failed=(answer:string,reason:string,stale=false):CloudOutcome=>{
+    budget.noteMissing(reason);
+    budget.markIncomplete();
+    return {answer,visual:false,stale};
+  };
+  try{
+    active(host);
+    const p=position(host.view,policy,q.focus??undefined);
+    if(!p?.focus||!q.focus||q.resultJobId||q.config.grant?.read==="dialogue"||
+        q.config.researchMode!=="verified"||!host.receipt)throw new WorkflowError("scope");
+    const scope=workflowScope(host,host.view,p);
+    const old=priorFor(p,host,prior);
+    const targets=resolveTargets(q.question,p);
+    const packet=planPacket(q,p,targets,old);
+    const choice=proposal.safeParse(await cloudJSON(host,audit,planInstructions,packet,false));
+    active(host);
+    if(!choice.success)throw new WorkflowError("protocol");
+    if(choice.data.call==="agent")return;
+    if(choice.data.call==="clarify")throw new Need(choice.data.reason??"subject");
+    const batch=compile(choice.data,p,q,targets,!!old);
+    const ctx=planningContext(q,p,scope);
+    const reads=workflowReads(host,ctx,scope);
+    const services=productWorkflows();
+    const done=new Set<string>();
+    const plan:WorkflowPlan={
+      intent:batch.passes[0].plan.intent,
+      subjects:[...new Set(batch.passes.flatMap(x=>x.plan.subjects??[]))],
+      show:batch.panel?[batch.panel]:[],
+    };
+    audit.intent=plan.intent;
+    let data:Analysis={scopeKey:scope,facts:[],gaps:[],displays:[],status:"ok"};
+    async function run(target:Batch,more=false){
+      if(!budget.countToolRound())throw new WorkflowError("budget");
+      const count=done.size;
+      for(const {plan:task,values} of target.passes){
+        const signature=hash([task.intent,task.subjects,task.action,values,task.metrics?.includes("share")]);
+        if(done.has(signature))continue;
+        done.add(signature);
+        const pass={...reads.open(task,more),requestedValues:values};
+        try{
+          const result=await services.runAnalysis(task,pass);
+          reads.check();
+          verify(result,scope,reads.sources,host);
+          data=merge(data,result);
+        }finally{reads.close()}
+      }
+      if(!more && !done.size)throw new Need("subject");
+      return done.size>count;
+    }
+    await run(batch);
+    const priorEvidence=batch.previous?old:undefined;
+    let rows=observations(data,p,batch,priorEvidence);
+    let raw:unknown;
+    const teach=async (allowMore:boolean)=>{
+      const facts=rows.map(({id,text,kind,required})=>({id,text,kind,required}));
+      const payload={...packet,evidence:facts,gaps:data.gaps.slice(0,8),
+        checked:batch.passes.map(x=>x.plan),coverage:p.view.quality};
+      const final=!allowMore;
+      if(final && !budget.synthesis)budget.startSynthesis("answer");
+      return cloudJSON(host,audit,instruction+(allowMore?extraInstruction:""),payload,final);
+    };
+    try{
+      if(rows.length && budget.canSynthesize()){
+        const more=!budget.reason() && budget.receipt().limitRequests>budget.requests+1;
+        raw=await teach(more);
+        reads.check();
+        const ask=supplement.safeParse(raw);
+        if(ask.success && more){
+          try{
+            const next=compile({call:"workflow.run",tasks:ask.data.tasks},p,q,targets,!!old,true);
+            const before=data.facts.length;
+            if(await run(next,true) && data.facts.length>before){
+              audit.supplement="read";
+              batch.passes.push(...next.passes);
+              rows=observations(data,p,batch,priorEvidence);
+            }else audit.supplement="duplicate";
+          }catch(error){
+            if(!(error instanceof Need))throw error;
+            audit.supplement="invalid";
+          }
+          raw=await teach(false);
+          reads.check();
+        }
+      }
+    }catch(error){
+      host.guard();
+      if(!(error instanceof WorkflowError)||error.reason==="stale"||error.reason==="scope")throw error;
+      // Already verified observations survive a synthesis timeout. A failure
+      // to explain the data is still a partial outcome, not a complete lesson.
+      budget.markIncomplete();
+      audit.fallback=error.reason;
+    }
+    reads.check();
+    if(host.incompleteRange?.()&&!data.gaps.some(g=>g.reason==="RANGE_EVIDENCE_INCOMPLETE"))
+      data.gaps.push({metric:"coverage",reason:"RANGE_EVIDENCE_INCOMPLETE"});
+    if(batch.previous && !old)data.gaps.push({metric:"previous",reason:"PREVIOUS_EVIDENCE_MISSING"});
+    const composed=compose(raw,rows,data);
+    if(!composed.taught){
+      audit.fallback??="lesson";
+      budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");
+      budget.markIncomplete();
+    }
+    if(data.gaps.length || !rows.length){
+      budget.markIncomplete();
+      for(const g of data.gaps)budget.noteMissing(g.reason);
+      if(!rows.length)budget.noteMissing("WORKFLOW_EVIDENCE_INCOMPLETE");
+    }
+    audit.facts=data.facts.length;
+    audit.gaps=data.gaps.length;
+    await revalidate(host,scope);
+    const lesson=!hiddenValues(policy)?makeLesson(reads.context,data,plan,composed.text,q.turn):undefined;
+    const display=lesson?await present(host,p,plan,lesson):batch.panel?"unconfirmed":"skipped";
+    host.guard();
+    audit.display=display;
+    if(display==="unconfirmed"){
+      budget.noteMissing("WORKFLOW_DISPLAY_UNCONFIRMED");
+      budget.markIncomplete();
+    }
+    const suffix=display==="unconfirmed"?"\n\n未能确认工作台已打开所需页面，读数对应提问时的位置。":"";
+    const answer=boundPublicAnswer(composed.text,false,suffix);
+    if(answer.truncated)budget.markIncomplete("public-text-limit");
+    return {answer:answer.text,plan,lesson,visual:!!lesson,shown:display==="shown",
+      anchor:captureAnchor(p,host,data.facts)};
+  }catch(error){
+    host.guard();
+    if(error instanceof Need){
+      audit.fallback="clarify";
+      return failed(clarification(error.reason,false),"WORKFLOW_TARGET_UNRESOLVED");
+    }
+    const why=error instanceof WorkflowError?error.reason:"read";
+    audit.fallback=why;
+    if(why==="stale")return failed("提问时的位置或来源已变化，已停止这次分析。","EVIDENCE_MISMATCH",true);
+    if(why==="scope")return failed("无法核实当前牌局或读取权限，未执行分析。","WORKFLOW_SCOPE_UNVERIFIED");
+    if(why==="provider")return failed("模型请求未完成，未把未核实的结果作为答案。请检查模型配置及本轮用量。","WORKFLOW_PROVIDER_FAILED");
+    if(why==="budget")return failed("本轮研究预算已用完，尚未取得足够证据。","RESEARCH_BUDGET_EXHAUSTED");
+    return failed("未能核实本次研究请求或读数。请核对所选手牌和节点后再试。","WORKFLOW_PLAN_INVALID");
+  }finally{auditWorkflow(audit,budget,3)}
+}

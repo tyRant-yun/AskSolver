@@ -142,7 +142,7 @@ export async function compareEquities(s: Session, targets: Target[], curve = fal
 }
 
 export async function distribution(s: Session) {
-  if (!requestedNumeric(s.ask.question)?.needsEq)
+  if (!(s.requestedValues?.eq ?? requestedNumeric(s.ask.question)?.needsEq))
     throw new Issue("eqPct", "NO_EXPLICIT_VALUE_PERMISSION");
   const targets = s.targets([s.ask.selection?.combo ? "current" : "range"]);
   if (targets.length > 2 || (targets.length === 2 && !targets.some((t) => t.kind === "range")))

@@ -468,6 +468,7 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
     matchNode,
     requestedActions,
     numeric,
+    requestedValues: ctx.requestedValues,
     sameScope,
     fact,
     gap,

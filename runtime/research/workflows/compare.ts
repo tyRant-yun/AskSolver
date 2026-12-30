@@ -575,13 +575,13 @@ export async function compare(s: Session) {
   const want = {
     ev:
       values &&
-      numeric?.metric === "ev" &&
+      (s.requestedValues?.ev ?? (numeric?.metric === "ev")) &&
       s.rules.ev.eager &&
       s.rules.ev.show &&
       s.rules.ev.access !== "none",
     eq:
       values &&
-      !!numeric?.needsEq &&
+      (s.requestedValues?.eq ?? !!numeric?.needsEq) &&
       s.rules.eq.eager &&
       s.rules.eq.show &&
       s.rules.eq.access !== "none",

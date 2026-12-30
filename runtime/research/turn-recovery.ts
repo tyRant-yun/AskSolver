@@ -163,6 +163,7 @@ function configScope(config: Question["config"], fixedReasoning?: true) {
     "study-access/1",config.grant??{read:"current",plans:false},
     !!fixedReasoning,
     ...(config.compatibleStream?[config.compatibleStream]:[]),
+    ...(config.researchMode === "verified" ? ["workflow/3"] : []),
     // Preserve scope hashes for all historical configurations without overrides.
     ...(config.maxOutputTokens === undefined && config.maxModelRequests === undefined && config.maxToolRounds === undefined
       ? [] : [config.maxOutputTokens ?? null, config.maxModelRequests ?? null, config.maxToolRounds ?? null]),

@@ -31,7 +31,7 @@ export class WorkflowError extends Error {
     super("Workflow stopped");
   }
 }
-type Audit = {
+export type Audit = {
   skip?: Skip;
   intent?: Intent;
   fallback?: Fallback;
@@ -43,13 +43,13 @@ type Audit = {
 };
 // No free-form fields. Never serialize provider payloads, text, node identifiers,
 // raw provider stop reasons, error messages, account data or trace objects.
-export function auditWorkflow(a: Audit, budget: TurnBudget) {
+export function auditWorkflow(a: Audit, budget: TurnBudget, version = 2) {
   if (process.env.ASKSOLVER_CODE_COACH_AUDIT !== "1") return;
   const r = budget.receipt();
   console.info(
     JSON.stringify({
       event: "coach.workflow",
-      version: 2,
+      version,
       ...a,
       requests: r.providerRequests,
       rounds: r.toolRounds,
@@ -120,7 +120,7 @@ function lessonFormat(material: string) {
   };
 }
 export function workflowModel(host: HostModel, audit: Audit) {
-  const { guard, budget, signal, latency, activity } = host;
+  const { guard, budget } = host;
   const config = budget.config;
   async function request(messages: { role: string; content: string }[], format: unknown, final = false) {
     guard();
@@ -148,74 +148,7 @@ export function workflowModel(host: HostModel, audit: Audit) {
       budget.markIncomplete("input-limit");
       throw new WorkflowError("budget");
     }
-    const pending = latency.beginProvider(final);
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(allowance.timeoutMs)]);
-    const phase = final ? "synthesis" : "model";
-    const request = budget.requests;
-    try {
-      activity({ phase, progress: "waiting", request });
-      audit.bytes = (audit.bytes ?? 0) + Buffer.byteLength(body);
-      const res = await (host.send ?? fetch)(endpoint, {
-        method: "POST",
-        body,
-        signal: deadline,
-        redirect: "error",
-        headers: { "Content-Type": "application/json" },
-      });
-      pending.mark("headersMs");
-      pending.transport(res.headers.get("content-type")?.includes("text/event-stream") ? "sse" : "json");
-      let first = true;
-      const message = await readProvider(res, config, undefined, () => {
-        if (!first) return;
-        first = false;
-        pending.mark("firstFrameMs");
-        activity({ phase, progress: "receiving", request });
-      });
-      deadline.throwIfAborted();
-      guard();
-      budget.finish(message.usage);
-      budget.providerFinish(
-        message.tool_calls?.length
-          ? "tool_calls"
-          : !message.content?.trim()
-            ? "empty"
-            : message.providerStop === "stop"
-              ? "stop"
-              : "other",
-        message.providerStop,
-      );
-      pending.finish("ok", message.usage);
-      return message;
-    } catch (error) {
-      const e = error instanceof AgentError ? error : undefined;
-      const kind = e?.failure;
-      budget.finish(e?.usage);
-      budget.providerFinish(
-        signal.aborted
-          ? "cancelled"
-          : deadline.aborted || kind === "provider-network-unknown-spend"
-            ? "network"
-            : kind === "provider-rate-limit"
-              ? "rate-limit"
-              : kind === "provider-auth"
-                ? "auth"
-                : kind === "provider-server"
-                  ? "server"
-                  : kind === "provider-length"
-                    ? "length"
-                    : e?.incomplete
-                      ? "incomplete"
-                      : error instanceof TypeError
-                        ? "network"
-                        : "protocol",
-        e?.providerStop,
-      );
-      pending.finish(signal.aborted ? "cancelled" : "error", e?.usage);
-      guard();
-      budget.markIncomplete(e?.incomplete ? "provider-incomplete" : "provider-error");
-      audit.fallback = "provider";
-      throw new WorkflowError("provider");
-    }
+    return transmit(host,audit,endpoint,body,final,allowance.timeoutMs);
   }
   return {
     async select(ctx: PlanningContext) {
@@ -247,4 +180,111 @@ export function workflowModel(host: HostModel, audit: Audit) {
       return message.content;
     },
   };
+}
+
+// Cloud turns and the local study share accounting and streaming only. A
+// compatible endpoint, an unresolved profile, or any pinned local process
+// cannot enter this transport. The model never controls the destination.
+export async function cloudJSON(
+  host: HostModel, audit: Audit, instructions: string, packet: unknown, final: boolean,
+): Promise<unknown> {
+  host.guard();
+  const { budget }=host, config=budget.config;
+  if(config.researchMode!=="verified" || config.provider==="compatible" || config.endpoint ||
+    config.profileId || !config.key || localHarness(config)!==undefined) throw new WorkflowError("scope");
+  const endpoint=providerEndpoint(config);
+  const content=JSON.stringify(packet);
+  if (privateMaterial(content) || secretText(content,config.key)) throw new WorkflowError("scope");
+  const allowance=budget.begin(final);
+  if(!allowance)throw new WorkflowError("budget");
+  let body: string;
+  try{
+    const request=providerRequest(config,[{role:"system",content:instructions},{role:"user",content}],undefined,false,
+      {outputTokens:allowance.outputTokens,final,stream:true});
+    const format={type:"json_object"};
+    body=JSON.stringify({...request,...("input" in request?{text:{format}}:{response_format:format})});
+    if(Buffer.byteLength(body)>48000)throw new WorkflowError("budget");
+  }catch{
+    budget.discardPending();
+    budget.markIncomplete("input-limit");
+    throw new WorkflowError("budget");
+  }
+  const result=await transmit(host,audit,endpoint,body,final,allowance.timeoutMs,config.key);
+  const text=result.content;
+  if (!text || result.tool_calls?.length || Buffer.byteLength(text)>24000 ||
+     secretText(text,config.key) || privateMaterial(text)) throw new WorkflowError("protocol");
+  try{return JSON.parse(text)}catch{throw new WorkflowError("protocol")}
+}
+
+async function transmit(host:HostModel,audit:Audit,endpoint:string,body:string,final:boolean,timeoutMs:number,key?:string){
+  const { guard, budget, signal, latency, activity } = host;
+  const config=budget.config;
+  const pending = latency.beginProvider(final);
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+  const phase = final ? "synthesis" : "model";
+  const request = budget.requests;
+  try {
+    activity({ phase, progress: "waiting", request });
+    audit.bytes = (audit.bytes ?? 0) + Buffer.byteLength(body);
+    const res = await (host.send ?? fetch)(endpoint, {
+      method: "POST",
+      body,
+      signal: deadline,
+      redirect: "error",
+      headers: { "Content-Type": "application/json", ...(key ? {Authorization:"Bearer "+key} : {}) },
+    });
+    pending.mark("headersMs");
+    pending.transport(res.headers.get("content-type")?.includes("text/event-stream") ? "sse" : "json");
+    let first = true;
+    const message = await readProvider(res, config, undefined, () => {
+      if (!first) return;
+      first = false;
+      pending.mark("firstFrameMs");
+      activity({ phase, progress: "receiving", request });
+    });
+    deadline.throwIfAborted();
+    guard();
+    budget.finish(message.usage);
+    budget.providerFinish(
+      message.tool_calls?.length
+        ? "tool_calls"
+        : !message.content?.trim()
+          ? "empty"
+          : message.providerStop === "stop" || message.providerStop === "completed"
+            ? "stop"
+            : "other",
+      message.providerStop,
+    );
+    pending.finish("ok", message.usage);
+    return message;
+  } catch (error) {
+    const e = error instanceof AgentError ? error : undefined;
+    const kind = e?.failure;
+    budget.finish(e?.usage);
+    budget.providerFinish(
+      signal.aborted
+        ? "cancelled"
+        : deadline.aborted || kind === "provider-network-unknown-spend"
+          ? "network"
+          : kind === "provider-rate-limit"
+            ? "rate-limit"
+            : kind === "provider-auth"
+              ? "auth"
+              : kind === "provider-server"
+                ? "server"
+                : kind === "provider-length"
+                  ? "length"
+                  : e?.incomplete
+                    ? "incomplete"
+                    : error instanceof TypeError
+                      ? "network"
+                      : "protocol",
+      e?.providerStop,
+    );
+    pending.finish(signal.aborted ? "cancelled" : "error", e?.usage);
+    guard();
+    budget.markIncomplete(e?.incomplete ? "provider-incomplete" : "provider-error");
+    audit.fallback = "provider";
+    throw new WorkflowError("provider");
+  }
 }

@@ -89,6 +89,9 @@ import {hash} from "../store.ts";
 import { productWorkflows } from "./workflows/bindings.ts";
 import { compileLessonPresentation } from "./workflows/presentation.ts";
 import { runWorkflow } from "./workflows/orchestrator.ts";
+import { runCloud } from "./workflows/cloud/run.ts";
+import type { Anchor } from "./workflows/cloud/context.ts";
+import type { WorkflowHost } from "./workflows/reads.ts";
 import { auditWorkflow } from "./workflows/model.ts";
 import { clarification, type Antecedent } from "./workflows/planner.ts";
 import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} from "./research-subject.ts";
@@ -191,11 +194,12 @@ export function embeddedAgent(
   // Keep validated subjects, never provider prose or prior facts. The key
   // includes the conversation and resolved permission/model boundary.
   const antecedents=new Map<string,Antecedent>();
+  const anchors=new Map<string,Anchor>();
   const localReads=new Set<AbortController>();
   const lineReads=new Map<string,AbortController>();
   function authorized(){
     if(allowed())return true;
-    antecedents.clear();
+    antecedents.clear(); anchors.clear();
     receiptCache=undefined;
     for(const r of localReads)r.abort();
     for(const r of lineReads.values())r.abort();
@@ -226,7 +230,7 @@ export function embeddedAgent(
     const q = action.parse(raw);
     switch (q.action) {
       case "revoke-access": {
-        antecedents.clear();
+        antecedents.clear(); anchors.clear();
         receiptCache=undefined;
         for(const entry of live.values()){
           if(entry.conversation!==q.conversation)continue;
@@ -391,6 +395,7 @@ export function embeddedAgent(
     readTeaching?:ReadTeaching,
     stageValue?:(v:SavedValue|undefined)=>void,
     stageSubject?:(v:Antecedent)=>void,
+    stageAnchor?:(v:Anchor)=>void,
   ) {
     function check() {
       signal.throwIfAborted();
@@ -440,6 +445,9 @@ export function embeddedAgent(
     }
     const grant=q.config.grant??currentOnly;
     lifecycle?.resolved(q.config);
+    let cloud=!!(!small && !attachment && !q.resultJobId && !lifecycle?.recovery &&
+      q.focus && q.config.researchMode==="verified" && q.config.provider!=="compatible" &&
+      grant.read!=="dialogue" && q.uiLocale!=="en" && q.config.maxToolRounds!==0);
     const budget = turnBudget(
       q.config,
       q.question,
@@ -563,7 +571,7 @@ export function embeddedAgent(
           if(!proof||published)return;
           const ack=presentationAck.parse({version:harnessVersion,turn:q.turn,requestId:id,viewRevision:local.revision!,target:proof,status,actual});
           published=true;
-          if(v2)workflowReceipt={id,issuedRevision,proof,ack};
+          if(v2||cloud)workflowReceipt={id,issuedRevision,proof,ack};
           emit({type:"presentation-ack",ack});
         }
         const result = await new Promise<DisplayResult>((resolve) => {
@@ -865,7 +873,8 @@ export function embeddedAgent(
       publishStep(step);
     }
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
-    const researchSubject=v2?{kind:"none" as const}:resolveResearchSubject(q,current);
+    cloud=cloud && !!(first?.ok && initialRevision && local.focus && evidenceIdentity(current));
+    const researchSubject=v2||cloud?{kind:"none" as const}:resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
     const groupChecks=groupRequirements(q.question,rules);
     if(researchSubject.kind==="clarify"){
@@ -878,10 +887,10 @@ export function embeddedAgent(
       return {answer:clarifySubject(researchSubject,q.uiLocale),context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
     }
     const localAnswer =
-      !v2 && first?.ok && current && initialRevision && !limitedOutput && !budget.reason()
+      !v2 && !cloud && first?.ok && current && initialRevision && !limitedOutput && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
         : undefined;
-    const missingAnswer = !v2 ? unboundCurrentNode(q) : undefined;
+    const missingAnswer = !v2 && !cloud ? unboundCurrentNode(q) : undefined;
     if (researchSubject.kind==="none"&&!lifecycle?.recovery&&(localAnswer || missingAnswer)) {
       endContext();
       endFinalize = latency.begin("finalize");
@@ -1735,7 +1744,7 @@ export function embeddedAgent(
           }
         }
       }
-      if(v2){
+      if(v2||cloud){
         const services=productWorkflows();
         const context=()=>["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n");
         if(!first?.ok || !initialRevision || !local.focus || !currentIdentity){
@@ -1745,11 +1754,12 @@ export function embeddedAgent(
           auditWorkflow({skip:"position"},budget);
           return {answer:clarification("scope",q.uiLocale==="en"),context:context(),trace:snapshot()};
         }
-        if(!limitedOutput)charts.items.push(...initialCharts.items);
         const session=lifecycle?.scope;
         const prior=session?antecedents.get(session):undefined;
         if(session)antecedents.delete(session);
-        const result=await runWorkflow({
+        const previous=session?anchors.get(session):undefined;
+        if(session)anchors.delete(session);
+        const host:WorkflowHost={
           q,view:first.data,policy:rules,session,signal,budget,latency,activity,guard:check,
           sameTarget:()=>local.revision===initialRevision && local.focus!==null,
           issued:()=>workflowReceipt,
@@ -1760,8 +1770,13 @@ export function embeddedAgent(
             verifyingWorkflow=true;
             return checkedCall("view.current",{});
           },execute,
-        },services,prior);
+        };
+        const cloudResult=cloud?await runCloud(host,previous):undefined;
+        const result=cloud?cloudResult:await runWorkflow(host,services,prior);
         check();
+        if(result){
+        if(cloudResult?.anchor)stageAnchor?.(cloudResult.anchor);
+        if(!limitedOutput)charts.items.push(...initialCharts.items);
         endFinalize=latency.begin("finalize");
         activity({phase:"verifying"});
         if(result.stale){
@@ -1801,6 +1816,8 @@ export function embeddedAgent(
         layoutDecision={model:noChart(q.question)?"suppressed":"absent",selected:presentation||cards?"application":"none"};
         return {answer:result.answer,context:context(),trace:snapshot(),proposal:undefined,
           ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
+        }
+        cloud=false;
       }
       if (small === "grounded" && process.env.ASKSOLVER_CODE_COACH === "1" &&
           researchSubject.kind === "none" && !lifecycle?.recovery && !review &&
@@ -2170,11 +2187,11 @@ export function embeddedAgent(
     }
     try{
       const attachment=envelope.success&&envelope.data.action!=="continue-turn"?envelope.data.attachment:undefined;
-      let candidate:SavedValue|undefined,subject:Antecedent|undefined;
+      let candidate:SavedValue|undefined,subject:Antecedent|undefined,anchor:Anchor|undefined;
       const save=envelope.success&&envelope.data.action==="start-turn"&&!attachment
         ?(value:SavedValue|undefined)=>{candidate=value;}:undefined;
       const turn=(signal:AbortSignal)=>ask(q,signal,emit,latency,binding,lifecycle,attachment,readTeaching,save,
-        save?v=>{subject=v;}:undefined);
+        save?v=>{subject=v;}:undefined,save?v=>{anchor=v;}:undefined);
       const result=platform ? await platform.run<Awaited<ReturnType<typeof turn>>>({
         kind:"research",priority:"normal",signal:controller.signal,interruptible:true,
         outcome:answer=>({status:answer.trace?.budget?.status==="partial"?"failed":"succeeded"}),
@@ -2196,6 +2213,11 @@ export function embeddedAgent(
         if(subject && lifecycle && !partial && end?.state==="complete" && authorized() && !res.destroyed && !res.writableEnded){
           if(antecedents.size>=32)antecedents.delete(antecedents.keys().next().value!);
           antecedents.set(lifecycle.scope,subject);
+        }
+        if(save && lifecycle)anchors.delete(lifecycle.scope);
+        if(anchor && lifecycle && !partial && end?.state==="complete" && authorized() && !res.destroyed && !res.writableEnded){
+          if(anchors.size>=32)anchors.delete(anchors.keys().next().value!);
+          anchors.set(lifecycle.scope,anchor);
         }
         if("proposal" in result && result.proposal){
           if(!authorized() || partial || (end && end.state!=="complete") || res.destroyed || res.writableEnded){
@@ -2235,7 +2257,7 @@ export function embeddedAgent(
   return {
     serve,
     close() {
-      antecedents.clear();
+      antecedents.clear(); anchors.clear();
       receiptCache=undefined;
       for (const c of live.values()) c.controller.abort();
       for (const c of localReads) c.abort();

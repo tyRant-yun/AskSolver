@@ -23,7 +23,7 @@ export async function contributions(s: Session) {
     !s.rules.ev.eager ||
     s.rules.ev.access !== "on-demand" ||
     s.rules.eq.access !== "on-demand" ||
-    requestedNumeric(s.ask.question)?.metric !== "ev"
+    !(s.requestedValues?.ev ?? (requestedNumeric(s.ask.question)?.metric === "ev"))
   )
     throw new Issue("ev.contributions", "VALUE_REPORT_NOT_AUTHORIZED");
   const targets = s.targets(s.current ? ["current"] : ["range"]);
@@ -237,7 +237,7 @@ export async function chance(s: Session) {
         !lane.show ||
         !lane.eager ||
         lane.access === "none" ||
-        !(k === "ev" ? numeric?.metric === "ev" : numeric?.needsEq)
+        !(s.requestedValues?.[k] ?? (k === "ev" ? numeric?.metric === "ev" : numeric?.needsEq))
       )
         continue;
       const n = c[k]?.[s.id.seat];

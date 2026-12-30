@@ -28,6 +28,8 @@ export const agentConfig = z
     endpoint: z.string().trim().max(512).optional(),
     reasoning: reasoningEffort.optional(),
     researchBudget: researchBudgetMode.optional(),
+    // Explicit opt-in. Unversioned clients and existing profiles keep their original route.
+    researchMode: z.enum(["verified", "classic"]).optional(),
     maxOutputTokens: z.number().int().positive().max(24576).optional(),
     maxModelRequests: z.number().int().min(2).max(24).optional(),
     maxToolRounds: z.number().int().min(0).max(23).optional(),
