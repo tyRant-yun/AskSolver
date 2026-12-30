@@ -39,6 +39,7 @@ export type Audit = {
   facts?: number;
   gaps?: number;
   repaired?:boolean;
+  responseIssue?: "json" | "missing" | "tool" | "limit" | "private";
   planIssue?: "format" | "reference" | "subject" | "position" | "scope" | "action" | "street" | "previous";
   planFields?: string[];
   stage?: "planning" | "reading" | "explaining" | "presenting" | "handoff" | "clarified";
@@ -215,9 +216,22 @@ export async function cloudJSON(
   }
   const result=await transmit(host,audit,endpoint,body,final,allowance.timeoutMs,config.key);
   const text=result.content;
-  if (!text || result.tool_calls?.length || Buffer.byteLength(text)>24000 ||
-     secretText(text,config.key) || privateMaterial(text)) throw new WorkflowError("protocol");
-  try{return JSON.parse(text)}catch{throw new WorkflowError("protocol")}
+  const issue = !text ? "missing" : result.tool_calls?.length ? "tool" : Buffer.byteLength(text)>24000 ?
+    "limit" : secretText(text,config.key) || privateMaterial(text) ? "private" : undefined;
+  if (issue || !text) {
+    audit.responseIssue = issue ?? "missing";
+    throw new WorkflowError("protocol");
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    audit.responseIssue = "json";
+    // Only a completed JSON-object response can use the single bounded
+    // contract repair. Never replay a refusal, transport error or tool.
+    if (!final && ["completed","stop"].includes(result.providerStop ?? "") && text.trimStart().startsWith("{"))
+      return undefined;
+    throw new WorkflowError("protocol");
+  }
 }
 
 async function transmit(host:HostModel,audit:Audit,endpoint:string,body:string,final:boolean,timeoutMs:number,key?:string){

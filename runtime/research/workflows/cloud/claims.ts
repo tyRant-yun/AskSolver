@@ -23,7 +23,7 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     );
   if (kinds.has("physical"))
     notes.push(
-      "两次分别对抗相容的对手范围。手牌与牌面一样不保证权益相同。组合在本方的占比不决定该手的条件策略收益。请按权重算式解释占比，不能用它解释收益变化。",
+      "两次分别对抗相容的对手范围。手牌与牌面一样不保证权益相同。组合在本方的占比不决定该手的条件策略收益。占比已附权重算式，不要复述。讲清为何占比不同不等于每次拿这手的收益不同。",
     );
   if (kinds.has("quality"))
     notes.push("局部动作收益与存档选择不一致，不能推断求解目标、误差原因或全局最优。");

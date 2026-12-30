@@ -156,12 +156,16 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
 }
 // A previous read is an explicit model choice. Even when a hand happens to
 // coincide with the last selected combo, a fresh query must stay fresh.
-export function bindPrevious(choice: Planned) {
+export function bindPrevious(choice: Planned, old?: Anchor, current?: string) {
   if (!choice.tasks?.length || choice.call !== "workflow.run") return choice;
   let previous = choice.previous;
   const tasks = choice.tasks.flatMap((task) => {
     if (!task.subjects?.length || !["strategy.compare", "values.compare"].includes(task.name)) return [task];
-    const subjects = task.subjects.filter((x) => x !== "previous" && x !== "prior");
+    const subjects = task.subjects.filter((x) => {
+      if (x === "previous" || x === "prior") return false;
+      if (!choice.previous || !old?.combo || !current || !physical(x)) return true;
+      return comboKey(x) !== comboKey(old.combo) || comboKey(x) === comboKey(current);
+    });
     if (subjects.length === task.subjects.length) return [task];
     previous = true;
     return subjects.length ? [{ ...task, subjects }] : [];

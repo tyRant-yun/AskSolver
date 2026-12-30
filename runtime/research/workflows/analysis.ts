@@ -30,6 +30,7 @@ async function analyze(s: Session) {
       throw new Issue("street", "DIFFERENT_STREET");
   }
   if (
+    !s.requestedValues &&
     plan.intent !== "chance.compare" &&
     plan.intent !== "counterfactual.preview" &&
     namesLaterStreet(s.ask.question, id.board.length)

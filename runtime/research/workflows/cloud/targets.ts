@@ -11,7 +11,7 @@ export const references = z
   .array(
     z.strictObject({
       value: z.string().min(2).max(4),
-      quote: z.string().min(1).max(160),
+      quote: z.string().min(1).max(160).nullish(),
     }),
   )
   .max(6);
@@ -25,7 +25,12 @@ export function quoted(question: string, fragment?: string | null) {
 }
 
 export type Targets = ReturnType<typeof resolveTargets>;
-export function resolveTargets(q: string, p: Position, supplied: z.infer<typeof references> = []) {
+export function resolveTargets(
+  q: string,
+  p: Position,
+  supplied: z.infer<typeof references> = [],
+  previous?: string,
+) {
   const current = p.focus?.combo;
   const combos = new Set<string>(),
     hands = new Set<string>(),
@@ -34,6 +39,11 @@ export function resolveTargets(q: string, p: Position, supplied: z.infer<typeof 
   let duplicate = false,
     invalid = false;
   for (const ref of supplied) {
+    // These IDs were bound by the host, independent of this turn's words.
+    // Mentioning an old selection is not authorization to fetch it at a new node.
+    if (physical(ref.value) && [current, previous].some((c) => c && comboKey(c) === comboKey(ref.value)))
+      continue;
+    if (ref.value === (p.focus?.hand ?? (current ? comboHand(current) : undefined))) continue;
     if (!quoted(q, ref.quote)) {
       invalid = true;
       continue;

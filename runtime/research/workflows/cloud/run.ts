@@ -199,9 +199,8 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         (repair
           ? "\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。确保每个指代符合 verifiedHands 和 limits。改用原手和另一手，不写花色、牌码、数字或声称操作。"
           : "") +
-        (hiddenValues(policy)
-          ? "\n只讲允许的行动频率、范围权重、到达率与对手回应。不要提到胜率、权益、价值、EV、收益、盈亏等排除指标，连不确定的表述也不要。"
-          : "");
+        (!policy.eq.show ? "\n本次排除了权益，不要提供或请求权益数据。" : "") +
+        (!policy.ev.show ? "\n本次排除了收益，不要提供或请求行动与策略收益。" : "");
       // Wait until the rows have been validated and reconciled, and the
       // outgoing packet has passed cloudJSON's private-material checks.
       // Attach a bounded preview to provider progress, never to its draft.
@@ -294,6 +293,8 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           "absoluteReachPct",
           "actionSizePct",
           "actionToBb",
+          ...(policy.ev.show ? ["evBb", "actionEvBb"] : []),
+          ...(policy.eq.show ? ["eqPct", "equityPercentilePct"] : []),
         ].includes(f.metric),
       );
       visualData.displays = [];

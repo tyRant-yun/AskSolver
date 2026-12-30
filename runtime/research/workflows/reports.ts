@@ -213,7 +213,7 @@ export async function chance(s: Session) {
     const order = [...active].sort((a, b) => cards[b].probability! - cards[a].probability! || a - b);
     selected.push(...new Set([order[0], order.at(-1)!]));
   }
-  const numeric = requestedNumeric(s.ask.question);
+  const numeric = s.requestedValues ? undefined : requestedNumeric(s.ask.question);
   for (const i of selected) {
     const c = cards[i],
       base = "result.cards[" + i + "].";

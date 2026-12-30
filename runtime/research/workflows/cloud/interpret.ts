@@ -111,12 +111,18 @@ function check(raw: unknown, host: WorkflowHost, previous?: Anchor, boundary?: R
   const policy = researchPolicy(choice.access);
   const p = position(host.view, policy, q.focus ?? undefined);
   if (!p?.focus) throw new WorkflowError("scope");
-  const targets = resolveTargets(q.question, p, choice.references);
+  const old = priorFor(p, { ...host, policy }, previous);
+  const targets = resolveTargets(q.question, p, choice.references, choice.previous ? old?.combo : undefined);
   if (targets.invalid)
     return repair("reference", { blocked: targets.blocked, detail: targetProblem(targets) });
-  const old = priorFor(p, { ...host, policy }, previous);
   try {
-    const batch = compile(bindPrevious(choice), withReachHint(p, old), q, targets, !!old);
+    const batch = compile(
+      bindPrevious(choice, old, targets.current),
+      withReachHint(p, old),
+      q,
+      targets,
+      !!old,
+    );
     return {
       kind: "ready",
       batch,

@@ -897,3 +897,88 @@ test("a misbound subject can be corrected before any actual lookup, not guessed 
     assert.ok(!sent[1].includes("unbound"));
     assert.equal(JSON.parse(sent[2]).checked[0].intent, "strategy.compare");
   }));
+
+test("mentioning a later street in passing cannot veto the model's bound selection", () =>
+  trial(async ({ ask, sent }) => {
+    const a = await ask([plan(strategy), teach], {
+      question: "河牌我回头再说。先看看脚下这一街的频率，分别给我讲。",
+    });
+    assert.equal(a.trace?.budget?.status, "complete");
+    assert.equal(JSON.parse(sent[1]).checked[0].intent, "strategy.compare");
+    assert.equal(JSON.parse(sent[1]).gaps.length, 0);
+  }));
+
+test("host-bound current and prior cards do not depend on reproducing a question substring", () => {
+  const old = { combo: "Qd4c" } as Anchor;
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    focus: here.focus,
+    config,
+    question: "只换了张花色，之前的结论还成立吗？",
+    history: [],
+  });
+  const named = resolveTargets(
+    q.question,
+    here,
+    [{ value: "Qh4c" }, { value: "4cQd", quote: "from previous" }],
+    old.combo,
+  );
+  assert.equal(named.invalid, false);
+  assert.equal(named.combos.length, 0);
+  const selected = bindPrevious(
+    {
+      call: "workflow.run",
+      previous: true,
+      tasks: [{ name: "values.compare", subjects: ["current", "4cQd"] }],
+    },
+    old,
+    named.current,
+  );
+  assert.equal(selected.previous, true);
+  assert.deepEqual(
+    compile(selected, here, q, named, true).passes.map((p) => p.plan.subjects),
+    [["Qh4c"]],
+  );
+  assert.ok(resolveTargets(q.question, here, [{ value: "4cQd" }]).invalid);
+  assert.ok(resolveTargets(q.question, here, [{ value: "Kc9c" }], old.combo).invalid);
+});
+
+test("single metric limits stay distinct, and never grant a bundled value read", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    fixture.state.allowValues = true;
+    for (const [mode, want] of [
+      ["noEv", "eq"],
+      ["noEq", "ev"],
+    ]) {
+      const out = await ask([{ ...plan({ ...values, metrics: [want] }), access: mode }, teach], {
+        question: "按刚才的要求给我一个指标。",
+      });
+      assert.equal(out.proposal, undefined);
+      assert.equal(sent.length, 1);
+      assert.equal(out.trace?.budget?.status, "partial");
+      assert.equal(out.lesson, undefined);
+    }
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+  }));
+
+test("broken teaching JSON can use one syntax repair without resending model text or re-reading evidence", () =>
+  trial(async ({ ask, sent }) => {
+    const broken = new Response(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { role: "assistant", content: '{"call":"teach", "lead":"BROKEN_JSON"' },
+          },
+        ],
+        usage: { prompt_tokens: 200, completion_tokens: 70, total_tokens: 270 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+    const out = await ask([plan(strategy), broken, teach]);
+    assert.equal(out.trace?.budget?.status, "complete");
+    assert.equal(sent.length, 3);
+    assert.equal(out.trace?.budget?.toolRounds, 1);
+    assert.equal(sent[1], sent[2]);
+    assert.doesNotMatch(sent[2], /BROKEN_JSON/);
+  }));
