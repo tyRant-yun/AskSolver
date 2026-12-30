@@ -12,6 +12,7 @@ import { once } from "node:events";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { researchActivityEvent } from "../../contracts/research-progress.ts";
 import { outcome, askAgent } from "../../contracts/research-agent.ts";
 import { lessonProjection, validLesson, sameLessonPosition } from "../../contracts/research-lesson.ts";
 import { startRuntime } from "../../runtime/server.ts";
@@ -81,6 +82,7 @@ async function trial(fn: (ctx: Awaited<ReturnType<typeof create>>) => Promise<vo
     ).json()) as { token: string };
     const conversation = randomUUID();
     const sent: string[] = [];
+    const previews: { request?: number; rows: string[] }[] = [];
     const queue: unknown[] = [];
     globalThis.fetch = async (url, init) => {
       // No provider traffic, including when an assertion or the test fails.
@@ -99,6 +101,7 @@ async function trial(fn: (ctx: Awaited<ReturnType<typeof create>>) => Promise<vo
     const ask = async (steps: unknown[], changes: Record<string, unknown> = {}, chat = conversation) => {
       queue.splice(0, queue.length, ...steps);
       sent.length = 0;
+      previews.length = 0;
       const q = askAgent.parse({ turn: randomUUID(), question, history: [], focus, config, ...changes });
       const response = await real(origin + "/api/research/agent", {
         method: "POST",
@@ -120,11 +123,18 @@ async function trial(fn: (ctx: Awaited<ReturnType<typeof create>>) => Promise<vo
         events.some((e) => e.type === "display"),
         false,
       );
+      for (const event of events) {
+        if (event.type !== "activity") continue;
+        const { activity } = researchActivityEvent.parse(event);
+        if ((activity.phase === "model" || activity.phase === "synthesis") && activity.readings) {
+          previews.push({ request: activity.request, rows: activity.readings });
+        }
+      }
       const result = outcome.parse(events.find((e) => e.type === "done")?.result);
       assert.ok(!JSON.stringify(result).includes(key));
       return result;
     };
-    return { ask, fixture, sent };
+    return { ask, fixture, sent, previews };
   }
   try {
     await fn(await create());
@@ -154,6 +164,65 @@ test("the official model chooses a workflow and an evidence-backed chart, never 
     const copy = structuredClone(out.lesson);
     copy.rows[0].receipt = "0".repeat(64);
     assert.equal(validLesson(copy, out.trace), false);
+  }));
+
+test("a failed explanation keeps the fixed-action difference without another model call", () =>
+  trial(async ({ ask, fixture, sent, previews }) => {
+    fixture.state.allowValues = true;
+    const out = await ask(
+      [plan({ ...values, metrics: ["ev", "eq"] }, strategy), new Response("", { status: 503 }), teach],
+      { question: "我这手和全范围分别多常下注？过牌少拿多少？" },
+    );
+    assert.equal(sent.length, 2);
+    assert.equal(out.trace?.budget?.status, "partial");
+    assert.match(out.answer, /固定后续策略下/);
+    assert.match(out.answer, /两端读数相同/);
+    assert.ok(out.lesson && validLesson(out.lesson, out.trace));
+    const packet = JSON.parse(sent[1]);
+    assert.ok(previews.length > 0);
+    for (const { request, rows } of previews) {
+      assert.equal(request, 2);
+      assert.ok(rows.some((line) => line.includes("固定后续策略下")));
+      for (const line of rows) {
+        assert.ok(packet.evidence.some((r: { text: string }) => r.text === line));
+        assert.ok(!line.includes(key) && !line.includes(studyId));
+      }
+    }
+    // The explanation failed, not the solver. Its validated measurements
+    // remain useful for exactly the next turn in the same study.
+    const follow = await ask([{ ...plan(values), previous: true }, teach], {
+      history: [
+        {
+          question: "我这手和全范围分别多常下注？过牌少拿多少？",
+          answer: "RAW_ANSWER 9753",
+          context: out.context,
+        },
+      ],
+      focus: { ...focus, combo: "7s6s" },
+      question: "这手和上一手的权益怎么变了？",
+    });
+    assert.ok(JSON.parse(sent[0]).previous);
+    assert.match(follow.answer, /从 .* 到 /);
+    assert.doesNotMatch(follow.answer, /9753/);
+    await ask([plan(strategy), teach], { question: "只展示行动频率，不看 EV 和 EQ。" });
+    assert.equal(previews.length, 0);
+    await ask([new Response("", { status: 401 })]);
+    assert.equal(previews.length, 0);
+  }));
+
+test("a failed study read cannot survive a later provider error as previous evidence", () =>
+  trial(async ({ ask, fixture, sent, previews }) => {
+    fixture.state.allowValues = false;
+    const out = await ask([plan(strategy, values), new Response("", { status: 503 })]);
+    assert.equal(out.trace?.budget?.status, "partial");
+    assert.equal(previews.length, 0);
+    fixture.state.allowValues = true;
+    await ask([{ ...plan(values), previous: true }, teach], {
+      history: [{ question, answer: "RAW_ANSWER 9753", context: out.context }],
+      focus: { ...focus, combo: "7s6s" },
+      question: "这手和上一手的权益怎么变了？",
+    });
+    assert.equal(JSON.parse(sent[0]).previous, null);
   }));
 
 test("one bounded read can obtain action values, duplicate calls stay deduplicated", () =>

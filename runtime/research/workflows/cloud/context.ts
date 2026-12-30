@@ -24,6 +24,9 @@ export type Anchor = {
   actor: 0 | 1 | null;
   actions: string[];
   facts: Fact[];
+  // The disclosure concerns the delivery of a lesson, not the validity
+  // of the independently rechecked solver observations.
+  interruptedLesson?: true;
 };
 
 function basis(p: Position, host: WorkflowHost) {

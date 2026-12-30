@@ -2234,7 +2234,15 @@ export function embeddedAgent(
           antecedents.set(lifecycle.scope,subject);
         }
         if(save && lifecycle)anchors.delete(lifecycle.scope);
-        if(anchor && lifecycle && !partial && end?.state==="complete" && authorized() && !res.destroyed && !res.writableEnded){
+        // A provider interruption after every requested measurement has
+        // been rechecked is not a failed read. Retain only the fact anchor,
+        // never the unfinished assistant answer, a job ticket or a cache.
+        const measuredOnly=anchor?.interruptedLesson && end?.state==="partial" &&
+          (end.failure==="provider-incomplete" || end.failure==="provider-network-unknown-spend") &&
+          (b?.stop==="provider-incomplete" || b?.stop==="provider-error") &&
+          !lifecycle?.missing.length &&
+          !b.missingEvidence?.some(code=>code!=="WORKFLOW_LESSON_UNVERIFIED");
+        if(anchor && lifecycle && ((!partial && end?.state==="complete") || measuredOnly) && authorized() && !res.destroyed && !res.writableEnded){
           if(anchors.size>=32)anchors.delete(anchors.keys().next().value!);
           anchors.set(lifecycle.scope,anchor);
         }

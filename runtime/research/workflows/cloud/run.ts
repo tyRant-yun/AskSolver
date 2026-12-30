@@ -18,7 +18,7 @@ import { resolveTargets, targetProblem } from "./targets.ts";
 import { compile, proposal, supplement, Need, planInstructions, type Batch } from "./plan.ts";
 import { projections } from "./projections.ts";
 import { observations, reconciled } from "./report.ts";
-import { instruction, extraInstruction, compose } from "./teach.ts";
+import { instruction, extraInstruction, compose, earlyReadings } from "./teach.ts";
 
 function makeLesson(
   ctx: WorkflowContext,
@@ -233,7 +233,24 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         (hiddenValues(policy)
           ? "\n只讲允许的行动频率、范围权重、到达率与对手回应。不要提到胜率、权益、价值、EV、收益、盈亏等排除指标，连不确定的表述也不要。"
           : "");
-      return cloudJSON(host, audit, prompt, payload, final);
+      // Wait until the rows have been validated and reconciled, and the
+      // outgoing packet has passed cloudJSON's private-material checks.
+      // Attach a bounded preview to provider progress, never to its draft.
+      const preview =
+        data.gaps.length || hiddenValues(policy) || host.incompleteRange?.()
+          ? []
+          : earlyReadings(rows, policy);
+      const progress: WorkflowHost = preview.length
+        ? {
+            ...host,
+            activity(value) {
+              active(host);
+              if (value.phase !== "model" && value.phase !== "synthesis") return host.activity(value);
+              host.activity({ ...value, readings: preview });
+            },
+          }
+        : host;
+      return cloudJSON(progress, audit, prompt, payload, final);
     };
     try {
       if (rows.length && budget.canSynthesize()) {
@@ -323,13 +340,24 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       display === "unconfirmed" ? "\n\n未能确认工作台已打开所需页面，读数对应提问时的位置。" : "";
     const answer = boundPublicAnswer(composed.text, false, suffix);
     if (answer.truncated) budget.markIncomplete("public-text-limit");
+    const anchor = captureAnchor(p, host, allFacts().facts);
+    if (
+      anchor &&
+      audit.fallback === "provider" &&
+      !data.gaps.length &&
+      rows.length &&
+      !answer.truncated &&
+      display !== "unconfirmed"
+    ) {
+      anchor.interruptedLesson = true;
+    }
     return {
       answer: answer.text,
       plan,
       lesson,
       visual: !!lesson,
       shown: display === "shown",
-      anchor: captureAnchor(p, host, allFacts().facts),
+      anchor,
     };
   } catch (error) {
     host.guard();

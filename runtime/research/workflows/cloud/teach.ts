@@ -56,6 +56,43 @@ function clean(s: string) {
     return "";
   return withoutDisplayClaims(s).trim();
 }
+// An interrupted teaching turn can still contain a fully verified, but
+// optional, fixed-action sheet. Do not make a user reconstruct a difference
+// from a bar chart. Keep the normal short answer for an outcomes-only task.
+function decisionRows(rows: Observation[], policy?: ValuePolicy) {
+  const include = policy?.ev.show !== false && !rows.some((r) => r.kind === "outcomes");
+  return rows.filter(
+    (r) => (r.required || (include && r.kind === "actions")) && !(policy && withheldMetric(r.text, policy)),
+  );
+}
+
+// These are short, host-authored excerpts of the exact observations supplied
+// to the teaching call. Never show partial JSON, raw tool rows or model prose.
+export function earlyReadings(rows: Observation[], policy: ValuePolicy) {
+  const decisions = decisionRows(rows, policy);
+  const order = [
+    "low-mass",
+    "deal",
+    "outcomes",
+    "previous",
+    "paired-policy",
+    "difference",
+    "price",
+    "actions",
+    "response",
+    "range-response",
+    "curve",
+    "line",
+    "policy",
+    "hand",
+  ];
+  return decisions
+    .filter((r) => order.includes(r.kind) && r.text.length <= 220)
+    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+    .slice(0, 2)
+    .map((r) => r.text);
+}
+
 export function compose(
   raw: unknown,
   rows: Observation[],
@@ -96,9 +133,13 @@ export function compose(
     // verified conclusion even when the model cited an invented result.
     if (added && title) paragraphs.unshift(title);
   }
-  const missing = rows.filter((x) => x.required && !used.has(x.id));
+  const essential = added ? rows.filter((x) => x.required) : decisionRows(rows, policy);
+  const missing = essential.filter((x) => !used.has(x.id));
   for (const entry of missing) paragraphs.push(entry.text);
-  if (!used.size && !missing.length && rows.length) paragraphs.push(rows[0].text);
+  if (!used.size && !missing.length) {
+    const first = rows.find((r) => !policy || !withheldMetric(r.text, policy));
+    if (first) paragraphs.push(first.text);
+  }
   const gap = missingNote(data);
   if (gap) paragraphs.push(gap);
   if (!paragraphs.length) paragraphs.push("当前所选位置没有可核实的相关读数，无法据此判断这手的打法。");
