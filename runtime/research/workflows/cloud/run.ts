@@ -26,6 +26,7 @@ function makeLesson(
   text: string,
   turn: string,
   chart?: string | null,
+  showMade = false,
 ) {
   if (!data.facts.length || ctx.interpretation?.layout === "text" || (chart === null && !plan.show?.length))
     return;
@@ -47,7 +48,7 @@ function makeLesson(
     ctx.interpretation?.layout,
   );
   if (p.identity) {
-    const additional = projections(data, { id: p.identity, focus: p.focus });
+    const additional = projections(data, { id: p.identity, focus: p.focus }, showMade);
     options.push(...additional);
     rows.push(...additional.flatMap((c) => c.rows));
   }
@@ -344,6 +345,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       composed.text,
       q.turn,
       method && !composed.chart ? null : composed.chart,
+      composed.showMade,
     );
     if (batch.panel && !lesson) audit.displayIssue = "lesson";
     const display = lesson

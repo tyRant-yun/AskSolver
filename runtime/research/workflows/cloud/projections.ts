@@ -91,7 +91,7 @@ export function annotatePayoffs(data: Analysis, rows: Reading[]) {
 // Both readings use the same board, with different probability spaces.
 // Only the original range.lineage target is allowed to offer navigation.
 // Opponent responses refer to a child decision and are always inline-only.
-export function projections(data: Analysis, p: Pick<Position, "id" | "focus">) {
+export function projections(data: Analysis, p: Pick<Position, "id" | "focus">, showMade = false) {
   const cards: CardOption[] = [],
     line: Reading[] = [],
     response: Reading[] = [];
@@ -187,6 +187,7 @@ export function projections(data: Analysis, p: Pick<Position, "id" | "focus">) {
           subject: f.subject,
           mass: Number(source.value),
           ...(made ? { made } : {}),
+          ...(made && showMade ? { showMade: true as const } : {}),
           ...(compatible ? { compatible } : {}),
         };
       }

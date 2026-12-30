@@ -73,6 +73,13 @@ function GuidedReadings({rows}:{rows:readonly LessonRow[]}){
               data-negative={delta<0||undefined}/>
             {zero>0 && <em style={{left:zero*100+"%"}}/>}
           </span>
+          {selected!==r && r.detail?.kind==="response" && r.detail.showMade && r.detail.made &&
+            <span className="rl-response-preview">
+              <span>其中对手当前</span>
+              <span>领先 {decimal(r.detail.made.better)}%</span>
+              <span>打平 {decimal(r.detail.made.tie)}%</span>
+              <span>落后 {decimal(r.detail.made.worse)}%</span>
+            </span>}
           {selected===r && <span className="rl-guided-origin">
             <span>{readingName(r.label)}</span>
             {r.detail?.kind==="response" && <span>{r.detail.subject==="range"?"该回应权重 ÷ 下注后的联合权重":"该回应权重 ÷ 相容对手总权重"}<br/>{decimal(r.value*r.detail.mass,6)} ÷ {decimal(r.detail.mass,6)} ≈ {r.display}</span>}

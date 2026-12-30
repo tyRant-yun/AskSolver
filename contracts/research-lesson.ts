@@ -41,6 +41,7 @@ const detail = z.discriminatedUnion("kind", [
     mass:z.number().finite().positive(),
     compatible:z.number().int().positive().max(1326).optional(),
     made:madeShares.optional(),
+    showMade:z.literal(true).optional(),
   }),
 ]);
 export type LessonDetail=z.infer<typeof detail>;
@@ -76,7 +77,7 @@ const row = z
     if(!r.detail) return true;
     if(r.percentile!==undefined) return false;
     if(r.detail.kind==="response")return r.operation==="action.response" && r.unit==="pct" && Number.isFinite((r.raw/100)*r.detail.mass) &&
-      (r.detail.subject!=="range"||(!r.detail.made&&!r.detail.compatible)) && (!r.detail.made||r.raw>0);
+      (r.detail.subject!=="range"||(!r.detail.made&&!r.detail.compatible)) && (!r.detail.made||r.raw>0) && (!r.detail.showMade||!!r.detail.made);
     return r.unit==="bb" && (r.detail.subject==="range" ? r.operation==="range.report" : r.operation==="combo.contributions") && (r.detail.percent>0 || Math.abs(r.raw)<1e-8);
   })
   .refine((r) =>

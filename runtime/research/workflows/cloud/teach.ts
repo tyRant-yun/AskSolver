@@ -127,6 +127,7 @@ type Composed = {
   chart?: z.infer<typeof answer>["chart"];
   handLinks: number;
   citedLead: boolean;
+  showMade: boolean;
 };
 export function compose(
   raw: unknown,
@@ -202,5 +203,17 @@ export function compose(
   const gap = missingNote(data);
   if (gap && !rows.some((r) => r.kind === "availability" && r.text === gap)) paragraphs.push(gap);
   if (!paragraphs.length) paragraphs.push("当前所选位置没有可核实的相关读数，无法据此判断这手的打法。");
-  return { text: paragraphs.join("\n\n"), taught: added, chart: result?.chart, handLinks, citedLead };
+  const showMade =
+    added &&
+    rows.some(
+      (r) => used.has(r.id) && (r.kind === "response-strength" || r.kind === "response-strength-contrast"),
+    );
+  return {
+    text: paragraphs.join("\n\n"),
+    taught: added,
+    chart: result?.chart,
+    handLinks,
+    citedLead,
+    showMade,
+  };
 }

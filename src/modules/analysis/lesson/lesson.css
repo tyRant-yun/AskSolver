@@ -194,6 +194,12 @@
     padding: 10px;
   }
 }
+#rl-research-assistant .rl-guided-point .rl-response-preview {
+  display:flex;flex-wrap:wrap;grid-column:1/-1;align-items:baseline;gap:2px 10px;
+  text-align:left;font-size:12px;font-variant-numeric:tabular-nums;
+}
+.rl-response-preview > span {white-space:nowrap}
+.rl-response-preview > span:first-child {opacity:.82}
 .rl-response-made {display:grid;gap:2px;padding-block:5px;font-variant-numeric:tabular-nums}
 .rl-response-made span:first-child {opacity:.82}
 /* The assistant has a compact default button height. A source can span

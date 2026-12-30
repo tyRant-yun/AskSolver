@@ -1593,6 +1593,7 @@ test("the model selects a checked response comparison with one range baseline an
     checked,
   );
   assert.equal(response.taught, true);
+  assert.equal(response.showMade, false);
   assert.ok(response.text.startsWith(leads[0].text));
   assert.match(response.text, /面对Qd4c时比面对Qh4c时高 1.459 个百分点/);
   assert.equal(response.text.split("10.244%").length, 2);
@@ -1861,6 +1862,21 @@ test("two exclusions explain the observed difference in response mass and cancel
   const leads = paired(proof);
   assert.equal(leads.length, 1);
   assert.equal(leads[0].required, false);
+  const display = compose(
+    {
+      call: "teach",
+      chart: "response",
+      lead: { use: leads[0].id },
+      sections: [{ use: [leads[0].id], explain: "这里只看跟注后的牌。" }],
+    },
+    leads,
+    { scopeKey: "s", status: "ok", facts: proof, displays: [], gaps: [] },
+  );
+  assert.equal(display.showMade, true);
+  assert.equal(
+    compose(undefined, leads, { scopeKey: "s", status: "ok", facts: proof, displays: [], gaps: [] }).showMade,
+    false,
+  );
   assert.match(
     leads[0].text,
     /Qh4c时对手领先 20%.*Qd4c时对手领先 32.229%.*拿Qd4c时我方当前落后的比例高 12.229 个百分点/,

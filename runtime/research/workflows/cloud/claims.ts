@@ -42,7 +42,15 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
   const notes = [];
   if (labels.length)
     notes.push(
-      'verifiedHands 是这次核实的实体牌。提到具体牌时，lead 或 explain 用片段数组，如 ["看",{"hand":"h1"},"的阻断作用。"]。只说两手不同的那张时用 {"distinct":"h1"}，仅在该项有 distinct 时可用。由界面填入牌名。核对玩家复述是否和实体一致，别假定他记对了。',
+      'verifiedHands 是这次核实的实体牌。提到具体牌时，lead 或 explain 用片段数组，如 ["看",{"hand":"h1"},"的阻断作用。"]。只说两手不同的那张时用 {"distinct":"h1"}，仅在该项有 distinct 时可用。把绑定对象直接放进片段数组，应用会填入牌名。自由文字请写成最终可读的句子，可说原手、换牌后，不要插入占位符、模板标记或编辑提示。核对玩家复述是否和实体一致，别假定他记对了。',
+    );
+  if (labels.length === 2 && labels.every((h) => h.distinct) && kinds.has("previous"))
+    notes.push(
+      '上一手和当前手的牌名已显示在 previous 行。引用换掉的两张牌时，可将 explain 写为 ["从",{"distinct":"' +
+        labels[0].id +
+        '"},"换成",{"distinct":"' +
+        labels[1].id +
+        '"},"后，相容的对手组合可能改变。"]。按问题给出具体解释。直接说换牌前后也可以。',
     );
   if (kinds.has("response"))
     notes.push(
