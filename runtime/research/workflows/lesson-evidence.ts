@@ -638,7 +638,16 @@ function checkedReading(
       break;
     }
     case "contribution": {
-      if (f.source.op !== "combo.contributions" || !combo || p.board.length < 4)
+      const group =
+        subject === "范围" &&
+        f.source.op === "range.report" &&
+        /^contributions\.parts\[\d+\]\.ev$/.test(f.source.path) &&
+        /^[a-f0-9]{64}$/.test(f.source.ref ?? "") &&
+        f.denominator?.startsWith("compatible-joint-reach=");
+      if (
+        (!group && (f.source.op !== "combo.contributions" || !combo)) ||
+        p.board.length < 4
+      )
         return;
       const m =
         /(?:^|[.\s:_/-])(opponentFold|fold|showdown)$/iu.exec(f.metric) ??

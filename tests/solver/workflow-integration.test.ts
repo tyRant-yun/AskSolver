@@ -53,6 +53,7 @@ test("I6 turns execute two bounded, tool-free model requests and prove an actual
       const received = result.events.find((e) => e.type === "presentation-ack")?.ack;
       assert.equal(received?.status, ack);
       assert.match(answer.answer, /30%.*65%.*低 35 个百分点/u);
+      assert.match(answer.answer, /70%.*35%.*高 35 个百分点/u);
       if (ack === "rendered") {
         assert.notEqual(received.viewRevision, answer.trace?.events[0].revision);
         assert.match(answer.answer, /已核对目标面板/);

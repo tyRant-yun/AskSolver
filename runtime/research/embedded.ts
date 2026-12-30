@@ -1081,8 +1081,11 @@ export function embeddedAgent(
         ? hash([sessionKey,valid.data]) : undefined;
       const saved=(requireSaved || scenario==="workflow") && receiptKey && receiptCache?.key===receiptKey && receiptCache.expires>Date.now()?receiptCache:undefined;
       const useSaved=!!saved;
-      if(requireSaved && !saved)
+      if(requireSaved && !saved){
+        // A cache-only miss does not mean the live grant was revoked.
+        if(scenario==="workflow")return {ok:false,code:"NO_VERIFIED_VALUE_CACHE",message:"No matching value was cached. No computation started."};
         return failure("No verified existing value for this selection. Do not compute or retry; answer with available frequencies.");
+      }
       if(name==="range.equity"&&q.selection){const eq=operations["range.equity"].parse(valid.data);if(eq.seat!==q.selection.seat||q.selection.combo&&(eq.target.kind!=="combo"||keyOf(eq.target.combo)!==keyOf(q.selection.combo)))return failure("Reached equity must use the explicitly selected physical target.");}
       if(name==="action.response"){
         const qAction=operations["action.response"].parse(valid.data);
@@ -1774,6 +1777,7 @@ export function embeddedAgent(
             "LEGAL_ROWS_NOT_ARCHIVED","REACHED_EQUITY_UNSUPPORTED","PAIRED_SOLUTION_REQUIRED",
             "NO_EXPLICIT_VALUE_PERMISSION","REACHED_EQUITY_NOT_AUTHORIZED","INFORMATION_RESTRICTED",
             "DIFFERENT_STREET","BOARD_BLOCKED","NO_ARCHIVED_MASS","ZERO_COMBO_REACH","ZERO_REACH",
+            "NO_VERIFIED_VALUE_CACHE","NO_VERIFIED_GROUP_CACHE",
             "CHANCE_NODE_REQUIRED","TURN_OR_RIVER_REQUIRED",
           ].includes(code)))lifecycle.markBlocked();
         }

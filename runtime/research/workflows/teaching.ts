@@ -445,7 +445,11 @@ export async function composeWithOptions(
         ["观测", "对照"].includes(c.kind) &&
         c.ids.some((id) => support.has(id));
       if (chosen.some(qualifies)) return;
-      const next = claims.find(qualifies);
+      const overlap = (c: Claim) =>
+        c.ids.filter((id) => support.has(id)).length;
+      const next = claims
+        .filter(qualifies)
+        .sort((a, b) => overlap(b) - overlap(a))[0];
       if (!next) return;
       chosen.push(next);
       text.splice(1, 0, realize(next) + "。");
@@ -470,6 +474,18 @@ export async function composeWithOptions(
           ["frequency"],
           (r) => !frozenPlan.action || r.action === frozenPlan.action,
         );
+      // For a complete binary comparison, a clause about the complement
+      // alone can leave the requested branch unanswered.
+      if (
+        frozenPlan.intent === "strategy.compare" &&
+        !frozenPlan.action &&
+        p.actions.length === 2 &&
+        new Set(
+          rows.filter((r) => r.measure === "frequency").map((r) => r.subject),
+        ).size === 2
+      )
+        for (const action of p.actions)
+          include(["frequency"], (r) => r.action === action);
       if (rows.some((r) => r.measure === "actionEv"))
         include(
           ["actionEv"],
@@ -478,7 +494,11 @@ export async function composeWithOptions(
       else include(["ev"]);
       include(["equity"]);
     }
-    if (frozenPlan.intent === "ev.contributions") include(["contribution"]);
+    if (frozenPlan.intent === "ev.contributions") {
+      include(["contribution"]);
+      const breakdown = cards.find((c) => c.kind === "contributions");
+      if (breakdown && !selected.includes(breakdown)) selected.push(breakdown);
+    }
     if (frozenPlan.intent === "chance.compare") include(["deal"]);
   }
   if (!rows.length) {
