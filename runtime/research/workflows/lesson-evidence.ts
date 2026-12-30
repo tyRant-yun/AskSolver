@@ -1,3 +1,4 @@
+import type { LessonDetail } from "../../../contracts/research-lesson.ts";
 import { z } from "zod";
 import {
   actionId,
@@ -286,6 +287,7 @@ export type Reading = {
   action?: string;
   percentile?: number;
   outcome?: string;
+  detail?: LessonDetail;
   source: Fact["source"];
   label: string;
   display: string;

@@ -17,6 +17,10 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     return { hand, cards, ...(hands.length === 2 && distinct.length === 1 ? { distinct: distinct[0] } : {}) };
   });
   const notes = [];
+  if (kinds.has("response"))
+    notes.push(
+      "所有 response 里的弃牌和跟注都是对手的行动。每手的分母是与这手相容的对手权重，全范围的分母是实际下注后的双方联合权重。权重不是组合个数。若要解释换牌差异，先核对相同下注下两手的分子分母，不凭一手断言具体阻断牌。",
+    );
   if (kinds.has("paired-policy"))
     notes.push(
       "两个动作的方向和差额已由程序给出。不重述频率方向。换花色时用 distinct 区分两手，共有的牌不能区分它们。",

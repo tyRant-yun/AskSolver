@@ -271,3 +271,26 @@
   outline: 1px solid var(--rl-lesson-accent);
   outline-offset: -1px;
 }
+.rl-lesson header small.rl-guide-anchor {margin:0;font-size:11px}
+.rl-guided-readings.rl-payoffs {gap:3px;container-type:inline-size}
+.rl-payoffs .rl-payoff-head, .rl-guided-readings.rl-payoffs .rl-guided-point {
+  display:grid;
+  grid-template-columns: 1fr 1fr 1.22fr 1.03fr;
+  text-align:right;
+  align-items:baseline;
+  gap:4px;
+  font-size:12px;
+  padding:5px;
+}
+.rl-payoffs .rl-payoff-head {opacity:.8;padding-block:0 2px}
+.rl-payoffs .rl-payoff-head span:first-child, .rl-payoffs .rl-guided-point>span:first-child,
+.rl-payoffs .rl-guided-origin {text-align:left}
+.rl-payoffs .rl-guided-point b {white-space:normal;font-size:12px}
+.rl-payoffs .rl-guided-track {height:4px}
+@container (max-width:285px) {
+  .rl-payoffs .rl-payoff-head, .rl-guided-readings.rl-payoffs .rl-guided-point, .rl-payoffs .rl-guided-point b {
+    font-size:11px;
+    padding-inline:1px;
+    column-gap:2px;
+  }
+}

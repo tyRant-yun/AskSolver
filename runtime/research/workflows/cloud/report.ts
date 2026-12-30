@@ -644,6 +644,28 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
   for (const bet of choices) {
     const group = responses.filter((r) => r.subject === bet.subject && r.source.ref === bet.source.ref);
     if (!group.length) continue;
+    const mass = facts.find(
+      (f) =>
+        f.metric === "responseOpponentMass" &&
+        f.source.op === "action.response" &&
+        f.subject === bet.subject &&
+        f.source.ref === bet.source.ref,
+    );
+    if (mass && Number(mass.value) > 0 && Number(bet.value) >= 99.99999) {
+      const d = Number(mass.value);
+      include(
+        "response-denominator",
+        who(bet.subject) +
+          " 下注时，相容对手总权重为 " +
+          decimal(d, 5) +
+          "，其中" +
+          group
+            .map((f) => move(f.action!, []) + "权重 " + decimal(d * (Number(f.value) / 100), 5))
+            .join("、") +
+          "。对手各行动概率按这些权重占比计算。",
+        false,
+      );
+    }
     include(
       "response",
       who(bet.subject) +

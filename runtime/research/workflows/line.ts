@@ -51,6 +51,18 @@ async function response(s: Session, t: Target, action: string) {
   }
   const d = r.actualSelectedBet;
   if (!d.expectedCompatibleMass) throw new Issue("response", "NO_ACTUAL_BET_SUPPORT");
+  // One exact combo lets us condition out its own reach and bet weight.
+  // For a class, card removal depends on the member. There is no single
+  // opponent denominator for that mixture.
+  if (s.requestedValues && r.status==="complete-observed" && r.coverage.compatibleMassReconciled) {
+    if(t.kind==="combo" && h.combos.length===1) {
+      const row=h.combos[0];
+      verify(comboKey(row.combo)===subject && row.compatibleOpponentMass>0 && near(row.compatibleOpponentMass*row.reach*(row.betProbability??0),d.expectedCompatibleMass));
+      s.fact(source,"hero.combos[0].compatibleOpponentMass",subject,"responseOpponentMass",row.compatibleOpponentMass,"weight","opponent-reach-compatible-with-combo",action);
+    }
+    if (r.actualChildRange.recordedJointMass>0 && r.actualChildRange.recordedFrequencies)
+      s.fact(source,"actualChildRange.recordedJointMass","range","responseJointMass",r.actualChildRange.recordedJointMass,"weight","whole-bet-child-joint-mass",action);
+  }
   const den = "actual-selected-" + action + "-compatible-mass=" + d.expectedCompatibleMass;
   if (d.coverage !== null)
     s.fact(

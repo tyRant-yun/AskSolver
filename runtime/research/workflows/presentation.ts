@@ -395,6 +395,7 @@ function inlineEvidence(
           percentile: r.percentile,
           operation: r.operation,
           receipt: c.rows[i].source.ref,
+          ...(guided && c.rows[i].detail ? { detail:c.rows[i].detail } : {}),
         });
         return r.reference;
       }),

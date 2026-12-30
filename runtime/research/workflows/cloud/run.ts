@@ -15,7 +15,7 @@ import type { Analysis, Lesson, WorkflowContext, WorkflowPlan } from "../protoco
 import { captureAnchor, type Anchor } from "./context.ts";
 import { interpret } from "./interpret.ts";
 import { compile, supplement, Need, type Batch } from "./plan.ts";
-import { projections } from "./projections.ts";
+import { annotatePayoffs, projections } from "./projections.ts";
 import { observations, reconciled } from "./report.ts";
 import { instruction, extraInstruction, compose, earlyReadings } from "./teach.ts";
 
@@ -35,6 +35,7 @@ function makeLesson(
   // Re-validate the narrower visual projection and bind each row to its source.
   const prepared = productWorkflows().prepare!(data, plan, ctx);
   const rows = readings(prepared, p);
+  annotatePayoffs(data, rows);
   // prepare() verifies every proposed target first. The legacy single-intent
   // layout hides companion cards when the first task is an EV breakdown.
   // Re-project all eligible rows after that check, deriving UI targets locally.
@@ -308,6 +309,8 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           "responsePct",
           "childResponsePct",
           "responseCoveragePct",
+          "responseJointMass",
+          "responseOpponentMass",
           "actionLineReachPct",
           "absoluteReachPct",
           "actionSizePct",

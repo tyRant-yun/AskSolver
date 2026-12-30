@@ -23,7 +23,10 @@ import { focus, studyId, syntheticStudy } from "./local-harness-fixture.ts";
 import { compile, Need, proposal } from "../../runtime/research/workflows/cloud/plan.ts";
 import { quoted, resolveTargets, targetProblem } from "../../runtime/research/workflows/cloud/targets.ts";
 import { observations, reconciled } from "../../runtime/research/workflows/cloud/report.ts";
-import { projections } from "../../runtime/research/workflows/cloud/projections.ts";
+import { payoffGroups } from "../../src/modules/analysis/lesson/payoffs.ts";
+import type { LessonRow } from "../../src/modules/analysis/lesson/model.ts";
+import type { Reading } from "../../runtime/research/workflows/lesson-evidence.ts";
+import { annotatePayoffs, projections } from "../../runtime/research/workflows/cloud/projections.ts";
 import { compose } from "../../runtime/research/workflows/cloud/teach.ts";
 import type { Position } from "../../runtime/research/small-model-position.ts";
 import type { Analysis, Fact } from "../../runtime/research/workflows/protocol.ts";
@@ -506,6 +509,47 @@ test("the child response is separate from the selected holding and cannot submit
   );
   assert.match(card.rows[0].label, /面对整体/);
   assert.match(card.rows[1].label, /Qh4c/);
+  const selected: Fact = {
+    ...b,
+    id: "d",
+    metric: "responseOpponentMass",
+    denominator: "opponent-reach-compatible-with-combo",
+    value: 3,
+    unit: "weight",
+    action: "bet-to:132",
+    source: { ...b.source, path: "hero.combos[0].compatibleOpponentMass" },
+  };
+  const whole: Fact = {
+    ...selected,
+    id: "e",
+    metric: "responseJointMass",
+    subject: "range",
+    denominator: "whole-bet-child-joint-mass",
+    value: 5,
+    source: { ...b.source, path: "actualChildRange.recordedJointMass" },
+  };
+  const bet: Fact = {
+    ...a,
+    id: "f",
+    metric: "responseBet",
+    value: "bet-to:132",
+    action: "bet-to:132",
+    unit: "text",
+    source: { ...a.source, path: "query.action" },
+  };
+  const ready = [a, b, selected, whole, bet];
+  const [verified] = projections({ ...data, facts: ready }, here);
+  assert.deepEqual(
+    verified.rows.map((r) => r.detail),
+    [
+      { kind: "response", mass: 5, subject: "range" },
+      { kind: "response", mass: 3, subject: "Qh4c" },
+    ],
+  );
+  assert.throws(() =>
+    projections({ ...data, facts: [a, b, bet, { ...selected, source: whole.source }] }, here),
+  );
+  assert.throws(() => projections({ ...data, facts: [a, b, bet, { ...whole, value: 0 }] }, here));
   assert.throws(() => projections({ ...data, facts: [a, { ...a, id: "c", value: 99 }] }, here));
 });
 test("invalid cards have a specific explanation and explicit current never becomes a range", () => {
@@ -1268,3 +1312,80 @@ test("a teacher's explicit null chart is distinct from auto layout even on a val
     const auto = await ask([plan(strategy), { ...teach, chart: undefined }]);
     assert.ok(auto.lesson && validLesson(auto.lesson, auto.trace));
   }));
+
+test("one signed contribution branch may only use its own recorded probability", () => {
+  const source = { op: "combo.contributions", ref: "d".repeat(64), path: "result.parts[0].ev" };
+  const ev: Fact = {
+    id: "a",
+    subject: "Qh4c",
+    scopeKey: "k",
+    unit: "bb",
+    value: 2.4,
+    action: "bet-to:132",
+    metric: "contribution.showdownBb",
+    source,
+  };
+  const rate: Fact = {
+    ...ev,
+    id: "b",
+    unit: "pct",
+    metric: "outcome.showdownPct",
+    value: 90,
+    source: { ...source, path: "result.parts[0].probability" },
+  };
+  const row = {
+    id: ev.id,
+    measure: "contribution",
+    subject: ev.subject,
+    raw: ev.value,
+    unit: "bb",
+    source,
+  } as Reading;
+  const add = (p: Fact) => {
+    const r = { ...row };
+    annotatePayoffs({ scopeKey: "k", status: "ok", facts: [ev, p], displays: [], gaps: [] }, [r]);
+    return r.detail;
+  };
+  assert.deepEqual(add(rate), { kind: "payoff", subject: "Qh4c", percent: 90, result: "showdown" });
+  assert.equal(add({ ...rate, action: "check" }), undefined);
+  assert.equal(add({ ...rate, source: { ...rate.source, path: "result.parts[1].probability" } }), undefined);
+  assert.equal(add({ ...rate, source: { ...rate.source, ref: "e".repeat(64) } }), undefined);
+  assert.throws(() => add({ ...rate, value: 110 }));
+});
+
+test("the outcome table preserves frequency weighting across actions and avoids partial or mixed sheets", () => {
+  const entry = (
+    reference: number,
+    result: "showdown" | "fold" | "opponentFold",
+    percent: number,
+    raw: number,
+  ): LessonRow => ({
+    reference,
+    operation: "combo.contributions",
+    label: "branch",
+    unit: "bb",
+    raw,
+    value: raw,
+    display: String(raw),
+    receipt: "a".repeat(64),
+    detail: { kind: "payoff", subject: "Qh4c", result, percent },
+  });
+  const a = entry(1, "showdown", 20, 0.9),
+    b = entry(2, "showdown", 70, 1.8),
+    c = entry(3, "opponentFold", 10, 0.4);
+  const table = payoffGroups([a, b, c]);
+  assert.ok(table);
+  assert.deepEqual(
+    table.values.map((x) => [x.result, x.rate, x.net]),
+    [
+      ["showdown", 90, 3],
+      ["opponentFold", 10, 4],
+    ],
+  );
+  assert.equal(payoffGroups([a, b]), undefined);
+  assert.equal(payoffGroups([a, b, { ...c, receipt: "b".repeat(64) }]), undefined);
+  assert.equal(payoffGroups([a, b, { ...c, reference: 1 }]), undefined);
+  const thin = payoffGroups([entry(1, "showdown", 99.9999, 1.3), entry(2, "fold", 0.0001, -0.000001)]);
+  assert.ok(thin);
+  assert.equal(thin.values[1].net, undefined);
+});

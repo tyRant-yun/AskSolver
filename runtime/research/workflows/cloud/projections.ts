@@ -1,3 +1,4 @@
+import { studyCombo } from "../../../../contracts/solver/offline-study.ts";
 import { operations } from "../../../../contracts/research.ts";
 import { actionId } from "../../../../contracts/research-harness.ts";
 import { percent } from "../../../../contracts/research-lesson.ts";
@@ -39,6 +40,52 @@ const verb = (action: string) => {
   requireValid(actionId.safeParse(action).success && action.startsWith("raise-to:"));
   return "加注到 " + Number(action.split(":")[1]) / 100 + " bb";
 };
+
+// Link the actual probability in the same branch of the same signed
+// report. A truncated table keeps its scalar EVs and gets no derived chart.
+export function annotatePayoffs(data: Analysis, rows: Reading[]) {
+  for (const row of rows) {
+    if (row.measure !== "contribution" || !row.source.ref || !row.source.path.endsWith(".ev")) continue;
+    const original = data.facts.find(
+      (f) =>
+        f.id === row.id &&
+        f.source.ref === row.source.ref &&
+        f.source.op === row.source.op &&
+        f.source.path === row.source.path,
+    );
+    if (!original) continue;
+    const result = (["opponentFold", "fold", "showdown"] as const).find(
+      (k) => original.metric === "contribution." + k + "Bb",
+    );
+    if (!result || !["combo.contributions", "range.report"].includes(original.source.op)) continue;
+    const sibling = data.facts.filter(
+      (f) =>
+        f.metric === "outcome." + result + "Pct" &&
+        f.source.ref === original.source.ref &&
+        f.source.op === original.source.op &&
+        f.source.path === original.source.path.slice(0, -2) + "probability" &&
+        f.subject === original.subject &&
+        f.action === original.action &&
+        f.denominator === original.denominator,
+    );
+    if (!sibling.length) continue;
+    const probability = sibling[0];
+    const percent = Number(probability.value);
+    requireValid(
+      sibling.length === 1 &&
+        probability.unit === "pct" &&
+        typeof probability.value === "number" &&
+        percent >= 0 &&
+        percent <= 100.000001 &&
+        row.raw === original.value &&
+        original.unit === "bb" &&
+        (original.source.op === "range.report"
+          ? original.subject === "range"
+          : studyCombo.safeParse(original.subject).success),
+    );
+    row.detail = { kind: "payoff", subject: original.subject, result, percent: Math.min(100, percent) };
+  }
+}
 
 // Both readings use the same board, with different probability spaces.
 // Only the original range.lineage target is allowed to offer navigation.
@@ -104,13 +151,37 @@ export function projections(data: Analysis, p: Pick<Position, "id" | "focus">) {
       groups.set(key, total);
       const a = betRefs.get(f.source.ref!);
       const prefix = many && a ? "到 " + Number(a.split(":")[1]) / 100 + " bb · " : "";
-      response.push(
-        reading(
-          f,
-          prefix + (overall ? "面对整体下注" : who(f.subject) + " 下注时") + " · " + verb(f.action!),
-          "frequency",
-        ),
+      const row = reading(
+        f,
+        prefix + (overall ? "面对整体下注" : who(f.subject) + " 下注时") + " · 对手" + verb(f.action!),
+        "frequency",
       );
+      const basis = facts.filter(
+        (x) =>
+          x.subject === f.subject &&
+          x.source.ref === f.source.ref &&
+          x.source.op === f.source.op &&
+          x.metric === (overall ? "responseJointMass" : "responseOpponentMass"),
+      );
+      if (basis.length) {
+        const source = basis[0];
+        requireValid(
+          basis.length === 1 &&
+            source.unit === "weight" &&
+            typeof source.value === "number" &&
+            source.value > 0 &&
+            Number.isFinite(source.value) &&
+            source.action === a &&
+            (overall
+              ? source.source.path === "actualChildRange.recordedJointMass" &&
+                source.denominator === "whole-bet-child-joint-mass"
+              : source.source.path === "hero.combos[0].compatibleOpponentMass" &&
+                source.denominator === "opponent-reach-compatible-with-combo" &&
+                studyCombo.safeParse(f.subject).success),
+        );
+        row.detail = { kind: "response", subject: f.subject, mass: Number(source.value) };
+      }
+      response.push(row);
     }
   }
   if (line.length) {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { studyCombo } from "./solver/offline-study.ts";
 import { researchFocus, type ResearchFocus } from "./research.ts";
 import type { ResearchTrace } from "./research-agent.ts";
 
@@ -21,6 +22,24 @@ export function percent(v: number) {
   return decimal(100 * v) + "%";
 }
 const index = z.int().min(1).max(160);
+// A detail belongs to the same authenticated sheet as its scalar. A
+// likelihood and its weighted contribution always travel together. The
+// renderer never extracts an outcome, seat or denominator from a label.
+const detail = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("payoff"),
+    subject:z.union([studyCombo,z.literal("range")]),
+    result:z.enum(["fold","opponentFold","showdown"]),
+    percent:z.number().finite().min(0).max(100),
+  }),
+  z.strictObject({
+    kind:z.literal("response"),
+    subject:z.union([studyCombo,z.literal("range")]),
+    mass:z.number().finite().positive(),
+  }),
+]);
+export type LessonDetail=z.infer<typeof detail>;
+
 const row = z
   .strictObject({
     reference: index,
@@ -46,6 +65,13 @@ const row = z
     raw: z.number().finite(),
     unit: z.enum(["bb", "pct", "fraction"]),
     percentile: z.int().min(0).max(100).optional(),
+    detail: detail.optional(),
+  })
+  .refine((r) => {
+    if(!r.detail) return true;
+    if(r.percentile!==undefined) return false;
+    if(r.detail.kind==="response")return r.operation==="action.response" && r.unit==="pct" && Number.isFinite((r.raw/100)*r.detail.mass);
+    return r.unit==="bb" && (r.detail.subject==="range" ? r.operation==="range.report" : r.operation==="combo.contributions") && (r.detail.percent>0 || Math.abs(r.raw)<1e-8);
   })
   .refine((r) =>
     r.unit === "bb"
@@ -127,6 +153,9 @@ export function validLesson(v: ResearchLesson, trace?: ResearchTrace) {
       if (
         !r ||
         (r.percentile !== undefined && c.kind !== "equity") ||
+        (r.detail?.kind==="payoff" && c.kind!=="contributions") ||
+        (r.detail?.kind==="response" && c.kind!=="response") ||
+        (r.detail && r.detail.subject!=="range" && [r.detail.subject.slice(0,2),r.detail.subject.slice(2)].some(card=>v.board.includes(card))) ||
         (r.unit === "bb" && !["action-ev", "contributions", "chance"].includes(c.kind))
       )
         return false;

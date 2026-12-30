@@ -1,4 +1,6 @@
-import {readingCombo} from "../../../../contracts/research-lesson.ts";
+import {PayoffGrid} from "./PayoffGrid.tsx";
+import {payoffGroups} from "./payoffs.ts";
+import {decimal,readingCombo} from "../../../../contracts/research-lesson.ts";
 import { useState } from "react";
 import {
   cardLabels,
@@ -72,7 +74,9 @@ function GuidedReadings({rows}:{rows:readonly LessonRow[]}){
             {zero>0 && <em style={{left:zero*100+"%"}}/>}
           </span>
           {selected===r && <span className="rl-guided-origin">
-            <span>{readingName(r.label)}</span><code>[{r.reference}] {r.raw}{r.unit==="pct"?"%":r.unit==="bb"?" bb":"（比例）"} · {r.operation}</code>
+            <span>{readingName(r.label)}</span>
+            {r.detail?.kind==="response" && <span>{r.detail.subject==="range"?"该回应权重 ÷ 下注后的联合权重":"该回应权重 ÷ 相容对手总权重"}<br/>{decimal(r.value*r.detail.mass,6)} ÷ {decimal(r.detail.mass,6)} ≈ {r.display}</span>}
+            <code>[{r.reference}] {r.raw}{r.unit==="pct"?"%":r.unit==="bb"?" bb":"（比例）"} · {r.operation}</code>
           </span>}
         </button>;
       })}
@@ -215,9 +219,10 @@ export function LessonPanel({
   const plotted = card.kind === "equity" &&
     card.rows.filter(r => r.percentile != null).length >= 2;
   const other = plotted ? card.rows.filter(r => r.percentile == null) : card.rows;
+  const payoffs=guided && card.kind==="contributions" ? payoffGroups(card.rows):undefined;
   const explanation=guided && ({
     "action-ev":"策略 EV 按频率加权。行动 EV 固定第一步，再沿用后续策略。",
-    contributions:"每一项已经按发生概率加权，相加就是策略 EV。",
+    contributions:payoffs?"单位为 bb。每类结果发生时的平均净收益乘以发生率，得到这类结果对策略 EV 的贡献。":"每一项已经按发生概率加权，相加就是策略 EV。",
     response:"整体回应按下注范围统计，单手回应排除与手牌冲突的组合。",
     line:"绝对到达率计入发牌。行动线到达率固定已知公共牌。",
     chance:"在当前行动线下，按双方相容手牌的权重计算。",
@@ -237,6 +242,7 @@ export function LessonPanel({
       <header>
         <strong>{guided?"解库读数":"回答快照"}</strong>
         <span>{seat === 0 ? "OOP" : "IP"}</span>
+        {holding && guided && <small className="rl-guide-anchor">选中</small>}
         {holding && <span className="rl-lesson-board" aria-label={combo}>
           <CardName code={holding.slice(0, 2)} />
           <CardName code={holding.slice(2)} />
@@ -268,7 +274,8 @@ export function LessonPanel({
         <strong>{title(card,guided)}</strong>
       )}
       {plotted && <EquityPoints key={index} rows={card.rows} />}
-      {other.length > 0 && (guided?<GuidedReadings key={index} rows={other}/>:<ReadingBars rows={other} />)}
+      {payoffs && <div className="rl-guided-name">{payoffs.subject==="range"?"全范围":readingName(payoffs.subject)} · 从本方看</div>}
+      {payoffs ? <PayoffGrid key={index} data={payoffs}/> : other.length > 0 && (guided?<GuidedReadings key={index} rows={other}/>:<ReadingBars rows={other} />)}
       {explanation && <div className="rl-guided-explain">{explanation}</div>}
       <footer>
         <span role="status" data-status={state}>
@@ -295,6 +302,8 @@ export function LessonPanel({
               </span>
               <code>
                 {r.raw} {r.unit}
+                {r.detail?.kind==="payoff" && <> · 概率 {r.detail.percent}%</>}
+                {r.detail?.kind==="response" && <> · 分母 {r.detail.mass}</>}
               </code>
               <small>{r.operation}</small>
             </li>

@@ -1,3 +1,4 @@
+import type { LessonDetail } from "../../../../contracts/research-lesson.ts";
 // Trusted application projection. No callbacks, live selection, secrets, model
 // text, HTML, targets or solver references are accepted from a model.
 export const cardLabels = {
@@ -36,6 +37,8 @@ export type LessonRow = Readonly<{
   raw: number;
   unit: string;
   percentile?: number;
+  detail?: LessonDetail;
+  receipt?: string;
   operation: string;
 }>;
 export type LessonCard = Readonly<{
