@@ -1,6 +1,6 @@
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import { physical } from "./targets.ts";
-import type { Planned } from "./plan.ts";
+import type { Batch, Planned } from "./plan.ts";
 import { hash } from "../../../store.ts";
 import type { Question } from "../planner.ts";
 import type { Position } from "../../small-model-position.ts";
@@ -23,6 +23,14 @@ export type Anchor = {
   actor: 0 | 1 | null;
   actions: string[];
   facts: Fact[];
+  // A verified request can remain intelligible even when its numeric rows
+  // must not be retained. No answer text, read ticket or navigation grant.
+  request?: {
+    access: NonNullable<Planned["access"]>;
+    layout: NonNullable<Planned["layout"]>;
+    outcomes?: Batch["outcomes"];
+    tasks: { name: string; subjects?: string[]; metrics?: string[]; action?: string }[];
+  };
   // The disclosure concerns the delivery of a lesson, not the validity
   // of the independently rechecked solver observations.
   interruptedLesson?: true;
@@ -46,23 +54,24 @@ function basis(p: Position, host: WorkflowHost) {
   ]);
 }
 
+function mayRemember(host: WorkflowHost) {
+  return !!host.session && host.q.config.grant?.read !== "dialogue" && !host.q.resultJobId;
+}
 function allowed(host: WorkflowHost) {
   return (
-    !!host.session &&
+    mayRemember(host) &&
     !hiddenValues(host.policy) &&
     !host.policy.frequencyOnly &&
     host.policy.ev.access === "on-demand" &&
-    host.policy.eq.access === "on-demand" &&
-    host.q.config.grant?.read !== "dialogue" &&
-    !host.q.resultJobId
+    host.policy.eq.access === "on-demand"
   );
 }
-export function priorFor(p: Position, host: WorkflowHost, old?: Anchor) {
+function linked(p: Position, host: WorkflowHost, old?: Anchor) {
   const previous = host.q.history.at(-1);
   if (
     !old ||
     !previous ||
-    !allowed(host) ||
+    !mayRemember(host) ||
     old.basis !== basis(p, host) ||
     old.question !== hash(previous.question) ||
     old.turn === host.q.turn
@@ -71,8 +80,41 @@ export function priorFor(p: Position, host: WorkflowHost, old?: Anchor) {
   return old;
 }
 
-export function captureAnchor(p: Position, host: WorkflowHost, facts: Fact[]): Anchor | undefined {
-  if (!allowed(host) || !facts.length || !host.receipt) return;
+export function priorFor(p: Position, host: WorkflowHost, old?: Anchor) {
+  return allowed(host) && old?.facts.length ? linked(p, host, old) : undefined;
+}
+
+// Keep the question in the user's own words. Only the immediately adjacent
+// question whose hash agrees with the completed server turn is eligible.
+// A follow-up may retain, change, or revoke any prior language restriction.
+// The model resolves this; new effects still need fresh authorization.
+export function priorRequest(p: Position, host: WorkflowHost, old?: Anchor) {
+  const last = linked(p, host, old);
+  if (!last?.request || last.interruptedLesson) return;
+  return {
+    question: host.q.history.at(-1)!.question,
+    combo: last.combo,
+    seat: side(last.seat),
+    board: last.board,
+    ...last.request,
+  };
+}
+
+export function captureAnchor(
+  p: Position,
+  host: WorkflowHost,
+  facts: Fact[],
+  batch: Batch,
+  access: NonNullable<Planned["access"]>,
+  layout: NonNullable<Planned["layout"]>,
+): Anchor | undefined {
+  if (
+    !mayRemember(host) ||
+    !facts.length ||
+    !host.receipt ||
+    !facts.some((f) => f.source.ref && host.receipt!(f.source.op, f.source.ref))
+  )
+    return;
   const subset = facts.filter(
     (f) =>
       f.source.ref &&
@@ -89,7 +131,7 @@ export function captureAnchor(p: Position, host: WorkflowHost, facts: Fact[]): A
         "actionSizePct",
       ].includes(f.metric),
   );
-  if (!subset.length || subset.length > 100) return;
+
   return structuredClone({
     basis: basis(p, host),
     question: hash(host.q.question),
@@ -101,7 +143,18 @@ export function captureAnchor(p: Position, host: WorkflowHost, facts: Fact[]): A
     hand: p.focus?.hand,
     actor: p.id.actor,
     actions: p.id.actions,
-    facts: subset,
+    request: {
+      access,
+      layout,
+      outcomes: batch.outcomes,
+      tasks: batch.passes.map(({ plan }) => ({
+        name: plan.intent,
+        subjects: plan.subjects,
+        metrics: plan.metrics,
+        action: plan.action,
+      })),
+    },
+    facts: allowed(host) && subset.length <= 100 ? subset : [],
   });
 }
 

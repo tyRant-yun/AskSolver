@@ -2,7 +2,7 @@ import { presentationPanel } from "../../../../contracts/research-harness.ts";
 import { position, type Position } from "../../small-model-position.ts";
 import { cloudJSON, WorkflowError, type Audit } from "../model.ts";
 import { active, type WorkflowHost } from "../reads.ts";
-import { bindPrevious, planPacket, priorFor, withReachHint, type Anchor } from "./context.ts";
+import { bindPrevious, planPacket, priorFor, priorRequest, withReachHint, type Anchor } from "./context.ts";
 import {
   access,
   compile,
@@ -37,6 +37,7 @@ const fields = new Set([
   "subjects",
   "action",
   "metrics",
+  "outcomes",
   "panel",
   "previous",
   "includeRange",
@@ -143,7 +144,10 @@ function check(raw: unknown, host: WorkflowHost, previous?: Anchor, boundary?: R
 export async function interpret(host: WorkflowHost, start: Position, audit: Audit, prior?: Anchor) {
   const { q, budget } = host;
   audit.stage = "planning";
-  const packet = planPacket(q, start, resolveTargets("", start), priorFor(start, host, prior));
+  const packet = {
+    ...planPacket(q, start, resolveTargets("", start), priorFor(start, host, prior)),
+    lastRequest: priorRequest(start, host, prior),
+  };
   const args = { ...packet, catalog, ...(q.selection?.combo ? { fixedCombo: q.selection.combo } : {}) };
   const raw = await cloudJSON(host, audit, planInstructions, args, false);
   active(host);

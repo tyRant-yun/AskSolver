@@ -25,9 +25,10 @@ function makeLesson(
   plan: WorkflowPlan,
   text: string,
   turn: string,
-  chart?: string,
+  chart?: string | null,
 ) {
-  if (!data.facts.length || ctx.interpretation?.layout === "text") return;
+  if (!data.facts.length || ctx.interpretation?.layout === "text" || (chart === null && !plan.show?.length))
+    return;
   const p = displayPosition(ctx);
   if (!p) throw new WorkflowError("stale");
   // All rows have already been checked against the host receipt registry.
@@ -188,6 +189,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         gaps: data.gaps.slice(0, 8),
         columns: ["subject", "metric", "action", "value", "unit", "operation", "source"],
         quantities: quantities.slice(0, 48),
+        ...(batch.outcomes ? { compareOutcomes: batch.outcomes } : {}),
         checked: batch.passes.map((x) => x.plan),
         coverage: p.view.quality,
       };
@@ -243,10 +245,13 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
                 !!old,
                 true,
               );
+              if (next.outcomes && batch.outcomes && next.outcomes.some((o, i) => o !== batch.outcomes?.[i]))
+                throw new Need("subject");
               const before = data.facts.length;
               if ((await run(next, true)) && data.facts.length > before) {
                 audit.supplement = "read";
                 batch.passes.push(...next.passes);
+                batch.outcomes ??= next.outcomes;
                 rows = project();
               } else audit.supplement = "duplicate";
             } catch (error) {
@@ -314,7 +319,17 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
       visualData.displays = [];
       plan.show = [];
     }
-    const lesson = makeLesson(reads.context, visualData, plan, composed.text, q.turn, composed.chart);
+    // A methodological discussion has no measured effect to plot. The
+    // model may still elect to illustrate the baseline with a real chart.
+    const method = batch.methodOnly && batch.passes.every((x) => x.plan.intent === "counterfactual.preview");
+    const lesson = makeLesson(
+      reads.context,
+      visualData,
+      plan,
+      composed.text,
+      q.turn,
+      method && !composed.chart ? null : composed.chart,
+    );
     const display = lesson ? await present(host, p, plan, lesson) : batch.panel ? "unconfirmed" : "skipped";
     host.guard();
     audit.display = display;
@@ -328,7 +343,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         : "") + (display === "unconfirmed" ? "\n\n未能确认工作台已打开所需页面，读数对应提问时的位置。" : "");
     const answer = boundPublicAnswer(composed.text, false, suffix);
     if (answer.truncated) budget.markIncomplete("public-text-limit");
-    const anchor = captureAnchor(p, host, allFacts().facts);
+    const anchor = captureAnchor(p, host, allFacts().facts, batch, mode, layout);
     if (
       anchor &&
       (audit.fallback === "provider" || audit.fallback === "protocol" || audit.fallback === "lesson") &&

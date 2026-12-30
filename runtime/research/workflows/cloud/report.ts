@@ -131,10 +131,9 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
   const wants = (metric: string, name?: string) =>
     batch.passes.some((s) => (!name || s.plan.subjects?.includes(name)) && s.plan.metrics?.includes(metric));
   if (match("counterfactual.preview"))
-    include(
-      "counterfactual",
-      "当前只核验了原局面，无法用单点行动差推算整条线的变化。从同一起点保留基准，用相同输入另做对照，按到达权重和相容手牌汇总。要分清固定其余策略重估，和允许对手或上游调整后重新求解。",
-    );
+    include("counterfactual", "本轮只核对了原策略，未计算改变打法后的收益。");
+  if (batch.passes.length && batch.passes.every((p) => p.plan.intent === "counterfactual.preview"))
+    return rows;
   if (batch.previous && !old) include("previous-gap", "没有可匹配的上轮读数，以下只用当前位置。");
   const primary = [
     ...new Set(
@@ -248,6 +247,7 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
         const sum = (metric: string) =>
           fs.filter((f) => f.metric === metric).reduce((n, f) => n + Number(f.value), 0);
         return {
+          key: k,
           name: ["对手弃牌", "摊牌", "自己弃牌"][i],
           ev: sum("contribution." + k + "Bb"),
           rate: sum("outcome." + k + "Pct"),
@@ -283,15 +283,43 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
       // Each outcome amount is already weighted. Dividing the original
       // amount, not the displayed rounding, by the probability yields a
       // conditional mean; it is neither an action EV nor a policy change.
-      const conditional = sorted.filter((b) => b.rate >= 0.001 && Number.isFinite((b.ev * 100) / b.rate));
-      if (conditional.length > 1)
+      const requested = batch.outcomes;
+      const conditional = sorted
+        .filter((b) => b.rate >= 0.001 && Number.isFinite((b.ev * 100) / b.rate))
+        .map((b) => ({ ...b, mean: (b.ev * 100) / b.rate }))
+        .sort((a, b) => b.mean - a.mean);
+      const selectedOutcomes = requested
+        ? requested.flatMap((key) => conditional.filter((b) => b.key === key))
+        : conditional;
+      const explicit = wants("conditionalNet", name) || !!requested;
+      if (requested && selectedOutcomes.length !== requested.length) {
+        include(
+          "conditional-unavailable",
+          who(name) + " 有一类指定结果未发生或权重过小，无法可靠比较两项条件均值。",
+        );
+      } else if (selectedOutcomes.length > 1 || (explicit && selectedOutcomes.length)) {
+        const [a, b] = selectedOutcomes;
+        const lead = primary.length > 1 ? who(name) + "，" : "";
+        const difference = requested && b ? Math.abs(a.mean - b.mean) : undefined;
+        const high = b && b.mean > a.mean ? b : a,
+          low = high === a ? b : a;
+        const contrast =
+          difference === undefined
+            ? ""
+            : difference < 1e-8
+              ? "两项条件均值相同。"
+              : high.name + "比" + low.name + "平均多赚 " + chips(difference) + "。";
         include(
           "conditional-payoff",
-          "只看各类结果实际发生时，平均净收益为 " +
-            conditional.map((b) => b.name + " " + chips((b.ev * 100) / b.rate)).join("，") +
-            "。各项贡献等于发生概率乘该类平均净收益。",
-          false,
+          lead +
+            "结果发生时的本方平均净收益为 " +
+            selectedOutcomes.map((b) => b.name + " " + chips(b.mean)).join("，") +
+            "。" +
+            contrast +
+            "各项贡献等于发生概率乘该类平均净收益。",
+          explicit,
         );
+      }
       if (sorted.length > 1)
         include(
           "net",

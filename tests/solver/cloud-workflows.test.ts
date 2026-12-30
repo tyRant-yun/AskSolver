@@ -20,7 +20,7 @@ import { outcome, askAgent } from "../../contracts/research-agent.ts";
 import { lessonProjection, validLesson, sameLessonPosition } from "../../contracts/research-lesson.ts";
 import { startRuntime } from "../../runtime/server.ts";
 import { focus, studyId, syntheticStudy } from "./local-harness-fixture.ts";
-import { compile, Need } from "../../runtime/research/workflows/cloud/plan.ts";
+import { compile, Need, proposal } from "../../runtime/research/workflows/cloud/plan.ts";
 import { quoted, resolveTargets, targetProblem } from "../../runtime/research/workflows/cloud/targets.ts";
 import { observations, reconciled } from "../../runtime/research/workflows/cloud/report.ts";
 import { projections } from "../../runtime/research/workflows/cloud/projections.ts";
@@ -1068,6 +1068,27 @@ test("large total contributions can have lower conditional payoffs without imply
   assert.ok(!rate.text.includes("自己弃牌"));
   assert.equal(rate.required, false);
   assert.ok(!rate.text.includes("NaN") && !rate.text.includes("Infinity"));
+  const ask = askAgent.parse({
+    turn: randomUUID(),
+    focus: here.focus,
+    config,
+    question: "两种结果每次各赚多少？",
+    history: [],
+  });
+  const request = (a: string, b: string) =>
+    plan({ name: "ev.contributions", subjects: ["current"], outcomes: [a, b] });
+  const task = proposal.parse(request("showdown", "opponentFold"));
+  const batch = compile(task, here, ask, resolveTargets("", here), false);
+  const contrast = observations(data, here, batch).find((r) => r.kind === "conditional-payoff");
+  assert.ok(contrast?.required);
+  assert.match(contrast.text, /对手弃牌比摊牌平均多赚 1.333 bb/);
+  const reversed = observations(data, here, { ...batch, outcomes: ["opponentFold", "showdown"] });
+  assert.ok(reversed.some((r) => r.text.includes("对手弃牌比摊牌平均多赚 1.333 bb")));
+  const absent = observations(data, here, { ...batch, outcomes: ["fold", "showdown"] });
+  assert.ok(absent.some((r) => r.kind === "conditional-unavailable"));
+  assert.ok(!absent.some((r) => r.kind === "conditional-payoff"));
+  assert.equal(proposal.safeParse(request("myFold", "showdown")).success, false);
+  assert.equal(proposal.safeParse(request("showdown", "showdown")).success, false);
 });
 
 test("an optional supplement never consumes the time reserved for the verified lesson", () => {
@@ -1183,3 +1204,67 @@ test("an untrusted or denied source never becomes evidence for a general explana
     assert.deepEqual(observations(data, here, { passes: [], previous: false }), []);
   }
 });
+
+test("a restricted follow-up can refer to its question without inheriting its numbers, answer or permission to navigate", () =>
+  trial(async ({ ask, sent, fixture }) => {
+    fixture.state.allowValues = true;
+    const previous = "两个频率放一起对照，不要取估值，先别动页面。";
+    const limited = { ...plan(strategy), access: "frequency", layout: "inline" };
+    const first = await ask([limited, teach], { question: previous });
+    const history = [{ question: previous, answer: "RAW_ANSWER 9999", context: first.context }];
+    const repeat = "换这手。还是这两项，规矩照旧。";
+    const next = await ask([limited, teach], {
+      question: repeat,
+      focus: { ...focus, combo: "7s6s" },
+      history,
+    });
+    assert.equal(next.trace?.budget?.status, "complete");
+    const request = JSON.parse(sent[0]);
+    assert.equal(request.previous, null);
+    assert.equal(request.lastRequest.question, previous);
+    assert.equal(request.lastRequest.access, "frequency");
+    assert.equal(request.lastRequest.tasks[0].name, "strategy.compare");
+    assert.ok(!JSON.stringify(request.lastRequest).includes("9999"));
+    assert.equal(request.lastRequest.facts, undefined);
+    assert.equal(request.lastRequest.panel, undefined);
+    assert.equal(request.lastRequest.openQuote, undefined);
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+    await ask([plan(values), teach], {
+      question: "现在解除之前的限制。",
+      history: [{ question: repeat, answer: "RAW_ANSWER", context: next.context }],
+    });
+    assert.equal(JSON.parse(sent[0]).lastRequest.question, repeat);
+    assert.equal(JSON.parse(sent[1]).access, "standard");
+    assert.ok(fixture.reads.some((r) => r.includeValues));
+    await ask([limited, teach], { question: repeat, history });
+    assert.equal(JSON.parse(sent[0]).lastRequest, undefined);
+    await ask([limited, teach], { question: repeat, history }, randomUUID());
+    assert.equal(JSON.parse(sent[0]).lastRequest, undefined);
+  }));
+
+test("a player can discuss a method without a forced baseline chart or a fabricated estimate", () =>
+  trial(async ({ ask, fixture }) => {
+    const method = { ...plan({ name: "counterfactual.preview", subjects: ["current"] }), purpose: "method" };
+    const lesson = {
+      call: "teach",
+      chart: null,
+      lead: "新增跟注的牌力很重要。",
+      sections: [{ use: ["r1"], explain: "若这些牌更弱，要比较它们跟注后的收益和直接弃牌的收益。" }],
+    };
+    const out = await ask([method, lesson], { question: "对手改跟，我肯定少赚吗？" });
+    assert.equal(out.proposal, undefined);
+    assert.equal(out.lesson, undefined);
+    assert.equal(out.trace?.budget?.status, "complete");
+    assert.match(out.answer, /新增跟注/);
+    assert.doesNotMatch(out.answer, /策略为|手牌为|\d+%|bb/);
+    assert.ok(!fixture.reads.some((r) => r.includeValues));
+  }));
+
+test("a teacher's explicit null chart is distinct from auto layout even on a valid strategy lookup", () =>
+  trial(async ({ ask }) => {
+    const out = await ask([plan(strategy), { ...teach, chart: null }]);
+    assert.equal(out.lesson, undefined);
+    assert.equal(out.trace?.budget?.status, "complete");
+    const auto = await ask([plan(strategy), { ...teach, chart: undefined }]);
+    assert.ok(auto.lesson && validLesson(auto.lesson, auto.trace));
+  }));

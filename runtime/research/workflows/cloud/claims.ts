@@ -33,6 +33,14 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     notes.push(
       "贡献同时取决于概率和发生时的平均净收益。比较赚钱来源时同时核对 outcomes 与 conditional-payoff。不要把贡献更大说成每次赚得更多，也不能由结果拆分推断相对另一行动的增益来自哪类牌。",
     );
+  if (kinds.has("counterfactual"))
+    notes.push(
+      "若只问原理，直接解释换了哪些牌、如何比较他们弃牌和继续的结果，或怎样验证。区分固定后续打法与允许重新优化。没有对应数据时不假设方向。纯方法题不用插入原手的策略图。",
+    );
+  if (kinds.has("conditional-payoff"))
+    notes.push(
+      "所有净收益均从查看席出发。opponentFold 是对手弃牌，fold 是自己弃牌，showdown 是摊牌。先核对玩家比较的是哪两类结果。若有 compareOutcomes，以对应的一对条件均值作答，不要把第三类结果代入。",
+    );
   if (kinds.has("quality"))
     notes.push("局部动作收益与存档选择不一致，不能推断求解目标、误差原因或全局最优。");
   if (kinds.has("blockers")) notes.push("发牌后的行动频率不能解释发牌前的概率。");
