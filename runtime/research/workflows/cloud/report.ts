@@ -279,6 +279,18 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
           "。" +
           (sorted.some((b) => b.rate < 0.001) ? "图上舍入为零或满频时，仍有极小概率分支。" : ""),
       );
+      // Each outcome amount is already weighted. Dividing the original
+      // amount, not the displayed rounding, by the probability yields a
+      // conditional mean; it is neither an action EV nor a policy change.
+      const conditional = sorted.filter((b) => b.rate >= 0.001 && Number.isFinite((b.ev * 100) / b.rate));
+      if (conditional.length > 1)
+        include(
+          "conditional-payoff",
+          "只看各类结果实际发生时，平均净收益为 " +
+            conditional.map((b) => b.name + " " + chips((b.ev * 100) / b.rate)).join("，") +
+            "。各项贡献等于发生概率乘该类平均净收益。",
+          false,
+        );
       if (sorted.length > 1)
         include(
           "net",
@@ -507,6 +519,25 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
         );
       }
       if (old.seat === p.id.seat && JSON.stringify(old.path) === JSON.stringify(p.id.path)) {
+        // Publish the old numeric sheet as an optional quotation, never as
+        // values for this turn's hand. Sharing an action label across two
+        // different boards or decision menus is insufficient.
+        if (
+          JSON.stringify(old.board) === JSON.stringify(p.id.board) &&
+          JSON.stringify(old.actions) === JSON.stringify(action) &&
+          action.length &&
+          action.every((a) => first(previous, "actionEvBb", a) != null)
+        ) {
+          include(
+            "previous-actions",
+            "换牌前 " +
+              who(old.combo) +
+              " 在相同节点的固定行动 EV 为 " +
+              action.map((a) => move(a, facts) + " " + chips(first(previous, "actionEvBb", a)!)).join("、") +
+              "。",
+            false,
+          );
+        }
         const shared = action.filter((a) => first(previous, "frequencyPct", a) != null);
         if (shared.length)
           include(

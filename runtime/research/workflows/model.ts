@@ -200,7 +200,7 @@ export async function cloudJSON(
   const endpoint=providerEndpoint(config);
   const content=JSON.stringify(packet);
   if (privateMaterial(content) || secretText(content,config.key)) throw new WorkflowError("scope");
-  const allowance=budget.begin(final);
+  const allowance=budget.begin(final,undefined,audit.stage==="explaining");
   if(!allowance)throw new WorkflowError("budget");
   let body: string;
   try{

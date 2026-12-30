@@ -227,20 +227,34 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         reads.check();
         const ask = supplement.safeParse(raw);
         if (ask.success && more) {
-          try {
-            const next = compile({ call: "workflow.run", tasks: ask.data.tasks }, p, q, targets, !!old, true);
-            const before = data.facts.length;
-            if ((await run(next, true)) && data.facts.length > before) {
-              audit.supplement = "read";
-              batch.passes.push(...next.passes);
-              rows = project();
-            } else audit.supplement = "duplicate";
-          } catch (error) {
-            if (!(error instanceof Need)) throw error;
-            audit.supplement = "invalid";
-            readError = error.reason;
-          }
-          raw = await teach(false);
+          if (budget.reason()) {
+            // The model used most of the available time while evaluating
+            // the evidence. Keep the final explanation without another read.
+            audit.supplement = "budget";
+            budget.noteMissing("SUPPLEMENT_BUDGET_EXHAUSTED");
+            budget.markIncomplete();
+          } else
+            try {
+              const next = compile(
+                { call: "workflow.run", tasks: ask.data.tasks },
+                p,
+                q,
+                targets,
+                !!old,
+                true,
+              );
+              const before = data.facts.length;
+              if ((await run(next, true)) && data.facts.length > before) {
+                audit.supplement = "read";
+                batch.passes.push(...next.passes);
+                rows = project();
+              } else audit.supplement = "duplicate";
+            } catch (error) {
+              if (!(error instanceof Need)) throw error;
+              audit.supplement = "invalid";
+              readError = error.reason;
+            }
+          if (budget.canSynthesize()) raw = await teach(false);
           reads.check();
         } else if (more && !compose(raw, rows, data, policy).taught && budget.canSynthesize()) {
           // The failed explanation is discarded. Use only verified facts

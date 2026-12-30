@@ -135,6 +135,9 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
           available: [
             ...new Set(
               old.facts
+                .filter(
+                  (f) => !old.combo || (physical(f.subject) && comboKey(f.subject) === comboKey(old.combo)),
+                )
                 .map(
                   (f) =>
                     (

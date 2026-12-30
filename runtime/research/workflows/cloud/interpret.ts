@@ -21,7 +21,7 @@ const catalog = {
   metrics: metric.options,
   access: access.options,
   layout: ["inline", "text"],
-  panel: presentationPanel.options,
+  panel: [null, ...presentationPanel.options],
   subjects: ["current", "class", "range", "references[].value"],
 };
 const fields = new Set([

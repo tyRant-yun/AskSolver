@@ -17,11 +17,14 @@ export function routeResearch(
   config: AgentConfig,
   question: string,
   fixedReasoning = false,
+  modelInterprets = false,
 ) {
   const profile = config.researchBudget ?? "legacy";
   const effective: keyof typeof researchBudgetLimits =
     profile !== "auto"
       ? profile
+      : modelInterprets
+        ? "standard"
       : /实验|反事实|重新求解|重算|预检|建树|锁定|node.?lock|controlled|experiment|solve|多步|全部|比较.+比较/iu.test(
             question,
           )
@@ -72,9 +75,10 @@ export function turnBudget(
   change?: (text: string) => void,
   fixedReasoning = false,
   small = false,
+  modelInterprets = false,
 ) {
   const start = clock();
-  const route = routeResearch(config, question, fixedReasoning);
+  const route = routeResearch(config, question, fixedReasoning, modelInterprets);
   const provider = reasoningBudget(route.config);
   if (small) provider.outputTokens = Math.min(provider.outputTokens, 2048);
   const limit = researchBudgetLimits[route.effective];
@@ -121,7 +125,10 @@ export function turnBudget(
     if (remainingMs() <= reserveMs) return "time-limit";
     if (remainingTokens() <= reserveTokens) return "completion-limit";
   }
-  function begin(final: boolean, ceiling = provider.outputTokens) {
+  // Once the evidence has been reconciled a teaching request can itself be
+  // the final answer. Don't abort it early just to reserve a hypothetical
+  // supplement. Request, token and elapsed ceilings remain unchanged.
+  function begin(final: boolean, ceiling = provider.outputTokens, canFinish = false) {
     if (pending) throw Error("Budget request already pending");
     if (
       requests >= maxRequests ||
@@ -131,7 +138,7 @@ export function turnBudget(
       return undefined;
     const allowedMs = Math.min(
       provider.requestMs,
-      remainingMs() - (final ? 0 : reserveMs),
+      remainingMs() - (final ? 0 : canFinish ? Math.min(1500,reserveMs) : reserveMs),
     );
     const cap = Math.min(
       provider.outputTokens, ceiling,

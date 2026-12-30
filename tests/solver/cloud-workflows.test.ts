@@ -1,3 +1,4 @@
+import { routeResearch, turnBudget } from "../../runtime/research/turn-budget.ts";
 import { DisplayedActions } from "../../runtime/analysis/displayed-actions.ts";
 import type { StudyNode } from "../../contracts/solver/offline-study.ts";
 import { bindPrevious, withReachHint, type Anchor } from "../../runtime/research/workflows/cloud/context.ts";
@@ -199,6 +200,12 @@ test("a failed explanation keeps the fixed-action difference without another mod
       question: "这手和上一手的权益怎么变了？",
     });
     assert.ok(JSON.parse(sent[0]).previous);
+    const oldActions = JSON.parse(sent[1]).evidence.find(
+      (r: { kind: string }) => r.kind === "previous-actions",
+    );
+    assert.equal(oldActions.required, false);
+    assert.ok(oldActions.text.includes("1.2 bb"));
+    assert.ok(!follow.answer.includes("换牌前 Q♦J♦ 在相同节点的固定行动"));
     assert.match(follow.answer, /从 .* 到 /);
     assert.doesNotMatch(follow.answer, /9753/);
     await ask([{ ...plan(strategy), access: "frequency" }, teach], {
@@ -1022,4 +1029,68 @@ test("a displayed action column is ephemeral, scoped to one book, path and actin
   const next = {};
   cache.remember(next, node, 0, proof, [row]);
   assert.equal(cache.get(book, studyId, node.path, 0, "4cQh"), undefined);
+});
+
+test("large total contributions can have lower conditional payoffs without implying a marginal action effect", () => {
+  const mk = (metric: string, value: number) =>
+    ({
+      metric,
+      value,
+      unit: metric.endsWith("Pct") ? "pct" : "bb",
+      subject: "4cQh",
+      source: { op: "combo.contributions" },
+    }) as Fact;
+  const facts = [
+    mk("evBb", 2.8),
+    mk("totalContributionBb", 2.8),
+    mk("contribution.showdownBb", 2.4),
+    mk("outcome.showdownPct", 90),
+    mk("contribution.opponentFoldBb", 0.4),
+    mk("outcome.opponentFoldPct", 10),
+    mk("contribution.foldBb", 0),
+    mk("outcome.foldPct", 0),
+  ];
+  const data: Analysis = { scopeKey: "s", facts, displays: [], status: "ok", gaps: [] };
+  const rows = observations(data, here, {
+    passes: [{ plan: { intent: "ev.contributions", subjects: ["Qh4c"] }, values: { ev: true, eq: false } }],
+    previous: false,
+  });
+  const rate = rows.find((r) => r.kind === "conditional-payoff");
+  assert.ok(rate && rate.text.includes("摊牌 2.667 bb"));
+  assert.ok(rate.text.includes("对手弃牌 4 bb"));
+  assert.ok(!rate.text.includes("自己弃牌"));
+  assert.equal(rate.required, false);
+  assert.ok(!rate.text.includes("NaN") && !rate.text.includes("Infinity"));
+});
+
+test("an optional supplement never consumes the time reserved for the verified lesson", () => {
+  const profile = askAgent.parse({
+    turn: randomUUID(),
+    question,
+    focus,
+    history: [],
+    config: { ...config, model: "deepseek-v4-pro", researchBudget: "standard" },
+  }).config;
+  let ms = 0;
+  const planThenTeach = turnBudget(profile, "", () => ms, undefined, false, false, true);
+  const plan = planThenTeach.begin(false)!;
+  assert.equal(planThenTeach.receipt().limitElapsedMs, 300000);
+  assert.equal(plan.timeoutMs, 150000);
+  ms = 105000;
+  planThenTeach.finish({ input: 600, completion: 2900, reasoning: 2600 });
+  const lesson = planThenTeach.begin(false, undefined, true)!;
+  assert.ok(lesson.timeoutMs > 45000);
+  assert.ok(lesson.timeoutMs <= 193500);
+  ms = 165000;
+  planThenTeach.finish({ input: 1300, completion: 600, reasoning: 250 });
+  assert.equal(planThenTeach.reason(), "time-limit");
+  assert.ok(planThenTeach.canSynthesize());
+  assert.equal(planThenTeach.countSemantic(), false);
+  assert.equal(planThenTeach.localRead(true), true);
+  assert.ok(planThenTeach.begin(true)!.timeoutMs <= 135000);
+  const auto = { ...profile, researchBudget: "auto" as const };
+  const budgetA = routeResearch(auto, "单手", false, true),
+    budgetB = routeResearch(auto, "朋友说‘锁定并重算’，但这次我没打算这样做。", false, true);
+  assert.deepEqual(budgetA, budgetB);
+  assert.equal(budgetB.effective, "standard");
 });

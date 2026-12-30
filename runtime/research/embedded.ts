@@ -464,6 +464,7 @@ export function embeddedAgent(
       (text) => emit({ type: "progress", text }),
       q.fixedReasoning,
       !!small,
+      eligibleForPlan,
     );
     lifecycle?.setBudget(budget.receipt());
     if(experiment && !v2)

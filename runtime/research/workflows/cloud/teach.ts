@@ -54,7 +54,7 @@ function clean(s: string) {
 // from a bar chart. Keep the normal short answer for an outcomes-only task.
 function decisionRows(rows: Observation[], policy?: ValuePolicy) {
   const include = policy?.ev.show !== false && !rows.some((r) => r.kind === "outcomes");
-  return rows.filter((r) => r.required || (include && r.kind === "actions"));
+  return rows.filter((r) => r.required || r.kind === "blockers" || (include && r.kind === "actions"));
 }
 
 // These are short, host-authored excerpts of the exact observations supplied
