@@ -42,11 +42,13 @@ export function valuePolicy(question: string) {
       ...(ev.test(phrase) ? [policy.ev] : []),
       ...(eq.test(phrase) ? [policy.eq] : []),
     ];
-    // A trailing "不要重算" can qualify the preceding metric.
+    // A separate cache-only / no-compute clause may precede the metric.
+    // "EV，别重算" is scoped to EV. "只读缓存，告诉我 EV 和 EQ" restricts both.
+    const gateAll = cache.test(part) || (neg && compute.test(restriction));
     const targets = scope.length
       ? scope
-      : neg && /重算|重新计算|recomput|recalculat/iu.test(restriction)
-        ? previous
+      : gateAll
+        ? previous.length ? previous : [policy.ev,policy.eq]
         : [];
     previous = scope;
     for (const target of targets) {

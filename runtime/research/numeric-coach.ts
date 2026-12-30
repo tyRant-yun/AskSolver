@@ -12,6 +12,8 @@ import {
   rangeAnalyzeResult,
 } from "../../contracts/research-matrix.ts";
 import { numericReaderCode, numericReaderMessage } from "./reader-issues.ts";
+import type { StudyRow } from "../../contracts/solver/offline-study.ts";
+import { closeReportEv } from "../../contracts/research-contributions.ts";
 import { equityResult, equityQuery } from "../../contracts/research-numeric.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
 import { namedSubjects, pointsToHand, specifiedTarget } from "./action-coach-coverage.ts";
@@ -245,6 +247,48 @@ export function verifiedWindowValues(id: HarnessNodeIdentity, node: unknown) {
   }).safeParse(node);
   return result.success && result.data.actor === id.actor &&
     same(result.data.board,id.board) && same(result.data.actions,id.actions);
+}
+
+// Mix consistency applies to a physical combo, never to group EV times
+// group action frequencies. Distinct holdings have different action weights.
+export function consistentComboValues(r: StudyRow, count: number) {
+  const {actionEv: a, strategy: w} = r;
+  if (!a) return true;
+  if (!w || a.length !== count || w.length !== count) return false;
+  if (r.ev !== null && a.every((x,i)=>x!==null || w[i]===0)) {
+    const mixed=w.reduce((n,f,i)=>n+f*(a[i]??0),0);
+    if(!closeReportEv(mixed,r.ev)) return false;
+  }
+  if (!a.every(x=>x!==null)) return true;
+  const best=Math.max(...a);
+  return (r.bestEvBb===null || closeReportEv(best,r.bestEvBb)) &&
+    (!r.actionLossBb || r.actionLossBb.length===count &&
+      r.actionLossBb.every((loss,i)=>closeReportEv(best-a[i],loss))) &&
+    (r.strategyLossBb===null || r.ev===null || closeReportEv(best-r.ev,r.strategyLossBb));
+}
+
+const fixedEvaluation = z.object({
+  method: z.literal("fixed-subtree-native/1"),
+  archiveSha256: z.string(),
+  evaluatorSha256: z.string(),
+  cacheHit: z.boolean(),
+});
+
+// A ready label alone does not authenticate a lazy evaluation. This check
+// also applies when values were already present in the initial view.
+export function verifiedValueNode(id: HarnessNodeIdentity, node: unknown) {
+  const source = z.object({
+    valueStatus: z.string().optional(),
+    evaluation: z.unknown().optional(),
+  }).safeParse(node).data;
+  if (!source) return false;
+  if (id.archiveKind === "legacy-valued")
+    return id.valueAvailability === "archived-ready" && source.valueStatus === undefined;
+  if (id.valueAvailability !== "fixed-policy-ready" || source.valueStatus !== "ready")
+    return false;
+  if (id.archiveKind === "policy-explicit-river-window/1") return verifiedWindowValues(id, node);
+  const r = fixedEvaluation.safeParse(source.evaluation).data;
+  return !!r && r.archiveSha256 === id.studyId && r.evaluatorSha256 === id.evaluatorSha256;
 }
 
 // Verify ordinary tool reads without initiating another evaluation. Legacy
@@ -556,6 +600,7 @@ export function numericProof(
     !identity ||
     identity.valueAvailability !== "fixed-policy-ready" ||
     !identity.evaluatorSha256 ||
+    (plan.identity.evaluatorSha256 !== null && plan.identity.evaluatorSha256 !== identity.evaluatorSha256) ||
     !sameImmutable(plan.identity, identity)
   )
     return { code: "NUMERIC_IDENTITY_UNVERIFIED" };
@@ -571,12 +616,7 @@ export function numericProof(
         eq: z.number().finite().min(0).max(1).nullable(),
         actionEv: z.number().finite().nullable().array().nullable(),
         node: z.object({
-          evaluation: z.object({
-            method: z.literal("fixed-subtree-native/1"),
-            archiveSha256: z.string(),
-            evaluatorSha256: z.string(),
-            cacheHit: z.boolean(),
-          }),
+          evaluation: fixedEvaluation,
         }),
       })
       .safeParse(result.data);

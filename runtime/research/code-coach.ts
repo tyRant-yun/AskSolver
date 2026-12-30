@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { askAgent } from "../../contracts/research-agent.ts";
+import { researchOpAllowed } from "../../contracts/research-grant.ts";
 import { ledgerFacts } from "../../contracts/research-ledger.ts";
 import {
   studyCombo,
@@ -20,6 +21,7 @@ import {
   samePosition,
   type Position,
 } from "./small-model-position.ts";
+import { consistentComboValues, verifiedValueNode } from "./numeric-coach.ts";
 import type { ValuePolicy } from "./coach-value-policy.ts";
 
 type Question = z.infer<typeof askAgent>;
@@ -46,6 +48,8 @@ const words = {
   raise: "加注",
 };
 const rowSchema = studyRange.shape.rows.element;
+const nodeOf = (data: unknown) =>
+  z.object({ node: z.unknown() }).safeParse(data).data?.node;
 const source = z.object({
   node: z.object({
     units: studyMeta.shape.units,
@@ -53,6 +57,9 @@ const source = z.object({
     mode: studyMeta.shape.mode,
     quality: z.unknown(),
     harnessSourceQuality: z.string().optional(),
+    lockReference: z
+      .object({ sourcePolicySha256: z.string().optional() })
+      .optional(),
   }),
 });
 const initial = z.object({
@@ -81,7 +88,11 @@ type Plan =
   | { kind: "suits"; ref: "combo.inspect"; pair: string[] }
   | { kind: "deal"; ref: "current"; card: string };
 
-function plan(question: string): Plan | undefined {
+function plan(question: string, rules: ValuePolicy): Plan | undefined {
+  // Keep a leading cache-only qualifier inside the authenticated route.
+  // Never strip it if the host cannot enforce the restriction on both lanes.
+  const cached =
+    rules.ev.access === "existing" && rules.eq.access === "existing";
   const t = question
     .normalize("NFKC")
     .replace(/[\s,。?!，]/gu, "")
@@ -111,12 +122,22 @@ function plan(question: string): Plan | undefined {
       t,
     );
   if (pair) return { kind: "suits", ref: "combo.inspect", pair: pair.slice(1) };
-  const body = t
-    .replace(/^(?:为什么|为何)(这手牌?|这个组合)/, "$1为什么")
-    .replace(
-      /^(?:讲讲|解释一下|解释|看看|查一下)?(?:当前选中的组合|选中组合|当前组合|这手牌|这手|这里|这个组合|当前节点)(?:在这里|在这|的)?/u,
-      "",
-    );
+  const bodyOf = (text: string) =>
+    text
+      .replace(/^(?:为什么|为何)(这手牌?|这个组合)/, "$1为什么")
+      .replace(
+        /^(?:讲讲|解释一下|解释|看看|查一下)?(?:当前选中的组合|选中组合|当前组合|这手牌|这手|这里|这个组合|当前节点)(?:在这里|在这|的)?/u,
+        "",
+      );
+  const body = bodyOf(t);
+  const cachedBody = cached
+    ? bodyOf(
+        t.replace(
+          /^(?:只|仅)(?:使用|读取|读|用|查)?(?:缓存|已有(?:的)?(?:数据|结果|记录))/u,
+          "",
+        ),
+      )
+    : body;
   if (
     /^(?:和|与|对比)?(?:同牌类|整个牌类|牌类|同类手牌)(?:和全范围|与范围)?(?:的)?(?:区别|有何区别|有什么区别|策略|频率|怎么打|有什么不同|一样吗)?$/.test(
       body,
@@ -125,7 +146,7 @@ function plan(question: string): Plan | undefined {
     return { kind: "class", ref: "range.report" };
   if (
     /^(?:各|每个)?(?:动作|行动)?EV(?:和|与|跟|对比)(?:EQ|权益|胜率)(?:的)?(?:区别|有何区别|有什么区别|分别是多少|是多少|怎么看|怎么理解)?$/i.test(
-      body,
+      cachedBody,
     )
   )
     return { kind: "values", ref: "combo.inspect" };
@@ -237,6 +258,9 @@ function physical(p: Position, raw: unknown, target: string) {
     c.status !== "available" ||
     !c.strategyPct ||
     c.strategyPct.some((x) => x < 0 || x > 100) ||
+    row.combo.match(/../g)?.some((card) => p.id.board.includes(card)) ||
+    Math.abs(row.reach * row.opponentMass - row.jointMass) >
+      Math.max(1e-14, row.jointMass * 1e-7) ||
     row.reach <= 0 ||
     row.opponentMass <= 0 ||
     comboKey(row.combo) !== comboKey(target) ||
@@ -249,6 +273,7 @@ function physical(p: Position, raw: unknown, target: string) {
   return {
     ...c,
     rates: c.strategyPct,
+    row,
     description: [made.made, ...made.details].join(" · "),
   };
 }
@@ -270,10 +295,11 @@ export async function codeCoach(
     (q.config.researchBudget !== undefined &&
       q.config.researchBudget !== "auto") ||
     q.selection ||
-    !q.focus
+    !q.focus ||
+    !researchOpAllowed(q, "view.current", {})
   )
     return;
-  const task = plan(q.question);
+  const task = plan(q.question, rules);
   if (!task) return;
   if (task.kind === "clarify")
     return "你想比较哪个组合、动作或牌面？请明确要看的对象。";
@@ -413,12 +439,33 @@ export async function codeCoach(
     if (
       !other ||
       other.id.seat !== s ||
-      (values && other.id.valueAvailability !== "archived-ready") ||
+      (values && !verifiedValueNode(other.id, nodeOf(data))) ||
       !samePosition(p!, other) ||
       !same(src, source.safeParse(data).data)
     )
       return;
-    return physical(other, data, combo);
+    const result = physical(other, data, combo);
+    if (
+      values &&
+      result &&
+      facts.combo &&
+      !same(
+        [
+          result.row.strategy,
+          result.row.reach,
+          result.row.opponentMass,
+          result.row.jointMass,
+        ],
+        [
+          facts.combo.strategy,
+          facts.combo.reach,
+          facts.combo.opponentMass,
+          facts.combo.jointMass,
+        ],
+      )
+    )
+      return;
+    return result;
   }
   if (absent.length)
     notes.push("当前菜单没有" + absent.map(([, w]) => w).join("、") + "。");
@@ -492,41 +539,67 @@ export async function codeCoach(
       );
     }
   } else if (task.kind === "values") {
-    const b =
-      id.valueAvailability === "stored-deferred"
+    // Only this explicit value question may join the existing, budgeted
+    // reader. A policy archive and a legacy stored archive have distinct
+    // ready states. Never promote missing values by trusting a status alone.
+    const canRead =
+      rules.ev.access !== "none" &&
+      rules.eq.access !== "none" &&
+      !rules.frequencyOnly &&
+      (rules.ev.eager || rules.eq.eager);
+    const deferred =
+      id.valueAvailability === "stored-deferred" ||
+      id.valueAvailability === "deferred";
+    const b = deferred
+      ? canRead
         ? await fetchRow(task.ref, target, true)
-        : c;
-    if (
+        : undefined
+      : verifiedValueNode(id, nodeOf(raw))
+        ? c
+        : undefined;
+    const values =
       b &&
       same(c.rates, b.rates) &&
-      b.actionEvBb?.every((x) => x !== null) &&
-      b.eqPct != null
-    ) {
-      const ev = b.actionEvBb as number[];
-      notes.push(
-        "EQ 约 " +
-          pct(b.eqPct) +
-          "。固定后续策略的动作 EV 为 " +
-          ev.map((x, i) => names[i] + " " + fmt(x) + " bb").join("，") +
+      consistentComboValues(b.row, id.actions.length)
+        ? b
+        : undefined;
+    const ev = values?.actionEvBb;
+    const eq = values?.eqPct;
+    if (values?.evBb != null)
+      notes.push("组合 EV " + fmt(values.evBb) + " bb（按当前策略）。");
+    const parts: string[] = [];
+    if (eq != null && eq >= 0 && eq <= 100)
+      parts.push("EQ 约 " + pct(eq) + "。");
+    if (ev?.some((x) => x !== null)) {
+      parts.push(
+        "固定后续策略的动作 EV 为 " +
+          ev
+            .flatMap((x, i) =>
+              x === null ? [] : [names[i] + " " + fmt(x) + " bb"],
+            )
+            .join("，") +
           "。",
       );
-      const d = ev[1] - ev[0];
-      if (ev.length === 2 && Math.abs(d) >= 0.0001)
-        notes.push(
-          names[d > 0 ? 1 : 0] +
-            " 的记录 EV 高 " +
-            fmt(Math.abs(d)) +
-            " bb。整体精度不能界定此处误差。",
-        );
-    } else {
-      if (b && same(c.rates, b.rates)) {
-        if (b.eqPct != null) notes.push("EQ 约 " + pct(b.eqPct) + "。");
-        b.actionEvBb?.forEach((ev, i) => {
-          if (ev !== null) notes.push(names[i] + " EV " + fmt(ev) + " bb。");
-        });
+      if (ev.length === 2 && ev[0] !== null && ev[1] !== null) {
+        const d = ev[1] - ev[0];
+        if (Math.abs(d) >= 0.0001)
+          parts.push(
+            names[d > 0 ? 1 : 0] +
+              " 的记录 EV 高 " +
+              fmt(Math.abs(d)) +
+              " bb。整体精度不能界定此处误差。",
+          );
       }
+    }
+    if (parts.length) notes.push(parts.join(""));
+    const gaps = [
+      ...(values?.evBb == null ? ["组合 EV"] : []),
+      ...(!ev || ev.some((x) => x === null) ? ["动作 EV"] : []),
+      ...(eq == null || eq < 0 || eq > 100 ? ["EQ"] : []),
+    ];
+    if (gaps.length) {
       incomplete();
-      notes.push("动作 EV 或 EQ 未完整核实，请查该组合的存档价值报告。");
+      notes.push(gaps.join("、") + " 未完整核实，缺值不作零处理。");
     }
     notes.push(
       "EQ 衡量摊牌权益。动作 EV 还计入弃牌、投入及后续行动，权益高不能推出下注更好。",
