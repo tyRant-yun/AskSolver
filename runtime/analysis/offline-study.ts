@@ -1,4 +1,4 @@
-import { DisplayedActions } from "./displayed-actions.ts";
+import { DisplayedActions, type DisplayBasis } from "./displayed-actions.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PolicyArchiveReader, type PolicyHost } from "../engines/policy-archive-reader.ts";
@@ -404,11 +404,19 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
 
 export class OfflineStudies {
   private readonly displayed = new DisplayedActions();
-  displayedEv(studyId:string, path:StudyNode["path"], seat:Seat, combo:string) {
+  private displayedBook(studyId:string) {
     const book=this.books.get("study-"+studyId);
     if (this.closed || !this.allowed() || !book?.reader.available() ||
         book.reader.entry.manifestSha256!==studyId || (book.recycleMarker && existsSync(book.recycleMarker))) return;
-    return this.displayed.get(book,studyId,path,seat,combo);
+    return book;
+  }
+  displayedReady(studyId:string, node:Pick<StudyNode,"gameId"|"actor"|"board"|"path"|"actions">, seat:Seat, row:DisplayBasis) {
+    const book=this.displayedBook(studyId);
+    return !!book && this.displayed.matches(book,studyId,node,seat,row);
+  }
+  displayedEv(studyId:string, path:StudyNode["path"], seat:Seat, combo:string) {
+    const book=this.displayedBook(studyId);
+    return book && this.displayed.get(book,studyId,path,seat,combo);
   }
   private readonly books = new Map<string, Book>();
   private readonly readers = new Set<Reader>();

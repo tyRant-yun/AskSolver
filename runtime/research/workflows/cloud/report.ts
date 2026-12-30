@@ -91,7 +91,13 @@ function subjectFacts(facts: Fact[], name: string) {
 // Only compare masses belonging to the same physical hand and group
 // receipt. A share alone cannot identify which part of a ratio changed.
 function weightBasis(facts: Fact[]) {
-  const part = facts.find((f) => f.metric === "sharePct" && f.source.op === "range.analyze" && f.source.ref);
+  const part = facts.find(
+    (f) =>
+      f.metric === "sharePct" &&
+      (f.source.op === "range.analyze" ||
+        (f.source.op === "view.current" && f.source.path === "facts.selectedShare")) &&
+      f.source.ref,
+  );
   if (!part || typeof part.value !== "number") return;
   const value = facts.find(
     (f) =>
@@ -131,7 +137,7 @@ function move(a: string, facts: Fact[]) {
   const jam = facts.some(
     (f) => f.subject === "node" && f.metric === "actionAllIn" && f.action === a && f.value === true,
   );
-  const label = (jam ? "全下" : "") + (a.startsWith("raise") ? "加注" : "下注");
+  const label = jam ? "全下" : a.startsWith("raise") ? "加注" : "下注";
   return (
     label +
     (size != null ? " " + pct(size) + (a.startsWith("raise") ? "（跟注后底池）" : " 底池") : "") +
@@ -405,7 +411,10 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
       // cumulative cap in ascending mass order, so only assert a definite
       // mute if every possible earlier row would fit.
       const muted = (share / 100) * 1326 <= effectiveZeroMassCap;
-      const ready = ["fixed-policy-ready", "archived-ready"].includes(p.id.valueAvailability) || v != null;
+      const ready =
+        (current && p.selectedValuesDisplayed) ||
+        ["fixed-policy-ready", "archived-ready"].includes(p.id.valueAvailability) ||
+        v != null;
       include(
         "low-mass",
         label +

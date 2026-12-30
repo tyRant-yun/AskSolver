@@ -102,6 +102,8 @@ export type LocalView = {
   verifyEvDisplay?: boolean;
   /** In-process capability for an already projected action column, never exposed to tools. */
   displayedEvOnly?: true;
+  /** Internal request for the current row denominator and display availability, never the values. */
+  workflowMetadata?: boolean;
   /** Scoped to a single range.equity read. Never supplied by a provider. */
   compareSeatRanges?: boolean;
   focus: ResearchFocus | null;
@@ -536,6 +538,7 @@ export function embeddedAgent(
       signal,
       admitRead: () => budget.localRead(verifyingWorkflow),
       authorizationScopeSha256:lifecycle?.scope,
+      workflowMetadata:cloud,
       revision: randomUUID(),
       show: async (target, path) => {
         check();

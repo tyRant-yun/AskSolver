@@ -184,10 +184,14 @@ export function researchService(
           const focus = local.focus;
           const revision = local.revision;
           const verify = local.verifyEvDisplay && attemptScope(local) && local.signal;
-          const result = await evidence(focus, verify ? { signal: verify } : undefined);
+          const metadata = local.workflowMetadata===true && !!attemptScope(local);
+          const result = await evidence(focus, verify ? { signal: verify } : undefined, metadata);
           if (focus !== local.focus || revision !== local.revision)
             throw problem("VIEW_UNAVAILABLE", "当前画面已切换");
-          return { focus, revision, ...result };
+          const row=result.facts.combo;
+          const displayed = metadata && row && !row.blocked && focus.combo &&
+            studies.displayedReady?.(focus.studyId,result.node,focus.seat,row);
+          return { focus, revision, ...result, ...(displayed?{selectedValuesDisplayed:true}:{}) };
         }
         return context.current(evidence);
       case "node.inspect": {

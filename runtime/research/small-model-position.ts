@@ -99,13 +99,14 @@ export function position(
   };
   // Local scheduling hint only. The reader must confirm a concrete share
   // against the entire compatible range before it is ever shown.
-  const shareHint = playable && row && hand && hand.jointMass>0 && hand.share!=null &&
+  const total=facts.observedRangeMass;
+  const shareHint = playable && row && typeof total==="number" && Number.isFinite(total) &&
+    total>=row.jointMass && facts.selectedShare===row.jointMass/total ? row.jointMass/total :
+    playable && row && hand && hand.jointMass>0 && hand.share!=null &&
     hand.combos.some(x=>comboKey(x)===comboKey(row.combo))
     ? hand.share*row.jointMass/hand.jointMass : undefined;
-  // Never report an unnormalised mass as the share. For a sparse snapshot
-  // it can still justify requesting the actual range denominator.
   return { id, view, focus, ...(shareHint!=null?{shareHint}:{}),
-    ...(playable && row ? {jointMassHint:row.jointMass} : {}) };
+    ...(playable && acting && r.selectedValuesDisplayed===true ? {selectedValuesDisplayed:true as const} : {}) };
 }
 
 export type Position = NonNullable<ReturnType<typeof position>>;

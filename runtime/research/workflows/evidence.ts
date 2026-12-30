@@ -78,6 +78,8 @@ const snapshot = z.object({
     absoluteReach: z.number(),
     frequencies: z.number().array().nullable(),
     combo: rowSchema.optional(),
+    observedRangeMass: z.number().positive().optional(),
+    selectedShare: z.number().positive().max(1).optional(),
   }),
 });
 export const canonicalCards = (s: string) =>
@@ -222,6 +224,11 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
         comboKey(active.combo) === comboKey(ask.focus.combo) &&
         near(active.reach * active.opponentMass, active.jointMass),
     );
+  const total=facts.observedRangeMass;
+  const selectedShare = ctx.requestedValues && active && total && facts.selectedShare!=null
+    ? {total,share:facts.selectedShare} : undefined;
+  if (selectedShare && active) verify(active.jointMass>0 && active.jointMass<=selectedShare.total &&
+    selectedShare.share===active.jointMass/selectedShare.total);
   const ledger = node.ledgerFacts;
   if (ask.focus.hand && ask.focus.combo) verify(ask.focus.hand === comboHand(ask.focus.combo));
 
@@ -469,6 +476,7 @@ export function open(ctx: WorkflowContext, plan: WorkflowPlan) {
     requestedActions,
     numeric,
     requestedValues: ctx.requestedValues,
+    selectedShare,
     sameScope,
     fact,
     gap,

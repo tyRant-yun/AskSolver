@@ -34,6 +34,11 @@ type RecordRow = Pick<
 // equity. Split off a small, immutable column set when the analysis UI
 // already received a validated value report. The opaque key is the actual
 // loaded book, so closing/replacing a reader cannot revive these rows.
+export type DisplayBasis = {
+  combo: string;
+  jointMass: number;
+  strategy: (number | null)[] | null;
+};
 export class DisplayedActions {
   private last = new WeakMap<
     object,
@@ -74,6 +79,21 @@ export class DisplayedActions {
     // Keep only the most recently displayed acting range, never all studies.
     this.last = new WeakMap();
     this.last.set(book, { meta, rows });
+  }
+  // A status check may only inspect identity and strategy metadata. It
+  // neither materialises values nor returns a row of EV/EQ to the planner.
+  matches(book: object, archive: string, node: Pick<StudyNode,"gameId"|"actor"|"board"|"path"|"actions">,
+    seat: 0|1, basis: DisplayBasis) {
+    const last=this.last.get(book);
+    if (!last || node.actor!==seat || last.meta.gameId!==node.gameId ||
+      last.meta.archiveSha256!==archive || last.meta.seat!==seat ||
+      JSON.stringify(last.meta.path)!==JSON.stringify(node.path) ||
+      JSON.stringify(last.meta.board)!==JSON.stringify(node.board) ||
+      JSON.stringify(last.meta.actions)!==JSON.stringify(node.actions)) return false;
+    const row=last.rows.get(comboKey(basis.combo));
+    return !!row && basis.jointMass>0 && row.jointMass===basis.jointMass &&
+      row.strategy.length===node.actions.length && !!basis.strategy &&
+      row.strategy.length===basis.strategy.length && row.strategy.every((v,i)=>v===basis.strategy![i]);
   }
   get(book: object, archive: string, path: StudyNode["path"], seat: 0 | 1, combo: string) {
     const last = this.last.get(book);

@@ -58,7 +58,7 @@ export function explanationScope(rows: Observation[], facts: Fact[], prior?: str
     );
   if (kinds.has("low-mass"))
     notes.push(
-      "low-mass 解释工作台的近零保护。先讲权重、显示开关与估值状态。显示开关不改变原策略、求解和整个范围的频率。区分单个组合在本节点的占比、其条件行动概率、整条线的到达概率。",
+      "low-mass 解释工作台的近零保护。先讲权重、显示开关与估值状态。quality 和 coverage 指策略的求解精度，不是估值是否已就绪；后者看 valuation 和 low-mass。显示开关不改变原策略、求解和整个范围的频率。区分单个组合在本节点的占比、其条件行动概率、整条线的到达概率。",
     );
   if (kinds.has("previous-actions"))
     notes.push(

@@ -265,10 +265,7 @@ export function compile(
     // Very small reach can hide a row before a player ever asks about EV.
     // Request a denominator, never infer a display state from a raw mass.
     // An ordinary local strategy or value read needs no extra lookup.
-    const nearZero =
-      p.shareHint != null
-        ? p.shareHint > 0 && p.shareHint < effectiveZeroShare
-        : p.jointMassHint != null && p.jointMassHint > 0 && p.jointMassHint < effectiveZeroShare;
+    const nearZero = p.shareHint != null && p.shareHint > 0 && p.shareHint < effectiveZeroShare;
     if (
       currentOnly &&
       current &&

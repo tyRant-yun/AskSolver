@@ -1160,6 +1160,15 @@ test("a displayed action column is ephemeral, scoped to one book, path and actin
   };
   const proof = { archiveSha256: studyId, evaluatorSha256: "e".repeat(64) };
   cache.remember(book, node, 0, proof, [row]);
+  const same = { combo: "Qh4c", jointMass: 0.4, strategy: [0, 1] };
+  assert.equal(cache.matches(book, studyId, node, 0, same), true);
+  assert.equal(cache.matches({}, studyId, node, 0, same), false);
+  assert.equal(cache.matches(book, studyId, node, 1, same), false);
+  assert.equal(cache.matches(book, studyId, node, 0, { ...same, jointMass: 0.5 }), false);
+  assert.equal(cache.matches(book, studyId, node, 0, { ...same, strategy: [1, 0] }), false);
+  assert.equal(cache.matches(book, studyId, node, 0, { ...same, combo: "Qd4c" }), false);
+  assert.equal(cache.matches(book, studyId, { ...node, actions: ["check", "bet-to:200"] }, 0, same), false);
+  assert.equal(cache.matches(book, studyId, { ...node, board: ["Jh", "9d", "2d", "4s"] }, 0, same), false);
   row.actionEvBb[0] = 999;
   const r = cache.get(book, studyId, node.path, 0, "Qh4c");
   assert.deepEqual(r?.actionEv, [2.38, 2.67]);
@@ -1605,7 +1614,7 @@ test("rare strategy-only rows request a real denominator and never turn raw mass
       resolveTargets(q.question, p),
       false,
     );
-  const sparse = { ...here, jointMassHint: 8e-29 };
+  const sparse = { ...here, shareHint: 6.97e-28 };
   const batch = checked(sparse);
   assert.deepEqual(
     batch.passes.map((r) => r.plan.metrics),
@@ -1613,7 +1622,7 @@ test("rare strategy-only rows request a real denominator and never turn raw mass
   );
   assert.ok(batch.passes.every((x) => !x.values.ev && !x.values.eq));
   assert.equal(checked({ ...sparse, shareHint: 0.1 }).passes.length, 1);
-  assert.equal(checked({ ...here, jointMassHint: 0 }).passes.length, 1);
+  assert.equal(checked({ ...here, shareHint: 0 }).passes.length, 1);
   const data: Analysis = { scopeKey: "k", status: "ok", facts: [], gaps: [], displays: [] };
   assert.equal(
     observations(data, sparse, batch).some((x) => x.kind === "low-mass"),
@@ -1630,7 +1639,7 @@ test("rare strategy-only rows request a real denominator and never turn raw mass
   });
   const low = observations(
     data,
-    { ...sparse, id: { ...sparse.id, valueAvailability: "fixed-policy-ready" } },
+    { ...sparse, selectedValuesDisplayed: true, id: { ...sparse.id, valueAvailability: "deferred" } },
     batch,
   ).find((x) => x.kind === "low-mass");
   assert.match(low?.text ?? "", /6\.97e-26%.*估值已就绪.*显示近零原值/);

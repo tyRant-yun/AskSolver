@@ -257,9 +257,11 @@ function filter(t: Target) {
 // The authenticated view already carries both distributions. A displayed
 // marginal does not disclose absolute range mass, coverage or a class mix.
 function viewRates(s: Session, subjects: Target[]) {
+  const share = s.selectedShare && subjects.length===1 && subjects[0].kind==="combo" &&
+    s.plan.metrics?.includes("share") ? s.selectedShare : undefined;
   if (
     s.plan.metrics?.some(
-      (x) => !/^(?:frequency|frequencyPct|frequencyDeltaPp|strategy|freq|频率|策略)$/iu.test(x),
+      (x) => !(share && x==="share") && !/^(?:frequency|frequencyPct|frequencyDeltaPp|strategy|freq|频率|策略)$/iu.test(x),
     )
   )
     return false;
@@ -305,6 +307,8 @@ function viewRates(s: Session, subjects: Target[]) {
         "weight",
         "compatible-joint-reach",
       );
+    if (share && v.mass!==null)
+      s.fact(s.initial,"facts.selectedShare",v.subject,"sharePct",100*share.share,"pct","observed-range-joint-mass="+share.total);
     summary(s, v, ratesOnly);
   }
   if (result.length === 2) differences(s, result[0], result[1], ratesOnly);

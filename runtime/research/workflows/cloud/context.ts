@@ -175,7 +175,11 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
       actions: p.view.actions,
       line: p.view.line,
       quality: p.view.quality,
-      valueAvailability: p.id.valueAvailability,
+      valuation: p.selectedValuesDisplayed
+        ? "所选组合已向工作台提供估值"
+        : ["archived-ready", "fixed-policy-ready"].includes(p.id.valueAvailability)
+          ? "当前读数已包含估值"
+          : "当前快照为策略，不能由此判定工作台是否还需计算",
     },
     ...(p.id.kind === "chance" ? { nextStreet: p.id.board.length === 3 ? "turn" : "river" } : {}),
     previous: old

@@ -63,6 +63,8 @@ export function workflowScope(host: WorkflowHost, view: unknown, p: Position) {
     n.rangeSha256,
     f.line,
     f.combo,
+    f.observedRangeMass,
+    f.selectedShare,
     f.hand,
     f.cardFacts,
   ]);
