@@ -172,10 +172,9 @@ export function LessonPanel({
             <CardName key={c} code={c} />
           ))}
         </span>
-        <small>
-          {snapshot.path.length === 0
-            ? "根节点"
-            : "路径 " + snapshot.path.join(" → ")}
+        <small title={snapshot.path.length ? "路径 " + snapshot.path.join(" → ") : "根节点"}>
+          {board.length === 3 ? "翻牌" : board.length === 4 ? "转牌" : board.length === 5 ? "河牌" : "复盘"}
+          {snapshot.path.length === 0 && " · 根节点"}
         </small>
       </header>
       {cards.length > 1 ? (
@@ -212,6 +211,7 @@ export function LessonPanel({
       </footer>
       <details>
         <summary>核对原始读数与来源（{references.length}）</summary>
+        {snapshot.path.length > 0 && <p>节点路径 {snapshot.path.join(" → ")}</p>}
         <ol className="rl-lesson-refs">
           {references.map((r) => (
             <li key={r.reference}>
