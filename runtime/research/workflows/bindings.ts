@@ -23,7 +23,8 @@ function scalar(f: Fact, depth: number): Fact {
   )
     return { ...f, metric: "equity." + f.action, action: undefined };
   if (
-    f.source.op === "combo.contributions" &&
+    (f.source.op === "combo.contributions" ||
+      (f.source.op === "range.report" && /^contributions\.parts\[\d+\]\.ev$/.test(f.source.path))) &&
     /^contribution\.(?:opponentFold|showdown|fold)Bb$/.test(f.metric)
   )
     return { ...f, metric: f.metric.slice(0, -2) };
@@ -59,7 +60,9 @@ function prepare(data: Analysis, plan: WorkflowPlan, ctx: WorkflowContext): Anal
     )
       throw new WorkflowError("stale");
   }
-  const options = cardOptions({ ...mapped, displays: [] }, rows, p, ctx.question);
+  const options = cardOptions({ ...mapped, displays: [] }, rows, p, ctx.question).filter(
+    (c) => plan.intent !== "ev.contributions" || c.kind === "contributions",
+  );
   const displays = options.map((c) => ({
     kind: c.kind,
     factIds: c.rows.map((r) => r.id),

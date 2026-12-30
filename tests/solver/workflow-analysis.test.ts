@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { evidenceNotes } from "../../runtime/research/workflows/observations.ts";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { askAgent } from "../../contracts/research-agent.ts";
@@ -11,11 +12,7 @@ import { researchService } from "../../runtime/research/service.ts";
 import { codeCoach } from "../../runtime/research/code-coach.ts";
 import { valuePolicy } from "../../runtime/research/coach-value-policy.ts";
 import { runAnalysis } from "../../runtime/research/workflows/analysis.ts";
-import type {
-  Analysis,
-  WorkflowContext,
-  WorkflowPlan,
-} from "../../runtime/research/workflows/protocol.ts";
+import type { Analysis, WorkflowContext, WorkflowPlan } from "../../runtime/research/workflows/protocol.ts";
 import { syntheticStudy, focus } from "./local-harness-fixture.ts";
 
 // The two synthetic rows enter through the product observer, ledger and
@@ -276,10 +273,7 @@ test("permission applies to all reads, including a ready archive and nominally h
   assert.equal(denied.status, "unavailable");
   assert.deepEqual(denied.facts, []);
   assert.equal((await f.run(values, { policy: null })).status, "unavailable");
-  assert.equal(
-    (await f.run(values, { policy: valuePolicy("禁止读取 EV 和 EQ") })).status,
-    "unavailable",
-  );
+  assert.equal((await f.run(values, { policy: valuePolicy("禁止读取 EV 和 EQ") })).status, "unavailable");
   assert.equal((await f.run(values, { policy: valuePolicy("只展示频率") })).status, "unavailable");
   const bad = await f.run({ intent: "strategy.compare", subjects: ["J♠Th", "current"] });
   assert.equal(bad.gaps[0].reason, "BOARD_BLOCKED");
@@ -622,6 +616,9 @@ test("chance uses physical probabilities and action keys even on reordered child
   const a = await f.run(p, { read });
   assert.equal(a.status, "ok", JSON.stringify(a.gaps));
   assert.equal(metric(a, "weightedFrequencyPct"), 25);
+  const conditional = evidenceNotes(a, p);
+  assert.match(conditional, /As 后合计下注 70%.*3c 后合计下注 10%/);
+  assert.doesNotMatch(conditional, /25%|75%/);
   assert.equal(metric(a, "frequencyDeltaPp"), 60);
   assert.equal(metric(a, "dealProbabilityPct", "As"), 25);
   assert.equal(metric(a, "frequencyPct", "As"), 70);
@@ -683,6 +680,11 @@ test("contribution EV already includes outcome probability; do not multiply twic
   assert.equal(a.status, "ok", JSON.stringify(a.gaps));
   assert.equal(metric(a, "actionContributionBb", undefined, "bet-to:600"), 1.6);
   assert.equal(metric(a, "totalContributionBb"), 2.35);
+  const note = evidenceNotes(a, plan);
+  assert.match(note, /摊牌 0\.25 bb.*对手弃牌 2\.1 bb.*贡献合计 2\.35 bb/);
+  assert.match(note, /过牌 贡献 0\.75 bb.*下注 6 bb 贡献 1\.6 bb/);
+  const missing = { ...a, facts: a.facts.filter((f) => f.source.path !== "result.parts[2].ev") };
+  assert.doesNotMatch(evidenceNotes(missing, plan), /按结局拆分/);
   assert.equal(metric(a, "actionEvBb"), undefined);
   result.parts[0].ev = 0.5;
   assert.equal((await f.run(plan, { read })).status, "stale");

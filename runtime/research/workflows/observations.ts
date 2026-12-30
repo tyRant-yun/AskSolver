@@ -1,3 +1,4 @@
+import { closeReportEv } from "../../../contracts/research-contributions.ts";
 import { decimal, percent } from "../../../contracts/research-lesson.ts";
 import { handClass, physicalCard } from "../../../contracts/research-harness.ts";
 import { studyCombo } from "../../../contracts/solver/offline-study.ts";
@@ -21,7 +22,7 @@ function move(label: string) {
   if (label === "fold") return "弃牌";
   if (label === "call") return "跟注";
   const m = /^(bet|raise)-to:(\d{1,10})$/.exec(label);
-  if (m) return (m[1] === "raise" ? "加注到" : "下注") + decimal(Number(m[2]) / 100) + " bb";
+  if (m) return (m[1] === "raise" ? "加注到 " : "下注 ") + decimal(Number(m[2]) / 100) + " bb";
 }
 function lineDetails(facts: Fact[], notes: string[], combo?: string) {
   const line = facts.filter((f) => f.source.op === "range.lineage");
@@ -68,7 +69,7 @@ function lineDetails(facts: Fact[], notes: string[], combo?: string) {
       : target(conditional.subject));
   if (subject && rate(conditional))
     notes.push("给定当前公共牌，" + subject + " 沿这条行动线到达这里的概率为 " + rate(conditional) + "。");
-  if (rate(root) && Number(root?.value) >= 1)
+  if (conditional?.subject !== "range" && rate(root) && Number(root?.value) >= 1)
     notes.push("从研究根节点算，含发牌在内的节点到达概率为 " + rate(root) + "。");
   const responses = facts.filter(
     (f) =>
@@ -110,6 +111,88 @@ function lineDetails(facts: Fact[], notes: string[], combo?: string) {
 export function evidenceNotes(data: Analysis, plan: WorkflowPlan, combo?: string): string {
   const notes: string[] = [];
   if (plan.intent === "line.explain") lineDetails(data.facts, notes, combo);
+  if (plan.intent === "chance.compare") {
+    const list: string[] = [];
+    for (const f of data.facts) {
+      if (
+        f.metric !== "frequencyPct" ||
+        f.source.op !== "chance.report" ||
+        !physicalCard.safeParse(f.subject).success ||
+        !rate(f) ||
+        !/^result\.cards\[\d+\]\.frequencies$/.test(f.source.path) ||
+        f.denominator !== "physical-deal-probability; observed child acting range"
+      )
+        continue;
+      const action = f.action === "bet" ? "合计下注" : move(f.action ?? "");
+      if (action) list.push("发到 " + f.subject + " 后" + action + " " + rate(f));
+    }
+    if (list.length)
+      notes.push("分别看发牌后行动方的范围，" + list.join("，") + "。这些频率以对应的发牌结果为条件。");
+  }
+  if (plan.intent === "ev.contributions") {
+    const parts: string[] = [];
+    for (const f of data.facts) {
+      const action = move(f.action ?? "");
+      if (
+        !action ||
+        f.metric !== "actionContributionBb" ||
+        f.unit !== "bb" ||
+        typeof f.value !== "number" ||
+        !(f.source.op === "combo.contributions" || f.source.op === "range.report") ||
+        !/^(?:result|contributions)\.parts\[\d+\]\.ev(?: \+ (?:result|contributions)\.parts\[\d+\]\.ev)*$/.test(
+          f.source.path,
+        )
+      )
+        continue;
+      parts.push(action + " 贡献 " + decimal(f.value, 5) + " bb");
+    }
+    const total = data.facts.find(
+      (f) =>
+        f.metric === "totalContributionBb" &&
+        f.unit === "bb" &&
+        /^((result)|(contributions))\.totalEv$/.test(f.source.path) &&
+        (f.source.op === "range.report" || f.source.op === "combo.contributions"),
+    );
+    if (total && typeof total.value === "number" && total.source.ref) {
+      const values = new Map<string, number>();
+      const paths = new Set<string>();
+      let sum = 0;
+      for (const f of data.facts) {
+        if (
+          f.source.ref !== total.source.ref ||
+          f.source.op !== total.source.op ||
+          f.subject !== total.subject ||
+          f.unit !== "bb" ||
+          typeof f.value !== "number" ||
+          paths.has(f.source.path) ||
+          !/^(?:result|contributions)\.parts\[\d+\]\.ev$/.test(f.source.path)
+        )
+          continue;
+        const outcome = /^contribution\.(opponentFold|fold|showdown)Bb$/.exec(f.metric)?.[1];
+        if (!outcome) continue;
+        paths.add(f.source.path);
+        sum += f.value;
+        values.set(outcome, (values.get(outcome) ?? 0) + f.value);
+      }
+      if (values.size && closeReportEv(sum, total.value)) {
+        const list = Array.from(
+          values,
+          ([type, v]) =>
+            (type === "opponentFold" ? "对手弃牌" : type === "fold" ? "自己弃牌" : "摊牌") +
+            " " +
+            decimal(v, 5) +
+            " bb",
+        );
+        notes.push("按结局拆分，" + list.join("，") + "，贡献合计 " + decimal(total.value, 5) + " bb。");
+      }
+    }
+    if (parts.length)
+      notes.push(
+        "按存档里的实际分支权重，" +
+          parts.slice(0, 8).join("，") +
+          "。各项已包含分支概率，不能再乘一次频率。",
+      );
+  }
   for (const f of data.facts) {
     if (
       f.metric !== "archivedLegal" ||
@@ -156,6 +239,11 @@ const missing: Record<string, string> = {
   NEED_ACTING_COMBO_OR_CLASS: "要核对下注后的实际回应，请先选定行动方的一手牌或牌类。",
   NO_ACTUAL_BET_SUPPORT: "该组在这档下注上没有可用的实际权重，不能据此推断对手回应。",
   RESPONSE_COVERAGE_INCOMPLETE: "回应分支覆盖不全，未覆盖的部分没有补成零。",
+  NO_VERIFIED_VALUE_CACHE: "这里没有与当前手牌和位置匹配的已核验缓存。本轮只用已有值，没有启动计算。",
+  DEAL_PROBABILITIES_ONLY: "这个报告只提供发牌概率，缺少各张牌后续的完整行动分布。",
+  CONDITIONAL_ACTION_UNAVAILABLE: "部分发牌后的行动分布不可用，不能用发牌概率代替。",
+  REPORT_UNAVAILABLE: "当前存档没有可核验的构成报告。",
+  VALUE_REPORT_NOT_AUTHORIZED: "本轮没有获准读取这份数值报告。",
   NO_VERIFIED_GROUP_CACHE: "本轮只用已有值，当前没有核验过的分组读数。",
   COMBINED_READ_FORBIDDEN: "本轮限制不允许联合读取这些指标。",
   SELECTION_MISMATCH: "所问对象与当前选牌不一致，请核对组合与席位。",

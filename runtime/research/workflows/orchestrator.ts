@@ -169,6 +169,7 @@ export async function runWorkflow(
             previous: ctx.prior ? { scopeKey: scope, question: q.history.at(-1)!.question } : undefined,
             allowSupplement: !extra && !budget.reason(),
             completeReadings: true,
+            observed,
             onInvalid: () => {
               audit.fallback ??= "lesson";
               budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");
@@ -250,11 +251,7 @@ export async function runWorkflow(
           ? "\nThe requested display was not verified."
           : "\n未确认目标面板已正确显示，以上依据对应提问时的位置。"
         : "";
-    const answer = boundPublicAnswer(
-      [withoutDisplayClaims(lesson.text), observed].filter(Boolean).join("\n\n"),
-      en,
-      limitation + suffix,
-    );
+    const answer = boundPublicAnswer(withoutDisplayClaims(lesson.text), en, limitation + suffix);
     if (answer.truncated) budget.markIncomplete("public-text-limit");
     return {
       answer: answer.text,
