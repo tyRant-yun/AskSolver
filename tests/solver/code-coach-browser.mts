@@ -18,7 +18,7 @@ const bundle = await build({
     {
       name: "isolated-result",
       resolveId(id) {
-        if (id === "entry" || id.endsWith("/entry")) return "\0entry";
+        if (id === "entry" || id.replaceAll("\\", "/").endsWith("/entry")) return "\0entry";
       },
       load(id) {
         if (id === "\0entry")
