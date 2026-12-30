@@ -104,6 +104,8 @@ export type TeachingOptions = {
   // The integrated planner may request multiple independently verified
   // metrics. A correct but incomplete clause must not hide those readings.
   completeReadings?: boolean;
+  // Host-computed coverage and conditional weights, never provider text.
+  observed?: string;
   // History entries have no authenticated scope. Only B may bind an earlier
   // question to this scope, never transport prior answer text into a new turn.
   previous?: { scopeKey: string; question: string };
@@ -501,6 +503,7 @@ export async function composeWithOptions(
     }
     if (frozenPlan.intent === "chance.compare") include(["deal"]);
   }
+  if (options.observed) text.splice(1, 0, options.observed);
   if (!rows.length) {
     const dead = p.focus.combo && !geometry(p.focus.combo, p.board);
     text.push(

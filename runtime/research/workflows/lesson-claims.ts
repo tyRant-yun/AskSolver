@@ -202,7 +202,13 @@ export function claimsFor(
       ? 9
       : 0);
   const sorted = [...rows]
-    .sort((a, b) => priority(b) - priority(a))
+    .sort(
+      (a, b) =>
+        priority(b) - priority(a) ||
+        (a.measure === "contribution" && b.measure === "contribution"
+          ? Math.abs(b.value) - Math.abs(a.value)
+          : 0),
+    )
     .slice(0, 24);
   const lock = lockRecord(view, p, rows);
   if (lock) add("重解记录", lock.phrase, lock.row);

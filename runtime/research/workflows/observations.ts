@@ -1,3 +1,4 @@
+import { closeReportEv } from "../../../contracts/research-contributions.ts";
 import { decimal, percent } from "../../../contracts/research-lesson.ts";
 import { handClass, physicalCard } from "../../../contracts/research-harness.ts";
 import { studyCombo } from "../../../contracts/solver/offline-study.ts";
@@ -68,7 +69,7 @@ function lineDetails(facts: Fact[], notes: string[], combo?: string) {
       : target(conditional.subject));
   if (subject && rate(conditional))
     notes.push("给定当前公共牌，" + subject + " 沿这条行动线到达这里的概率为 " + rate(conditional) + "。");
-  if (rate(root) && Number(root?.value) >= 1)
+  if (conditional?.subject !== "range" && rate(root) && Number(root?.value) >= 1)
     notes.push("从研究根节点算，含发牌在内的节点到达概率为 " + rate(root) + "。");
   const responses = facts.filter(
     (f) =>
@@ -143,7 +144,47 @@ export function evidenceNotes(data: Analysis, plan: WorkflowPlan, combo?: string
         )
       )
         continue;
-      parts.push(action + "贡献 " + decimal(f.value, 5) + " bb");
+      parts.push(action + " 贡献 " + decimal(f.value, 5) + " bb");
+    }
+    const total = data.facts.find(
+      (f) =>
+        f.metric === "totalContributionBb" &&
+        f.unit === "bb" &&
+        /^((result)|(contributions))\.totalEv$/.test(f.source.path) &&
+        (f.source.op === "range.report" || f.source.op === "combo.contributions"),
+    );
+    if (total && typeof total.value === "number" && total.source.ref) {
+      const values = new Map<string, number>();
+      const paths = new Set<string>();
+      let sum = 0;
+      for (const f of data.facts) {
+        if (
+          f.source.ref !== total.source.ref ||
+          f.source.op !== total.source.op ||
+          f.subject !== total.subject ||
+          f.unit !== "bb" ||
+          typeof f.value !== "number" ||
+          paths.has(f.source.path) ||
+          !/^(?:result|contributions)\.parts\[\d+\]\.ev$/.test(f.source.path)
+        )
+          continue;
+        const outcome = /^contribution\.(opponentFold|fold|showdown)Bb$/.exec(f.metric)?.[1];
+        if (!outcome) continue;
+        paths.add(f.source.path);
+        sum += f.value;
+        values.set(outcome, (values.get(outcome) ?? 0) + f.value);
+      }
+      if (values.size && closeReportEv(sum, total.value)) {
+        const list = Array.from(
+          values,
+          ([type, v]) =>
+            (type === "opponentFold" ? "对手弃牌" : type === "fold" ? "自己弃牌" : "摊牌") +
+            " " +
+            decimal(v, 5) +
+            " bb",
+        );
+        notes.push("按结局拆分，" + list.join("，") + "，贡献合计 " + decimal(total.value, 5) + " bb。");
+      }
     }
     if (parts.length)
       notes.push(
