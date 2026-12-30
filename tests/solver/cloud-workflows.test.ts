@@ -677,9 +677,52 @@ test("seat changes do not prove a cause for a matching equity or different EV", 
   const rows = [{ kind: "physical", id: "r1", text: "同一副牌分别放在两席。", required: true }];
   const scope = explanationScope(rows);
   assert.equal(scope.valid("权益只取决于对手范围，因此不变。"), false);
+  assert.equal(scope.valid("换席后分母和权重都会变。"), false);
+  assert.equal(scope.valid("占比是本手相容权重除以该席位的总权重。"), true);
   assert.equal(scope.valid("面对的公共牌也一样，所以对对手范围的权益完全相同。"), false);
   assert.equal(scope.valid("这边行动受限，可选动作很少，因此收益下降。"), false);
   assert.equal(scope.valid("权益相同是本次的计算结果，换席以后对手范围可能变化。"), true);
+});
+
+test("a seat comparison can explain a changed numerator only using two bound range receipts", () => {
+  const facts = (weight: number, ref: string): Fact[] => {
+    const origin = { scopeKey: "k", subject: "4cQh", source: { op: "range.analyze", path: "row", ref } };
+    return [
+      {
+        ...origin,
+        id: "a",
+        metric: "sharePct",
+        value: (100 * weight) / 0.6275,
+        unit: "pct",
+        denominator: "observed-range-joint-mass=0.6275",
+      },
+      { ...origin, id: "b", metric: "jointMass", value: weight, unit: "weight" },
+    ];
+  };
+  const original = {
+    combo: "Qh4c",
+    seat: 1,
+    board: here.id.board,
+    path: [0],
+    facts: facts(0.25, "before"),
+  } as unknown as Anchor;
+  const data: Analysis = { scopeKey: "k", status: "ok", facts: facts(0.3, "after"), gaps: [], displays: [] };
+  const basis = () =>
+    observations(
+      data,
+      here,
+      {
+        passes: [{ plan: { intent: "strategy.compare" }, values: { ev: false, eq: false } }],
+        previous: true,
+      },
+      original,
+    ).find((r) => r.kind === "weight-basis");
+  assert.match(basis()!.text, /IP 0\.25 ÷ 0\.6275，OOP 0\.3 ÷ 0\.6275。.*分母相同/);
+  data.facts[1].source = { ...data.facts[1].source, ref: "unrelated" };
+  assert.equal(basis(), undefined);
+  data.facts = facts(0.3, "after");
+  data.facts[0].denominator = "observed-range-joint-mass=0.5";
+  assert.equal(basis(), undefined);
 });
 
 test("a strong deviation gets a current-position comparator without changing the selected hand", () => {

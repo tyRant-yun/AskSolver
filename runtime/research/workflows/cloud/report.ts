@@ -62,6 +62,35 @@ function subjectFacts(facts: Fact[], name: string) {
   );
 }
 
+// Only compare masses belonging to the same physical hand and group
+// receipt. A share alone cannot identify which part of a ratio changed.
+function weightBasis(facts: Fact[]) {
+  const part = facts.find((f) => f.metric === "sharePct" && f.source.op === "range.analyze" && f.source.ref);
+  if (!part || typeof part.value !== "number") return;
+  const value = facts.find(
+    (f) =>
+      f.metric === "jointMass" &&
+      f.unit === "weight" &&
+      f.source.op === part.source.op &&
+      f.source.ref === part.source.ref &&
+      f.subject === part.subject,
+  )?.value;
+  const prefix = "observed-range-joint-mass=";
+  if (typeof value !== "number" || !part.denominator?.startsWith(prefix)) return;
+  const total = Number(part.denominator.slice(prefix.length));
+  if (
+    !(
+      total > 0 &&
+      Number.isFinite(total) &&
+      value > 0 &&
+      value <= total &&
+      Math.abs((100 * value) / total - part.value) < 1e-7
+    )
+  )
+    return;
+  return { value, total };
+}
+
 function move(a: string, facts: Fact[]) {
   const basic: Record<string, string> = {
     check: "过牌",
@@ -447,11 +476,36 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
             before.join("，") +
             "。",
         );
-      if (old.seat !== p.id.seat && comboKey(old.combo) === comboKey(name))
+      if (old.seat !== p.id.seat && comboKey(old.combo) === comboKey(name)) {
+        const beforeWeight = weightBasis(previous);
+        const afterWeight = weightBasis(group);
+        if (beforeWeight && afterWeight) {
+          const show = (n: number) => Number(n.toPrecision(7)).toString();
+          const ratio = (w: typeof beforeWeight) => show(w.value) + " ÷ " + show(w.total);
+          const equal =
+            Math.abs(beforeWeight.total - afterWeight.total) <=
+            1e-12 * Math.max(beforeWeight.total, afterWeight.total);
+          include(
+            "weight-basis",
+            "范围占比按本手相容权重除以全范围相容总权重计算。" +
+              seat(old.seat) +
+              " " +
+              ratio(beforeWeight) +
+              "，" +
+              actors +
+              " " +
+              ratio(afterWeight) +
+              "。" +
+              (equal && show(beforeWeight.value) !== show(afterWeight.value)
+                ? "这两次分母相同，变化来自这手牌的相容权重。"
+                : ""),
+          );
+        }
         include(
           "physical",
           "这两次分别假定同一手牌在其中一席，相同实体牌不能同时发给两人。换席后要按新的相容对手范围计算权益。",
         );
+      }
       if (old.seat === p.id.seat && JSON.stringify(old.path) === JSON.stringify(p.id.path)) {
         const shared = action.filter((a) => first(previous, "frequencyPct", a) != null);
         if (shared.length)

@@ -32,7 +32,9 @@ export function explanationScope(rows: Observation[], board: readonly string[] =
       "换花色的两手只能按 distinct 标识的牌区分。共同持有的牌不能用来命名其中一手。优先称原手和换过花色的那手。",
     );
   if (comparison)
-    notes.push("两席分别对抗各自的相容范围。不要从同牌面推断权益相同，或从当前位置猜测收益差的原因。");
+    notes.push(
+      "两席分别对抗各自的相容范围。不要从同牌面推断权益相同，或从当前位置猜测收益差的原因。范围占比是比值，分子分母的具体变化只由宿主依据权重表说明。",
+    );
   if (rows.some((r) => r.kind === "quality"))
     notes.push("发现局部动作收益与存档频率不一致。没有证据解释求解目标、误差成因或全局最优行动。");
   if (rows.some((r) => r.kind === "blockers"))
@@ -59,6 +61,14 @@ export function explanationScope(rows: Observation[], board: readonly string[] =
     )
       return false;
     if (comparison) {
+      // The model may define the denominator, but a compact percentage
+      // alone never authorizes a claim that either weight moved or stayed.
+      if (
+        /(?:分母|分子|总权重|总相容权重|相容总权重).{0,12}(?:变|不同|一样|相同|增|减|升|降|持平|更大|更小|更高|更低)|(?:变化|改变|不同|相同|减小|增加)(?:的)?(?:是|在于).{0,4}(?:分母|分子|总权重)/u.test(
+          s,
+        )
+      )
+        return false;
       // The opponent distribution changes identity when the seat changes.
       // Equal observed EQs only establish equality at these two queries.
       if (

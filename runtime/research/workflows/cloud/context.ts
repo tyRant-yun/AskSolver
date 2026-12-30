@@ -78,9 +78,17 @@ export function captureAnchor(p: Position, host: WorkflowHost, facts: Fact[]): A
     (f) =>
       f.source.ref &&
       host.receipt!(f.source.op, f.source.ref) &&
-      ["frequencyPct", "evBb", "eqPct", "actionEvBb", "sharePct", "made", "potBb", "actionSizePct"].includes(
-        f.metric,
-      ),
+      [
+        "frequencyPct",
+        "evBb",
+        "eqPct",
+        "actionEvBb",
+        "sharePct",
+        "jointMass",
+        "made",
+        "potBb",
+        "actionSizePct",
+      ].includes(f.metric),
   );
   if (!subset.length || subset.length > 100) return;
   return structuredClone({
