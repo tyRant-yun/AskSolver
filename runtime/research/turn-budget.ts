@@ -87,7 +87,11 @@ export function turnBudget(
   const maxElapsed = Math.min(limit.elapsed, provider.turnMs);
   const maxCompletion = Math.min(294912, provider.outputTokens * maxRequests);
   // Reserving an actual request and capacity is distinct from asking the model to finish.
-  const reserveMs = Math.min(provider.requestMs, Math.floor(maxElapsed / 2));
+  // Give the first verified request room to use its normal provider
+  // allowance. Keep at least a third of the turn for the answer, capped at
+  // the actual per-call limit. The classic tool loop retains its old split.
+  const reserveMs = Math.min(provider.requestMs, Math.floor(maxElapsed / 2),
+    modelInterprets ? Math.max(Math.floor(maxElapsed / 3), maxElapsed - provider.requestMs) : maxElapsed);
   const reserveTokens = provider.outputTokens;
   let requests = 0,
     toolRounds = 0,

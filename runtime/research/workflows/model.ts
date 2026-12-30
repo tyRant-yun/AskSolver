@@ -39,6 +39,7 @@ export type Audit = {
   facts?: number;
   gaps?: number;
   repaired?:boolean;
+  serviceFailure?: "timeout" | "connection" | "rate" | "auth" | "server" | "limit" | "other";
   responseIssue?: "json" | "missing" | "tool" | "limit" | "private";
   planIssue?: "format" | "reference" | "subject" | "position" | "scope" | "action" | "street" | "previous";
   planFields?: string[];
@@ -301,6 +302,12 @@ async function transmit(host:HostModel,audit:Audit,endpoint:string,body:string,f
     );
     pending.finish(signal.aborted ? "cancelled" : "error", e?.usage);
     guard();
+    audit.serviceFailure = deadline.aborted && !signal.aborted ? "timeout"
+      : kind === "provider-rate-limit" ? "rate"
+      : kind === "provider-auth" ? "auth"
+      : kind === "provider-server" ? "server"
+      : kind === "provider-length" ? "limit"
+      : kind === "provider-network-unknown-spend" || error instanceof TypeError ? "connection" : "other";
     budget.markIncomplete(e?.incomplete ? "provider-incomplete" : "provider-error");
     audit.fallback = "provider";
     throw new WorkflowError("provider");

@@ -270,6 +270,7 @@ test("untrusted subjects, prohibited values, chart instructions and forged digit
     assert.equal(denied.proposal, undefined);
     const failure = await ask([new Response("", { status: 401 }), plan(strategy), teach]);
     assert.equal(failure.trace?.budget?.status, "partial");
+    assert.ok(failure.answer.includes("凭据"));
     assert.equal(sent.length, 1);
   }));
 
@@ -1075,19 +1076,19 @@ test("an optional supplement never consumes the time reserved for the verified l
   const planThenTeach = turnBudget(profile, "", () => ms, undefined, false, false, true);
   const plan = planThenTeach.begin(false)!;
   assert.equal(planThenTeach.receipt().limitElapsedMs, 300000);
-  assert.equal(plan.timeoutMs, 150000);
+  assert.equal(plan.timeoutMs, 180000);
   ms = 105000;
   planThenTeach.finish({ input: 600, completion: 2900, reasoning: 2600 });
   const lesson = planThenTeach.begin(false, undefined, true)!;
   assert.ok(lesson.timeoutMs > 45000);
   assert.ok(lesson.timeoutMs <= 193500);
-  ms = 165000;
+  ms = 185000;
   planThenTeach.finish({ input: 1300, completion: 600, reasoning: 250 });
   assert.equal(planThenTeach.reason(), "time-limit");
   assert.ok(planThenTeach.canSynthesize());
   assert.equal(planThenTeach.countSemantic(), false);
   assert.equal(planThenTeach.localRead(true), true);
-  assert.ok(planThenTeach.begin(true)!.timeoutMs <= 135000);
+  assert.ok(planThenTeach.begin(true)!.timeoutMs <= 115000);
   const auto = { ...profile, researchBudget: "auto" as const };
   const budgetA = routeResearch(auto, "单手", false, true),
     budgetB = routeResearch(auto, "朋友说‘锁定并重算’，但这次我没打算这样做。", false, true);
