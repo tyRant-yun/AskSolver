@@ -889,6 +889,7 @@ export function embeddedAgent(
     }
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
     cloud=cloud && !!(first?.ok && initialRevision && local.focus && evidenceIdentity(current));
+    local.workflowMetadata=cloud;
     const researchSubject=v2||cloud?{kind:"none" as const}:resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
     function classicRules() {
@@ -1869,6 +1870,7 @@ export function embeddedAgent(
             ...(cards?{lesson:cards}:{}),...(visuals.length?{visuals}:{}),...(presentation?{presentation,explanation:result.answer}:{})};
         }
         cloud=false;
+        local.workflowMetadata=false;
         classicRules();
         groupChecks=groupRequirements(q.question,rules);
         ({currentValuePlan,stored,handConflict,direct,directCombo,coachStudy,defense,requestedValue,suitTargets}=classicTargets());

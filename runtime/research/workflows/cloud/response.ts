@@ -112,7 +112,7 @@ export function removalComparison(facts: Fact[], choices: Fact[], name: (action:
       a.parts.length === b.parts.length &&
       a.parts.every((f, i) => f.action === b.parts[i].action),
   );
-  type Sheet = typeof a & {};
+  type Sheet = NonNullable<ReturnType<typeof sheet>>;
   function unique(x: Sheet, y: Sheet) {
     const rows = [];
     for (const [key, r] of x.excluded) {
@@ -136,7 +136,13 @@ export function removalComparison(facts: Fact[], choices: Fact[], name: (action:
       .slice(0, 3)
       .map((r) => readingCombo(r.combo))
       .join("、");
-    return names + (list.length > 3 ? " 等 " + list.length + " 个组合" : "");
+    return (
+      names +
+      (list.length > 3 ? " 等 " + list.length + " 个组合" : "") +
+      "（合计权重 " +
+      decimal(effect(list), 5) +
+      "）"
+    );
   }
   const effect = (rows: typeof enter, i?: number) =>
     rows.reduce((s, r) => s + r.reach * (i == null ? 1 : r.strategy![i]), 0);
@@ -155,9 +161,22 @@ export function removalComparison(facts: Fact[], choices: Fact[], name: (action:
       text:
         action +
         "权重" +
-        (near(old, current) ? "不变" : "从 " + decimal(old, 5) + " 变为 " + decimal(current, 5)),
+        (near(old, current)
+          ? "不变"
+          : "从 " +
+            decimal(old, 5) +
+            " 变为 " +
+            decimal(current, 5) +
+            (current > old ? "，净增 " : "，净减 ") +
+            decimal(Math.abs(current - old), 5)),
     };
   });
+  const before = a.live - a.excluded.size,
+    after = b.live - b.excluded.size;
+  const counts =
+    before === after
+      ? "对手的正权重相容组合都是 " + before + " 个"
+      : "对手的正权重相容组合从 " + before + " 个变为 " + after + " 个";
   const sole = changes.filter((x) => x.added > 0 || x.removed > 0);
   const explain = sole.length === 1 ? "这些变动的组合在存档中都选择" + sole[0].action + "。" : "";
   return (
@@ -165,10 +184,8 @@ export function removalComparison(facts: Fact[], choices: Fact[], name: (action:
     a.hand +
     " 换到 " +
     b.hand +
-    "，对手有正权重的相容组合数从 " +
-    (a.live - a.excluded.size) +
-    " 到 " +
-    (b.live - b.excluded.size) +
+    "，" +
+    counts +
     "。新进入的组合为 " +
     describe(enter) +
     "，不再相容的组合为 " +

@@ -1768,7 +1768,12 @@ test("two exclusions explain the observed difference in response mass and cancel
     b = add("Qd4c", "QdTc", 6, 3);
   const change = () => removalComparison(facts, [a.coverage, b.coverage], (x) => x);
   const result = change();
-  assert.match(result ?? "", /从 2 到 2.*Qh7d.*QdTc.*fold权重不变.*call权重从 6 变为 2/);
+  assert.match(
+    result ?? "",
+    /都是 2 个.*Qh7d（合计权重 2）.*QdTc（合计权重 6）.*fold权重不变.*call权重从 6 变为 2，净减 4/,
+  );
+  const reverse = removalComparison(facts, [b.coverage, a.coverage], (x) => x);
+  assert.match(reverse ?? "", /QdTc（合计权重 6）.*Qh7d（合计权重 2）.*call权重从 2 变为 6，净增 4/);
   assert.ok(!result?.includes("QhQd"));
   assert.deepEqual(currentMade(facts, a.call), { worse: 70, tie: 10, better: 20 });
   const forged = structuredClone(facts);
