@@ -1,3 +1,4 @@
+import {readingCombo} from "../../../../contracts/research-lesson.ts";
 import { useState } from "react";
 import {
   cardLabels,
@@ -29,7 +30,9 @@ function title(card:LessonCard,guided:boolean) {
 
 function readingName(value:string){
   const short=value
+    .replace(/(?:[2-9TJQKA][cdhs]){2}/g, readingCombo)
     .replace("当前范围","全范围")
+    .replace(/^((?:[2-9TJQKA][cdhs]){2}|全范围) 的 EV$/u,"$1 策略 EV")
     .replace(/ 走(下注|加注|跟注|过牌|弃牌)/gu," $1")
     .replace(/下注 ([\d.]+) bb（底池的 ([\d.]+)%）/gu,"下注 $2% 底池")
     .replace(/ 在此节点的权重占比/gu," · 范围占比")
@@ -69,7 +72,7 @@ function GuidedReadings({rows}:{rows:readonly LessonRow[]}){
             {zero>0 && <em style={{left:zero*100+"%"}}/>}
           </span>
           {selected===r && <span className="rl-guided-origin">
-            <span>{r.label}</span><code>[{r.reference}] {r.raw} {r.unit} · {r.operation}</code>
+            <span>{readingName(r.label)}</span><code>[{r.reference}] {r.raw}{r.unit==="pct"?"%":r.unit==="bb"?" bb":"（比例）"} · {r.operation}</code>
           </span>}
         </button>;
       })}
@@ -205,12 +208,23 @@ export function LessonPanel({
   const [selected, setSelected] = useState(0);
   const { cards, board, combo, seat, references } = snapshot;
   const guided=snapshot.layout==="guided";
+  const holding=guided&&combo?readingCombo(combo):combo;
   const index = cards[selected] ? selected : 0;
   const card = cards[index];
   if (!card) return null;
   const plotted = card.kind === "equity" &&
     card.rows.filter(r => r.percentile != null).length >= 2;
   const other = plotted ? card.rows.filter(r => r.percentile == null) : card.rows;
+  const explanation=guided && ({
+    "action-ev":"策略 EV 按频率加权。行动 EV 固定第一步，再沿用后续策略。",
+    contributions:"每一项已经按发生概率加权，相加就是策略 EV。",
+    response:"整体回应按下注范围统计，单手回应排除与手牌冲突的组合。",
+    line:"绝对到达率计入发牌。行动线到达率固定已知公共牌。",
+    chance:"在当前行动线下，按双方相容手牌的权重计算。",
+    range:"范围占比表示组合在本方范围中的权重。",
+    equity:plotted?"横轴为累计权重，纵轴为权益。点选分位查看对应读数。":null,
+    frequency:null,
+  })[card.kind];
   const state = stale ? "stale" : (states?.[index] ?? "inline");
   const disabled =
     stale ||
@@ -223,9 +237,9 @@ export function LessonPanel({
       <header>
         <strong>{guided?"解库读数":"回答快照"}</strong>
         <span>{seat === 0 ? "OOP" : "IP"}</span>
-        {combo && <span className="rl-lesson-board" aria-label={combo}>
-          <CardName code={combo.slice(0, 2)} />
-          <CardName code={combo.slice(2)} />
+        {holding && <span className="rl-lesson-board" aria-label={combo}>
+          <CardName code={holding.slice(0, 2)} />
+          <CardName code={holding.slice(2)} />
         </span>}
         <span className="rl-lesson-board">
           {board.map((c) => (
@@ -255,9 +269,10 @@ export function LessonPanel({
       )}
       {plotted && <EquityPoints key={index} rows={card.rows} />}
       {other.length > 0 && (guided?<GuidedReadings key={index} rows={other}/>:<ReadingBars rows={other} />)}
+      {explanation && <div className="rl-guided-explain">{explanation}</div>}
       <footer>
         <span role="status" data-status={state}>
-          {guided && state==="inline"?"点选读数核对来源 · 保留提问时的位置":openingLabels[state]}
+          {guided && state==="inline"?"点选读数核对来源":openingLabels[state]}
         </span>
         {card.canOpen && onOpen && (
           <button

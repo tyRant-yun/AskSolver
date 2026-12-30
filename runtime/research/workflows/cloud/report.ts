@@ -1,8 +1,9 @@
+import { heldPct } from "../../deal-claims.ts";
 import {
   effectiveZeroMassCap,
   effectiveZeroShare,
 } from "../../../../src/modules/analysis/effective-reach.ts";
-import { decimal } from "../../../../contracts/research-lesson.ts";
+import { decimal, readingCombo } from "../../../../contracts/research-lesson.ts";
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import type { Position } from "../../small-model-position.ts";
 import type { Fact, Analysis } from "../protocol.ts";
@@ -50,7 +51,7 @@ export function reconciled(data: Analysis) {
 }
 const chips = (n: number) => decimal(n) + " bb";
 const seat = (n: number) => (n === 0 ? "OOP" : "IP");
-const who = (s: string) => (s === "range" ? "全范围" : s);
+const who = (s: string) => (s === "range" ? "全范围" : readingCombo(s));
 const value = (f?: Fact) => (typeof f?.value === "number" ? f.value : undefined);
 const first = (a: Fact[], metric: string, action?: string) =>
   value(a.find((x) => x.metric === metric && (!action || x.action === action)));
@@ -102,7 +103,7 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
   if (match("counterfactual.preview"))
     include(
       "counterfactual",
-      "当前只核验了原局面，无法用单点行动差推算整条线的变化。需要保留基准，另建相同输入的对照，明确是固定其余策略重估，还是允许对手和上游重新调整。",
+      "当前只核验了原局面，无法用单点行动差推算整条线的变化。从同一起点保留基准，用相同输入另做对照，按到达权重和相容手牌汇总。要分清固定其余策略重估，和允许对手或上游调整后重新求解。",
     );
   if (batch.previous && !old) include("previous-gap", "没有可匹配的上轮读数，以下只用当前位置。");
   const primary = [
@@ -133,6 +134,21 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
           deals.map((f) => f.subject + " 的发牌概率为 " + pct(Number(f.value))).join("，") +
           "。",
       );
+      const count = first(facts, "legalDeals");
+      if (count != null && deals.length >= 2) {
+        const held = deals.map((f) => heldPct(board.length, count, Number(f.value)));
+        if (held.every((n) => n != null)) {
+          include(
+            "blockers",
+            "固定双方手牌后，牌堆里还有 " +
+              (count - 4) +
+              " 张可发。由发牌概率反推，" +
+              deals.map((f, i) => f.subject + " 被任一方手牌占用的概率约为 " + pct(held[i]!)).join("，") +
+              "。只要一方持有这张牌，它就不可能再发出。",
+            false,
+          );
+        }
+      }
       const rates = deals.flatMap((d) =>
         facts.filter(
           (f) => f.subject === d.subject && f.source.op === "chance.report" && f.metric === "frequencyPct",
@@ -248,15 +264,25 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
           pct(share) +
           "，极低但非零。" +
           (muted ? "工作台默认隐藏这类近零读数。" : "这类组合可能被工作台淡化。") +
-          (ready ? "此处估值已就绪。" : "") +
+          (ready ? "当前估值已就绪。" : "这类横杠来自显示保护，不能据此判断要再算一遍。") +
           "“显示近零原值”只切换显示，不改变策略或范围，原值不宜直接作实战建议。",
       );
     }
     if (rates.length && showFrequency) {
+      const context = name === "range" && batch.contextualRange;
+      // Keep the range comparator next to the selected hand only if the
+      // distributions visibly differ. Otherwise it remains an optional tab.
+      const same = p.view.combo?.strategyPct;
+      const differs =
+        !!same && action.some((a, i) => Math.abs(same[i] - first(group, "frequencyPct", a)!) >= 10);
       include(
         "policy",
         label + (p.id.actions.length === 1 ? " 只有一个可选动作，" : " 的策略为 ") + rates.join("、") + "。",
-        !contributions && (name !== "range" || match("strategy.compare")),
+        context
+          ? differs
+          : name !== "range"
+            ? !contributions || !!batch.contextualRange
+            : match("strategy.compare"),
       );
     }
     if (actionEV.length > 1) {
@@ -344,12 +370,12 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
       if (pure && best.ev - pure.ev > 0.0001)
         include(
           "quality",
-          "存档里纯选的动作并非此处行动 EV 最高的动作。频率描述当前策略，不能单独证明最优。",
+          "存档选用的动作与固定策略下收益最高的动作不一致。由此无法判定收敛情况或偏差原因。",
         );
     }
     if (current && old?.combo && changed) {
       const previous = subjectFacts(old.facts, old.combo);
-      const oldName = seat(old.seat) + " " + old.combo;
+      const oldName = seat(old.seat) + " " + who(old.combo);
       const oldShape = geometry(old.combo, old.board);
       const before: string[] = [];
       for (const [metric, label, format] of [
@@ -378,14 +404,17 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
             "。",
         );
       if (old.seat !== p.id.seat && comboKey(old.combo) === comboKey(name))
-        include("physical", "这是分别假定这副牌在两席手里的条件读数。相同实体牌不能同时发给两人。");
+        include(
+          "physical",
+          "这两次分别假定同一手牌在其中一席，相同实体牌不能同时发给两人。换席后要按新的相容对手范围计算权益。",
+        );
       if (old.seat === p.id.seat && JSON.stringify(old.path) === JSON.stringify(p.id.path)) {
         const shared = action.filter((a) => first(previous, "frequencyPct", a) != null);
         if (shared.length)
           include(
             "previous-policy",
             "换牌前 " +
-              old.combo +
+              who(old.combo) +
               " 的策略为 " +
               shared.map((a) => move(a, facts) + " " + pct(first(previous, "frequencyPct", a)!)).join("、") +
               "。",
@@ -399,7 +428,7 @@ export function observations(data: Analysis, p: Position, batch: Batch, old?: An
       "difference",
       x.ev === y.ev
         ? "两手策略 EV 相同。"
-        : x.name + " 的策略 EV 比 " + y.name + " 高 " + chips(x.ev - y.ev) + "。",
+        : who(x.name) + " 的策略 EV 比 " + who(y.name) + " 高 " + chips(x.ev - y.ev) + "。",
     );
   }
   const points = facts.filter((f) => f.metric === "equityPercentilePct");

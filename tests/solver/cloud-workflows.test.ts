@@ -1,3 +1,6 @@
+import { readingCombo } from "../../contracts/research-lesson.ts";
+import { explanationScope } from "../../runtime/research/workflows/cloud/claims.ts";
+import { disputedDeal, heldPct } from "../../runtime/research/deal-claims.ts";
 // The model transport alone is replaced with an in-process fixture. The
 // shipped research endpoint, policy, reader and evidence projector are real.
 import assert from "node:assert/strict";
@@ -514,4 +517,127 @@ test("a price is not a realized equity calculation unless the river payoff recon
   assert.doesNotMatch(make(here.id.board).find((o) => o.kind === "price")!.text, /跟注 EV/);
   data.facts[0].value = 50;
   assert.doesNotMatch(make(board).find((o) => o.kind === "price")!.text, /跟注 EV/);
+});
+
+test("deal probability is checked against the same physical report, never post-deal actions", () => {
+  const question = "方块四和方块七一样容易发吗？";
+  const board = ["Jh", "9d", "2d"];
+  const visual = {
+    kind: "chance" as const,
+    studyId: focus.studyId,
+    path: focus.path,
+    board,
+    cards: [
+      { card: "4d", probability: 1 / 45 },
+      { card: "7d", probability: 0.67365 / 45 },
+    ],
+  };
+  const wrong = "4♦被发出的概率是 22.22%，7♦是 14.97%。";
+  const corrected = disputedDeal(wrong, question, focus, [visual], false);
+  assert.match(corrected!, /2\.222%.*1\.497%/);
+  assert.doesNotMatch(corrected!, /22\.22%|14\.97%/);
+  assert.equal(disputedDeal("4♦ 发出后下注率为 22.22%。", question, focus, [visual], false), undefined);
+  assert.equal(disputedDeal("方块四发牌概率约为 2.22%", question, focus, [visual], false), undefined);
+  assert.equal(disputedDeal(wrong, question, focus, [{ ...visual, path: [1, 0, 1, 1] }], false), undefined);
+  assert.equal(heldPct(3, 49, 100 / 45), 0);
+  assert.ok(Math.abs(heldPct(3, 49, 1.497)! - 32.635) < 1e-8);
+  assert.equal(heldPct(3, 49, 22.2), undefined);
+  assert.equal(heldPct(4, 47, 0), undefined);
+  assert.equal(heldPct(4, 48, 0), 100);
+  const p: Position = {
+    ...here,
+    id: { ...here.id, kind: "chance", board, actor: null },
+    focus: { ...focus, combo: undefined, hand: undefined },
+  };
+  const q = askAgent.parse({ turn: randomUUID(), question, history: [], focus, config });
+  const targets = resolveTargets(question, p);
+  const plain = compile({ call: "workflow.run", tasks: [{ name: "chance.compare" }] }, p, q, targets, false);
+  assert.deepEqual(plain.passes[0].plan.subjects, ["4d", "7d"]);
+  assert.deepEqual(plain.passes[0].plan.metrics, ["probability"]);
+  const follow = compile(
+    { call: "workflow.run", tasks: [{ name: "chance.compare", action: "check" }] },
+    p,
+    q,
+    targets,
+    false,
+  );
+  assert.deepEqual(follow.passes[0].plan.metrics, ["probability", "frequency"]);
+});
+
+test("an explanation cannot invent a suit or distinguish holdings by the shared card", () => {
+  const rows = [
+    { kind: "difference", id: "r1", text: "4cQd 的策略 EV 比 4cQh 高 0.346 bb。", required: true },
+  ];
+  const scope = explanationScope(rows, here.id.board);
+  assert.deepEqual(
+    scope.labels.map((v) => v.distinct),
+    ["Qd", "Qh"],
+  );
+  for (const invalid of [
+    "梅花Q是纯下注",
+    "梅花那手每次都会打。",
+    "那手是黑桃皇后。",
+    "先别提 Qs。",
+    "Q♣ 也会混合。",
+  ]) {
+    assert.ok(!scope.valid(invalid), invalid);
+  }
+  for (const valid of [
+    "方块Q多了听牌。",
+    "两手都拿着梅花四。",
+    "红心皇后这手纯下。",
+    "方块那手会过牌。",
+    "过牌后仍有机会成花。",
+  ])
+    assert.ok(scope.valid(valid), valid);
+  const data: Analysis = { scopeKey: "s", status: "ok", gaps: [], displays: [], facts: [] };
+  const c = compose(
+    { call: "teach", lead: "梅花Q每次都会打。", sections: [{ use: ["r1"], explain: "方块那手更值钱。" }] },
+    rows,
+    data,
+  );
+  assert.doesNotMatch(c.text, /梅花Q/);
+  assert.equal(c.taught, false);
+  assert.match(c.text, /0\.346/);
+  assert.match(c.text, /方块那手/);
+});
+
+test("seat changes do not prove a cause for a matching equity or different EV", () => {
+  const rows = [{ kind: "physical", id: "r1", text: "同一副牌分别放在两席。", required: true }];
+  const scope = explanationScope(rows);
+  assert.equal(scope.valid("权益只取决于对手范围，因此不变。"), false);
+  assert.equal(scope.valid("面对的公共牌也一样，所以对对手范围的权益完全相同。"), false);
+  assert.equal(scope.valid("这边行动受限，可选动作很少，因此收益下降。"), false);
+  assert.equal(scope.valid("权益相同是本次的计算结果，换席以后对手范围可能变化。"), true);
+});
+
+test("a strong deviation gets a current-position comparator without changing the selected hand", () => {
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    question: "接这手划算吗，固定跟注亏多少？",
+    history: [],
+    focus: here.focus,
+    config,
+  });
+  const p = {
+    ...here,
+    view: { ...here.view, combo: { ...here.view.combo!, strategyPct: [100, 0] }, actorRangePct: [65, 35] },
+    shareHint: 1e-22,
+  };
+  const input = {
+    call: "workflow.run" as const,
+    tasks: [{ name: "values.compare" as const, subjects: ["current"], metrics: ["price" as const] }],
+  };
+  const t = resolveTargets(q.question, p);
+  const batch = compile(input, p, q, t, false);
+  assert.ok(batch.contextualRange);
+  assert.ok(batch.passes.some((x) => x.plan.metrics?.includes("share")));
+  assert.ok(batch.passes.some((x) => x.plan.subjects?.includes("range") && !x.values.ev && !x.values.eq));
+  const single = compile(input, p, { ...q, question: "只看这手，别看整体范围。" }, t, false);
+  assert.ok(!single.contextualRange);
+  const follow = compile(input, p, q, t, false, true);
+  assert.equal(follow.passes.length, 1);
+  assert.equal(readingCombo("4cQh"), "Qh4c");
+  assert.equal(readingCombo("AdAc"), "AdAc");
+  assert.equal(readingCombo("range"), "range");
 });

@@ -116,6 +116,8 @@ export function planPacket(q: Question, p: Position, t: Targets, old?: Anchor) {
       ? {
           board: old.board,
           seat: side(old.seat),
+          actions: old.actions,
+          actor: side(old.actor),
           combo: old.combo,
           hand: old.hand,
           question: prior && !privateMaterial(prior) ? prior.slice(0, 360) : undefined,

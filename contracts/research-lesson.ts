@@ -4,6 +4,13 @@ import type { ResearchTrace } from "./research-agent.ts";
 
 // A historical observation only. It cannot convey permissions, an executable
 // target, markup, a future prompt or an action to the workbench.
+// Keep the lookup key, physical cards and board order unchanged. This is
+// only the player-facing order for a pair of hole cards in a reading.
+export function readingCombo(combo: string) {
+  if (!/^(?:[2-9TJQKA][cdhs]){2}$/.test(combo)) return combo;
+  const rank = "AKQJT98765432";
+  return rank.indexOf(combo[0]) > rank.indexOf(combo[2]) ? combo.slice(2)+combo.slice(0,2) : combo;
+}
 export function decimal(v: number, places = 3) {
   if (v !== 0 && Math.abs(v) < 10 ** -places) return v.toExponential(2);
   return String(Number(v.toFixed(places)));

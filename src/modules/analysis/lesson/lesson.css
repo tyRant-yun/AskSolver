@@ -261,3 +261,13 @@
 .rl-guided-origin code {font-size:11px}
 .rl-lesson[data-guided] footer {font-size:11px}
 .rl-lesson[data-guided] details {margin:0;font-size:12px}
+.rl-lesson[data-guided] .rl-guided-explain {
+  line-height:1.5;
+  font-size:12px;
+  margin: 2px 0;
+  overflow-wrap:anywhere;
+}
+.rl-lesson[data-guided] .rl-guided-point[aria-expanded="true"] {
+  outline: 1px solid var(--rl-lesson-accent);
+  outline-offset: -1px;
+}

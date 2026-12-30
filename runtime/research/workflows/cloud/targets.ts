@@ -154,3 +154,9 @@ export function targetProblem(t: Targets) {
   if (t.duplicate) return "同一张实体牌不能用两次。请说明两张牌各自的花色。";
   if (t.ambiguous) return "无法唯一确定要替换哪张牌。请写出换好花色后的两张手牌。";
 }
+
+export function suitName(text: string) {
+  return [...text.matchAll(new RegExp(s + "\\s*", "giu"))].map(
+    (m) => [suit(m[1]), text.slice((m.index ?? 0) + m[0].length)] as const,
+  );
+}

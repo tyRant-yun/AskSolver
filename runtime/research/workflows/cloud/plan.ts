@@ -1,3 +1,4 @@
+import { effectiveZeroShare } from "../../../../src/modules/analysis/effective-reach.ts";
 import { z } from "zod";
 import { comboKey } from "../../../../src/modules/analysis/workbench-data.ts";
 import { handClass, presentationPanel } from "../../../../contracts/research-harness.ts";
@@ -62,6 +63,7 @@ export type Batch = {
   passes: Pass[];
   previous: boolean;
   methodOnly?: boolean;
+  contextualRange?: boolean;
   panel?: z.infer<typeof presentationPanel>;
 };
 export class Need extends Error {
@@ -124,7 +126,12 @@ export function compile(
         /方[块片砖]|梅花|草花|红[桃心]|黑桃|[♠♥♦♣]|(?:diamond|spade|heart|club)s?/iu.test(q.question)
       )
         throw new Need("street");
-      add(name, t.deals, task.metrics ?? [], action);
+      // Dealing probability is defined before either player acts on that
+      // card. Do not smuggle post-deal bet frequencies into a probability
+      // question or use them to select the extrema shown to the player.
+      const metrics = unique(["probability", ...(task.metrics ?? [])]);
+      if (action && !metrics.includes("frequency")) metrics.push("frequency");
+      add(name, t.deals, metrics, action);
       continue;
     }
     if (action && !p.id.actions.includes(action)) throw new Need("action");
@@ -201,16 +208,58 @@ export function compile(
         value.plan.metrics = unique([...(value.plan.metrics ?? []), "eq"]);
       } else if (passes.length < 8) add("values.compare", [who], ["eq", "ev"]);
     }
+  let contextualRange = false;
   if (!follow) {
     const all = passes.flatMap((x) => x.plan.subjects ?? []);
     for (const c of t.combos)
       if (!all.some((x) => physical(x) && comboKey(x) === comboKey(c))) throw new Need("subject");
     if (t.deals.length && !passes.some((v) => v.plan.intent === "chance.compare")) throw new Need("street");
+    const current = t.current;
+    const currentOnly =
+      current &&
+      all.some((s) => physical(s) && comboKey(s) === comboKey(current)) &&
+      all.every((s) => s === "range" || (physical(s) && comboKey(s) === comboKey(current)));
+    const studyingValue = passes.some((p) => p.plan.intent === "values.compare");
+    if (currentOnly && studyingValue && current) {
+      // Never infer a rare hand's reliability from its action values. Use
+      // the same, current range denominator as the display-muting policy.
+      if (
+        p.shareHint != null &&
+        p.shareHint > 0 &&
+        p.shareHint < effectiveZeroShare &&
+        passes.length < 8 &&
+        !passes.some((p) => p.plan.metrics?.includes("share"))
+      ) {
+        add("strategy.compare", [current], ["share"]);
+      }
+      // A comparator for the already selected hand and actor is a local
+      // projection of view.current. It never fetches a second value lane.
+      const decision = passes.some(
+        (x) =>
+          x.plan.intent === "ev.contributions" ||
+          x.plan.metrics?.some((m) => m === "actionEv" || m === "price"),
+      );
+      if (
+        decision &&
+        p.id.actions.length > 1 &&
+        p.view.actorRangePct &&
+        p.view.combo?.strategyPct &&
+        !selection &&
+        !all.includes("range") &&
+        passes.length < 8 &&
+        !/(?:只看|仅看|只说|仅限|仅比较|不要|不必|不用|别|无需).{0,10}(?:范围|单手|这手|这两张|组合)/u.test(
+          q.question,
+        )
+      ) {
+        add("strategy.compare", ["range"], ["frequency"]);
+        contextualRange = true;
+      }
+    }
   }
   const panel = !follow && input.panel && allowsPanel(q.question) ? input.panel : undefined;
   const methodOnly =
     input.purpose === "method" && passes.some((v) => v.plan.intent === "counterfactual.preview");
-  return { passes, previous: !!input.previous, methodOnly, panel };
+  return { passes, previous: !!input.previous, methodOnly, panel, contextualRange };
 }
 
 export const planInstructions = [
@@ -219,7 +268,7 @@ export const planInstructions = [
   "subjects 只可取 current 所选、class 所选牌类、range 行动方范围、targets 中的实体/牌类。问多手就一起传，替换花色的对照含 current 和替换后的实体。问手牌和范围，两者分清。metrics 只可用下列英文词。不需要的字段省略。",
   "strategy.compare 选 frequency 行动频率或 share 在本方范围里的占比。values.compare 选 eq 权益、ev 策略收益、actionEv 各动作收益和差、price 跟注价格。actionEv 同时给 eq、ev、frequency，其它价值也附频率。少拿多少、值得、亏、弃错、接不接都用 actionEv。解释打法优先查这手的 actionEv 及范围 frequency。",
   "ev.contributions 拆解结局的发生率与加权收益，选 current 或 range，省略 metrics。equity.distribution 权益曲线，选 range。line.explain 追溯到达，全线选 range，问手牌选 current。同时问两者就两个都传。问在某注下对手怎么接、弃跟加比例，使用 line.explain，subjects 选 current、metrics 选 response、action 照抄菜单中的下注或加注 ID，自动返回持有本手与全范围口径。counterfactual.preview 只讨论未重解的假设。明确只问实验设计、验证办法时在顶层填 purpose 为 method。索取实际量化影响时省略，不能假设已做重解。以上均可省略 metrics。",
-  '等待发牌节点的发牌机会、空栏、牌面报告用 {"name":"chance.compare","subjects":["range"]}，程序自动比较目标发牌。无需挑牌。只有补问哪类牌更适合下/过才另传 action 为 bet 或 check。',
+  '等待发牌节点的发牌机会、空栏、牌面报告用 {"name":"chance.compare","subjects":["range"]}，程序自动比较目标发牌。无需挑牌。仅在明确问发牌后的策略时，再传 metrics 中的 frequency，action 照问题选 bet 或 check。单问发牌概率不要传 action 和 frequency。',
   "策略栏空白或组合占比很低时查 strategy.compare 的 share，并同查 range 的 frequency 以识别显示过滤。仅需和上轮读数比较时 previous=true，旧手不用再传。换席核对要复查上回的指标。没有上轮证据仍查当前。panel 默认 null，仅用户明确要求切换工作台才填 strategy 策略、ev 收益构成、report 公共牌报告、ranges 范围、lineage 行动线。同一节点打开面板和切换节点是两回事。已经切换或只在回答里画图不等于请你切换。",
   '求解、编辑、设置锁定、导航其他研究、查其他库及其余通用任务返回 {"call":"agent"}。确实无法识别目标时 {"call":"clarify","reason":"subject"}。',
 ].join("\n");

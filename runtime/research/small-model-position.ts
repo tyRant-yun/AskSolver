@@ -91,7 +91,12 @@ export function position(
     } : undefined,
     quality, values:id.valueAvailability, absoluteReach:n.absoluteReach,
   };
-  return { id, view, focus };
+  // Local scheduling hint only. The reader must confirm a concrete share
+  // against the entire compatible range before it is ever shown.
+  const shareHint = playable && row && hand && hand.jointMass>0 && hand.share!=null &&
+    hand.combos.some(x=>comboKey(x)===comboKey(row.combo))
+    ? hand.share*row.jointMass/hand.jointMass : undefined;
+  return { id, view, focus, ...(shareHint!=null?{shareHint}:{}) };
 }
 
 export type Position = NonNullable<ReturnType<typeof position>>;

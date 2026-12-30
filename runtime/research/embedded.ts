@@ -89,6 +89,7 @@ import {hash} from "../store.ts";
 import { productWorkflows } from "./workflows/bindings.ts";
 import { compileLessonPresentation } from "./workflows/presentation.ts";
 import { runWorkflow } from "./workflows/orchestrator.ts";
+import { disputedDeal } from "./deal-claims.ts";
 import { runCloud } from "./workflows/cloud/run.ts";
 import { resolveTargets } from "./workflows/cloud/targets.ts";
 import type { Anchor } from "./workflows/cloud/context.ts";
@@ -1941,8 +1942,15 @@ export function embeddedAgent(
       const cleaned =
         removeModelCitationLabels(extracted.answer) ||
         "模型未给出文字结论，请核对本机证据。";
-      const answer =
-        unwrapped !== rawAnswer ? knowledge.disclose(cleaned,()=>budget.markIncomplete("public-text-limit")) : cleaned;
+      const correction = q.focus && !card && !review && !limitedOutput && initialRevision===local.revision
+        ? disputedDeal(cleaned,q.question,q.focus,charts.items,q.uiLocale==="en") : undefined;
+      if(correction){
+        budget.markIncomplete();
+        budget.noteMissing("DEAL_PROBABILITY_MISMATCH");
+      }
+      const answer = correction ?? (
+        unwrapped !== rawAnswer ? knowledge.disclose(cleaned,()=>budget.markIncomplete("public-text-limit")) : cleaned
+      );
       const context = [
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),

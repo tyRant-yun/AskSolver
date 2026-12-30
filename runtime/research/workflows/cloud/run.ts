@@ -1,3 +1,4 @@
+import { explanationScope } from "./claims.ts";
 import { hash } from "../../../store.ts";
 import { noChart } from "../../../../contracts/research-composition.ts";
 import { hiddenValues } from "../../coach-value-policy.ts";
@@ -163,6 +164,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           task.action,
           values,
           !!task.metrics?.includes("share"),
+          task.intent === "chance.compare" && !!task.metrics?.includes("frequency"),
         ]);
         if (done.has(signature)) continue;
         done.add(signature);
@@ -207,7 +209,10 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         if (!sources.has(source)) sources.set(source, sources.size + 1);
         return [[f.subject, f.metric, f.action ?? null, f.value, f.unit, f.source.op, sources.get(source)]];
       });
+      const { labels, notes } = explanationScope(rows, p.id.board);
       const payload = {
+        ...(labels.length ? { verifiedHands: labels } : {}),
+        ...(notes.length ? { limits: notes } : {}),
         ...packet,
         evidence: facts,
         gaps: data.gaps.slice(0, 8),
@@ -222,7 +227,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
         instruction +
         (allowMore ? extraInstruction : "") +
         (repair
-          ? "\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。不要在 lead 和 explain 写牌码、数字或声称操作。"
+          ? "\n只返回合法的 teach 对象，使用已有的 evidence 编号，简短讲清理由。确保每个指代符合 verifiedHands 和 limits。改用原手和另一手，不写花色、牌码、数字或声称操作。"
           : "") +
         (hiddenValues(policy) ? "\n只解释允许的策略事实，禁止讨论或提及被排除的指标。" : "");
       return cloudJSON(host, audit, prompt, payload, final);
@@ -248,7 +253,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
           }
           raw = await teach(false);
           reads.check();
-        } else if (more && !compose(raw, rows, data).taught && budget.canSynthesize()) {
+        } else if (more && !compose(raw, rows, data, p.id.board).taught && budget.canSynthesize()) {
           // The failed explanation is discarded. Use only verified facts
           // in the repair; no side effect or solver read is repeated.
           audit.repaired = true;
@@ -269,7 +274,7 @@ export async function runCloud(host: WorkflowHost, prior?: Anchor): Promise<Clou
     if (host.incompleteRange?.() && !data.gaps.some((g) => g.reason === "RANGE_EVIDENCE_INCOMPLETE"))
       data.gaps.push({ metric: "coverage", reason: "RANGE_EVIDENCE_INCOMPLETE" });
     if (batch.previous && !old) data.gaps.push({ metric: "previous", reason: "PREVIOUS_EVIDENCE_MISSING" });
-    const composed = compose(raw, rows, data);
+    const composed = compose(raw, rows, data, p.id.board);
     if (!composed.taught) {
       audit.fallback ??= "lesson";
       budget.noteMissing("WORKFLOW_LESSON_UNVERIFIED");

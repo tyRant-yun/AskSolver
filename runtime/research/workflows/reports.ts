@@ -175,6 +175,8 @@ export async function chance(s: Session) {
   const active = cards.flatMap((c, i) => (c.probability! > 0 ? [i] : []));
   const selected = requested.map((x) => cards.findIndex((c) => c.card === x));
   verify(selected.every((i) => i >= 0));
+  const compareAction = !s.plan.metrics?.includes("probability") ||
+    s.plan.metrics.includes("frequency") || !!s.plan.action;
   const q = s.plan.action?.toLowerCase();
   const action = !q || q === "下注" ? "bet" : q === "过牌" ? "check" : q;
   const rates = cards.map((c) => {
@@ -186,7 +188,7 @@ export async function chance(s: Session) {
   });
   const den = "physical-deal-probability; observed child acting range";
   const complete = active.every((i) => rates[i] !== null);
-  if (complete) {
+  if (compareAction && complete) {
     const weighted = active.reduce((n, i) => n + cards[i].probability! * rates[i]!, 0);
     s.fact(
       source,
@@ -202,7 +204,7 @@ export async function chance(s: Session) {
       const order = [...active].sort((a, b) => rates[b]! - rates[a]! || a - b);
       selected.push(...new Set([order[0], order.at(-1)!]));
     }
-  } else
+  } else if (compareAction)
     s.gap(
       "weightedFrequencyPct",
       v.coverage === "physical-deals" ? "DEAL_PROBABILITIES_ONLY" : "INCOMPLETE_CHILD_MENU",
@@ -228,9 +230,11 @@ export async function chance(s: Session) {
       s.gap(c.card, "ZERO_DEAL_PROBABILITY");
       continue;
     }
-    if (rates[i] !== null)
-      s.fact(source, base + "frequencies", c.card, "frequencyPct", rates[i] * 100, "pct", den, action);
-    else s.gap(c.card + ".frequencyPct", "CONDITIONAL_ACTION_UNAVAILABLE");
+    if (compareAction) {
+      if (rates[i] !== null)
+        s.fact(source, base + "frequencies", c.card, "frequencyPct", rates[i] * 100, "pct", den, action);
+      else s.gap(c.card + ".frequencyPct", "CONDITIONAL_ACTION_UNAVAILABLE");
+    }
     for (const k of ["ev", "eq"] as const) {
       const lane = s.rules[k];
       if (
@@ -255,7 +259,7 @@ export async function chance(s: Session) {
         );
     }
   }
-  if (selected.length >= 2) {
+  if (compareAction && selected.length >= 2) {
     const [a, b] = selected;
     if (rates[a] != null && rates[b] != null)
       s.fact(
