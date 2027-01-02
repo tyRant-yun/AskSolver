@@ -14,6 +14,7 @@ import {
   officialNoticeUrl,
   noticeEnvelope,
   noticeFeed,
+  maxNoticeValidityDays,
   localNotice,
   noticeResponse,
   releaseVersion,
@@ -153,7 +154,7 @@ function parseNoticePayload(payload: string) {
   const feed = noticeFeed.parse(exactJson(payload));
   const issued = Date.parse(feed.issuedAt),
     expiry = Date.parse(feed.validUntil);
-  if (expiry <= issued || expiry - issued > 14 * DAY)
+  if (expiry <= issued || expiry - issued > maxNoticeValidityDays * DAY)
     throw Error("invalid feed lifetime");
   const seen = new Set<string>();
   for (const n of feed.notices) {

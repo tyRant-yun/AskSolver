@@ -1,6 +1,8 @@
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import {
   noticeFeed,
+  defaultNoticeValidityDays,
+  maxNoticeValidityDays,
   notice,
   type NoticeFeed,
   type Notice,
@@ -271,9 +273,16 @@ export function createNoticeDraft(
   deployed: Deployed,
   action: DraftAction,
   now = Date.now(),
+  validityDays = defaultNoticeValidityDays,
 ) {
+  if (
+    !Number.isInteger(validityDays) ||
+    validityDays < 1 ||
+    validityDays > maxNoticeValidityDays
+  )
+    throw Error("Invalid notice validity days");
   const issuedAt = stamp(now),
-    validUntil = stamp(now + 7 * 86_400_000);
+    validUntil = stamp(now + validityDays * 86_400_000);
   if (action.kind === "genesis") {
     if (policy.stage !== "genesis" || deployed.kind !== "absent")
       throw Error("GENESIS is first deployment only");
