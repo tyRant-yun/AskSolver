@@ -86,6 +86,7 @@ export const recipeSchema = z.strictObject({
   ),
   shape: z.enum(["polar", "linear"]),
   slowplay: field,
+  stagedSlowplay: z.literal(true).optional(),
   locks: lineLocksSchema.optional(),
   styles: lineStylesSchema.optional(),
   costs: costSchema.optional(),

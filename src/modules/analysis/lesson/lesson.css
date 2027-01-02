@@ -1,0 +1,329 @@
+.rl-lesson {
+  --rl-lesson-accent: var(--study-accent, #20826e);
+  --rl-lesson-soft: color-mix(in srgb, currentColor 8%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-block: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--study-panel, #fff);
+  color: var(--study-text, #23364a);
+  border: 1px solid var(--line, #d8e1e7);
+  border-radius: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.rl-lesson :where(header, footer, .rl-lesson-tabs, .rl-lesson-board) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rl-lesson header small {
+  margin-inline-start: auto;
+}
+.rl-lesson small,
+.rl-lesson figcaption {
+  opacity: 0.78;
+  font-size: 12px;
+}
+.rl-lesson .rl-lesson-board {
+  gap: 3px;
+}
+.rl-lesson-card {
+  font-weight: 700;
+  background: #f4f6f9;
+  border: 1px solid #d7e0e7;
+  border-radius: 4px;
+  padding: 0 4px;
+  color: #23364a;
+}
+.rl-lesson-h {
+  color: #be3349;
+}
+.rl-lesson-d {
+  color: #1a61be;
+}
+.rl-lesson-c {
+  color: #18744e;
+}
+.rl-lesson button {
+  font: inherit;
+  border: 1px solid var(--line, #d8e1e7);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.rl-lesson button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rl-lesson button:hover:enabled,
+.rl-lesson button[aria-pressed="true"] {
+  border-color: var(--rl-lesson-accent);
+  background: color-mix(in srgb, var(--rl-lesson-accent) 10%, transparent);
+}
+.rl-lesson button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.rl-lesson :is(button, summary):focus-visible {
+  outline: 2px solid var(--rl-lesson-accent);
+  outline-offset: 3px;
+}
+.rl-lesson figure {
+  margin: 0;
+  text-align: center;
+}
+.rl-equity-focus {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--rl-lesson-soft);
+}
+.rl-equity-focus strong {
+  font-size: 18px;
+  color: var(--rl-lesson-accent);
+}
+.rl-equity-points {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-block: 6px;
+}
+#rl-research-assistant .rl-lesson .rl-equity-points button {
+  display: grid;
+  height: auto;
+  min-height: 48px;
+  flex: 1 0 50px;
+  line-height: 1.45;
+  white-space: normal;
+  padding: 5px 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rl-lesson svg {
+  display: block;
+  width: 100%;
+  max-width: 430px;
+  margin-inline: auto;
+}
+.rl-lesson svg text {
+  font-size: 10px;
+  fill: currentColor;
+}
+.rl-lesson ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 22rem;
+  overflow: auto;
+}
+.rl-lesson li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: baseline;
+}
+.rl-lesson li strong {
+  white-space: nowrap;
+}
+.rl-lesson-bar {
+  grid-column: 1/-1;
+  position: relative;
+  height: 6px;
+  background: var(--rl-lesson-soft);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.rl-lesson-bar i {
+  position: absolute;
+  height: 100%;
+  background: var(--rl-lesson-accent);
+  border-radius: 4px;
+}
+.rl-lesson-bar[data-zero]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  inset-block: 0;
+  border-left: 1px solid currentColor;
+}
+.rl-lesson-bar i[data-loss] {
+  background: #c26940;
+}
+.rl-lesson footer {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.rl-lesson [data-status]:not([data-status="inline"]) {
+  font-weight: 700;
+}
+.rl-lesson details {
+  border-top: 1px solid var(--rl-lesson-soft);
+  padding-block-start: 8px;
+}
+.rl-lesson summary {
+  cursor: pointer;
+}
+.rl-lesson .rl-lesson-refs {
+  margin-top: 8px;
+}
+.rl-lesson-refs code {
+  font-size: 12px;
+  white-space: normal;
+}
+.rl-lesson-refs small {
+  grid-column: 1/-1;
+}
+@media (max-width: 520px) {
+  .rl-lesson .rl-lesson-refs li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rl-lesson {
+    padding: 10px;
+  }
+}
+#rl-research-assistant .rl-guided-point .rl-response-preview {
+  display:flex;flex-wrap:wrap;grid-column:1/-1;align-items:baseline;gap:2px 10px;
+  text-align:left;font-size:12px;font-variant-numeric:tabular-nums;
+}
+.rl-response-preview > span {white-space:nowrap}
+.rl-response-preview > span:first-child {opacity:.82}
+.rl-response-made {display:grid;gap:2px;padding-block:5px;font-variant-numeric:tabular-nums}
+.rl-response-made span:first-child {opacity:.82}
+/* The assistant has a compact default button height. A source can span
+   multiple lines and must expand its row without covering the next one. */
+#rl-research-assistant .rl-lesson .rl-guided-point {
+  height:auto;
+  max-height:none;
+  min-height:32px;
+  min-width:0;
+  white-space:normal;
+  line-height:1.45;
+}
+#rl-research-assistant .rl-guided-point .rl-guided-origin,
+#rl-research-assistant .rl-guided-point .rl-guided-origin > * {
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+#rl-research-assistant .rl-guided-origin code {font-size:11px;line-height:1.55}
+#rl-research-assistant .rl-guided-point .rl-guided-origin {
+  grid-template-columns:minmax(0,1fr);
+  gap:4px;
+  text-align:left;
+}
+.rl-guided-answer .rl-answer-lead {
+  margin-block: 4px 10px;
+  text-wrap: pretty;
+}
+.rl-lesson[data-guided] {
+  --rl-guide-loss: color-mix(in srgb, #d45435 78%, currentColor);
+  gap: 9px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--rl-lesson-accent) 3%, var(--study-panel, #fff));
+}
+.rl-lesson[data-guided] header {
+  gap: 6px;
+  font-size: 12px;
+}
+.rl-lesson[data-guided] .rl-lesson-tabs { gap: 5px }
+.rl-lesson[data-guided] .rl-lesson-tabs button {
+  flex: 1 0 auto;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.rl-guided-readings {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.45;
+}
+.rl-guided-readings .rl-guided-point {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 5px;
+  padding: 6px 4px;
+  text-align: left;
+}
+.rl-guided-point b {font-size:13px;white-space:nowrap}
+.rl-guided-point b[data-negative]{color:var(--rl-guide-loss)}
+.rl-guided-name {font-size:12px}
+.rl-guided-name .rl-lesson-card {padding:1px 3px; margin-inline-end:2px}
+.rl-guided-track {
+  position: relative;
+  height: 6px;
+  border-radius: 4px;
+  grid-column: 1/-1;
+  background: var(--rl-lesson-soft);
+  overflow:hidden;
+}
+.rl-guided-track i, .rl-guided-track em {
+  position: absolute;
+  top:0;
+  height:100%;
+}
+.rl-guided-track i {background:var(--rl-lesson-accent);border-radius:2px}
+.rl-guided-track i[data-negative] {background:var(--rl-guide-loss)}
+.rl-guided-track em {width:1px;background:currentColor}
+.rl-guided-origin {
+  grid-column: 1/-1;
+  display:grid;
+  padding-block:4px;
+  font-size:12px;
+  word-break:break-word;
+}
+.rl-guided-origin code {font-size:11px}
+.rl-lesson[data-guided] footer {font-size:11px}
+.rl-lesson[data-guided] details {margin:0;font-size:12px}
+.rl-lesson[data-guided] .rl-guided-explain {
+  line-height:1.5;
+  font-size:12px;
+  margin: 2px 0;
+  overflow-wrap:anywhere;
+}
+.rl-lesson[data-guided] .rl-guided-point[aria-expanded="true"] {
+  outline: 1px solid var(--rl-lesson-accent);
+  outline-offset: -1px;
+}
+.rl-lesson header small.rl-guide-anchor {margin:0;font-size:11px}
+.rl-guided-readings.rl-payoffs {gap:3px;container-type:inline-size}
+.rl-payoffs .rl-payoff-head, .rl-guided-readings.rl-payoffs .rl-guided-point {
+  display:grid;
+  grid-template-columns: 1fr 1fr 1.22fr 1.03fr;
+  text-align:right;
+  align-items:baseline;
+  gap:4px;
+  font-size:12px;
+  padding:5px;
+}
+.rl-payoffs .rl-payoff-head {opacity:.8;padding-block:0 2px}
+.rl-payoffs .rl-payoff-head span:first-child, .rl-payoffs .rl-guided-point>span:first-child,
+.rl-payoffs .rl-guided-origin {text-align:left}
+.rl-payoffs .rl-guided-point b {white-space:normal;font-size:12px}
+.rl-payoffs .rl-guided-track {height:4px}
+.rl-payoffs .rl-guided-track i {left:0}
+@container (max-width:285px) {
+  .rl-payoffs .rl-payoff-head, .rl-guided-readings.rl-payoffs .rl-guided-point, .rl-payoffs .rl-guided-point b {
+    font-size:11px;
+    padding-inline:1px;
+    column-gap:2px;
+  }
+}

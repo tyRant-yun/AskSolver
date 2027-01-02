@@ -9,6 +9,7 @@ import {
   type AgentConfig,
 } from "../../contracts/research-agent.ts";
 import { profileList, profileName } from "../../contracts/agent-profiles.ts";
+import { localHarness, localInstance } from "./local-harness.ts";
 import {
   providerEndpoint,
   providerRequest,
@@ -102,6 +103,7 @@ function summary(data: Vault) {
       endpoint: config.endpoint,
       reasoning: config.reasoning,
       researchBudget: config.researchBudget,
+      ...(config.researchMode && { researchMode: config.researchMode }),
       maxOutputTokens: config.maxOutputTokens,
       maxModelRequests: config.maxModelRequests,
       maxToolRounds: config.maxToolRounds,
@@ -128,6 +130,7 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
     compatibleStream: _stream,
     reasoning: _old,
     researchBudget: _budget,
+    researchMode: _mode,
     maxOutputTokens: _output,
     maxModelRequests: _requests,
     maxToolRounds: _rounds,
@@ -136,6 +139,7 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
   return agentConfig.parse({
     ...credential,
     ...(config.grant && {grant:config.grant}),
+    ...(config.researchMode && { researchMode: config.researchMode }),
     ...(config.prices&&{prices:config.prices}),
     ...(config.compatibleStream&&{compatibleStream:config.compatibleStream}),
     model: config.model,
@@ -240,6 +244,7 @@ export function profiles(directory: string) {
   async function resolve(config: AgentConfig) {
     const input = agentConfig.safeParse(config);
     if (!input.success) throw Error(invalid);
+    localHarness(input.data);
     return input.data.profileId ? unlock(input.data, await read()) : input.data;
   }
 
@@ -251,6 +256,10 @@ export function profiles(directory: string) {
     if (!parsed.success) throw Error(invalid);
     const q = parsed.data;
     if (q.action === "test"||q.action==="test-tools") return testConnection(await resolve(q.config),q.action==="test-tools");
+    if (localInstance()) {
+      if (q.action === "list") return {available:false,defaultId:null,items:[]};
+      throw Error("隔离实例不允许使用已保存的凭据。");
+    }
     if (q.action === "list") {
       if (!available) return { available, defaultId: null, items: [] };
       await pending;

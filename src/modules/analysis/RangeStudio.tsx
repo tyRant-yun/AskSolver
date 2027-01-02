@@ -17,6 +17,8 @@ import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
 import { RangeDecisionEditor } from "./RangeDecisionEditor";
+import { HuReferenceButton } from "./HuReference";
+import { SixmaxStudy } from "./SixmaxStudy";
 import { lineDecision, type DecisionRequest } from "./studio-decision-plan";
 import { sceneError } from "./studio-scene";
 import { rangeRevision, rememberTargets, resizeLine, restoreTargets, type RangeRevision } from "./studio-automatic";
@@ -204,6 +206,8 @@ function LineWorkspace({ configuration, initial, warning }: {
   const fitGuide = useRef<HTMLDialogElement>(null);
   const [fitRequest, setFitRequest] = useState(0);
   const [joint, setJoint] = useState(false);
+  const [huStudy, setHuStudy] = useState(false);
+  const [sixStudy, setSixStudy] = useState(false);
   const [isPreview, setPreview] = useState(false);
   const [incoming, setIncoming] = useState<StudioData[]>();
   const [library, setLibrary] = useState<StudioData[] | undefined>(readLibrary);
@@ -241,7 +245,7 @@ function LineWorkspace({ configuration, initial, warning }: {
   const node = reactionSlots(slot);
   const locked = node && data.automatic?.[node.call]?.locks;
   const actor = seat + (node?.call === "call" ? tr(" 面对开池", " vs open") : tr(" 面对 3-bet", " vs 3-bet"));
-  const blocked = sending || joint || isPreview || anchorTarget !== undefined || !!incoming;
+  const blocked = sending || joint || huStudy || sixStudy || isPreview || anchorTarget !== undefined || !!incoming;
   function replaceLine(next: StudioData, invalid = false, step?: SceneStep) {
     setFitRequest(0);
     const restored = restoreTargets(next);
@@ -347,6 +351,10 @@ function LineWorkspace({ configuration, initial, warning }: {
           : r.four;
   const callPct = parent ? (100 * weightedCombos(call)) / parent : 0,
     raisePct = parent ? (100 * weightedCombos(raise)) / parent : 0;
+  // A fixed flat may intentionally leave premiums outside both branches.
+  const partial = !!data.reference || slot === "last" || !!node && (
+    !callPct || !raisePct || data.automatic?.[node.call]?.call?.frontPct !== undefined
+  );
   const onLine = path[slot];
   const upstream = useMemo(() => capacity(r, slot, true), [r, slot]);
   const splitSource = useMemo(() => continuingRange(r, slot), [r, slot]);
@@ -540,6 +548,7 @@ function LineWorkspace({ configuration, initial, warning }: {
       className={configuration ? `${s.root} ${s.embedded}` : s.root}
       data-four-color
     >
+      {sixStudy && <SixmaxStudy line={data} close={()=>setSixStudy(false)} />}
       {joint && node && (
         <RangeDecisionEditor actor={actor} plan={lineDecision(data)}
           close={() => setJoint(false)}
@@ -753,6 +762,32 @@ function LineWorkspace({ configuration, initial, warning }: {
                     ))}
                   </div>
                 ))}
+            </div>
+            {!pair && (
+              <div className={s.suggest}>
+                <HuReferenceButton
+                  line={data}
+                  disabled={blocked}
+                  onToggle={setHuStudy}
+                  onSeed={configuration || broken || saveIssue ? undefined : next => {
+                    // A second tab may have filled this draft while the viewer was open.
+                    if (localStorage.getItem(pairKey()) !== JSON.stringify(data)) return false;
+                    checkpoint();
+                    setData(next);
+                    setNote(tr(
+                      "已填入 HU 单尺度研究范围 · 翻后强制过牌 · 撤销保留金额",
+                      "HU study ranges loaded · Forced checkdown · Undo keeps amounts",
+                    ));
+                    return true;
+                  }}
+                />
+              </div>
+            )}
+            <div className={s.suggest}>
+              <button type="button" disabled={blocked} onClick={()=>setSixStudy(true)}
+                title={tr("100 bb · BTN 对 BB · 翻后过牌摊牌，仅供研究","100 bb · BTN vs BB · Forced checkdown, research only")}>
+                {tr("六人预解库 · 实验","Six-max library · Lab")}
+              </button>
             </div>
             {lineKeys.every((k) => Object.keys(r[k]).length === 0) && (
               <div className={s.suggest}>
@@ -1014,7 +1049,7 @@ function LineWorkspace({ configuration, initial, warning }: {
                         { "--dot": "var(--mix-fold)" } as React.CSSProperties
                       }
                     >
-                      {data.reference || slot === "last" ? setupLabel("其余") : setupLabel("弃牌")}{" "}
+                      {partial ? setupLabel("其余") : setupLabel("弃牌")}{" "}
                       <b>{percent(Math.max(0, 100 - callPct - raisePct))}</b>
                     </span>
                   </>
@@ -1051,7 +1086,7 @@ function LineWorkspace({ configuration, initial, warning }: {
                     },
                     mix:
                       mixed && !anchorPreview
-                        ? { call, raise, base, partial: !!data.reference }
+                        ? { call, raise, base, partial }
                         : undefined,
                     undo: past.length ? () => travel(false) : undefined,
                     redo: future.length ? () => travel(true) : undefined,
@@ -1059,6 +1094,9 @@ function LineWorkspace({ configuration, initial, warning }: {
                     maximum: coverage(limit),
                     profile: {
                       context: { pair, sizes, slot }, parent: upstream, capacity: limit, parentMass: parent,
+                      locks: locked,
+                      applied: node && slot === node.call && !redistribute ? data.automatic?.[node.call]?.call : undefined,
+                      linkedRaise: node && slot === node.call && !redistribute ? data.automatic?.[node.call]?.raise : undefined,
                       readPreferences: (mode) => profilePreferences(data.profiles, { pair, sizes, slot }, mode),
                       savePreferences: (mode, preferences) => setData(previous => {
                         try {
@@ -1075,12 +1113,12 @@ function LineWorkspace({ configuration, initial, warning }: {
                       (slot === "call" || slot === "defend" || slot === "last")
                         ? (fit?.samples ?? 0)
                         : undefined,
-                    generate: ({ shape, upper, lower, basis = "deck", overrides, continuing = false }) => {
+                    generate: ({ shape, upper, lower, frontPct, frontByHand, backCombos, basis = "deck", overrides, continuing = false }) => {
                       if (shape === "linear" || shape === "polar" || shape === "condensed") {
                         try {
                           const context = { pair, sizes, slot };
                           studioModelContext(context);
-                          const target = { shape, overrides, basis, percent: Number(upper) } satisfies AutomaticTarget;
+                          const target = { shape, overrides, ...(frontPct !== undefined && {frontPct,frontByHand,backCombos}), basis, percent: Number(upper) } satisfies AutomaticTarget;
                           const branches = reactionSlots(slot);
                           const otherTarget = branches && !redistribute && !continuing
                             ? data.automatic?.[branches.call]?.[slot === branches.call ? "raise" : "call"] : undefined;
@@ -1093,15 +1131,17 @@ function LineWorkspace({ configuration, initial, warning }: {
                             return { next: slot === branches.call ? linked.call : linked.raise,
                               linked, applyGenerated: () => applyReaction(linked, targets) };
                           }
-                          if (locked && Object.keys(locked).length) throw Error("range-lock-protected");
+                          if (locked && Object.keys(locked).length && (backCombos === undefined || redistribute))
+                            throw Error("range-lock-protected");
                           const next = profileAllocation({
-                            ...target, context, parentMass: parent,
+                            ...target, context, parentMass: parent, parent:upstream, locks:locked,
                             capacity: continuing && splitSource !== undefined ? upstream : limit,
                           }).weights;
                           return { next, applyGenerated: branches && !continuing && !redistribute
                             ? () => { edit(next, target); return true; } : undefined };
                         } catch (e) {
                           if (e instanceof Error && /^(range-lock-|range-generator-)/.test(e.message)) throw Error(sceneError(e));
+                          if (e instanceof Error && ["profile-front-capacity","profile-front-sibling"].includes(e.message)) throw e;
                           if (e instanceof Error && e.message === "range-model-capacity")
                             throw Error(tr("慢打保留与目标冲突，请降低反击目标或调整慢打", "Reduce the raise target or adjust slowplay reserves"));
                           if (e instanceof Error && e.message === "profile-target-capacity") {
@@ -1151,6 +1191,7 @@ function LineWorkspace({ configuration, initial, warning }: {
                       ? setupLabel("该动作尚无范围，可手工编辑、生成或导入预设")
                       : data.reference
                         ? setupLabel("参考 ") + (data.reference === profileVersion ? tr("启发式示例 · 非GTO", "Heuristic example · not GTO") : data.reference === "工作区位置预设" ? setupLabel("工作区位置预设") : data.reference) + setupLabel(" · 其余含弃牌及未建模动作")
+                        : partial ? tr("模拟范围 · 其余含弃牌及未建模动作", "Simulated ranges · Remainder includes folds and unmodelled actions")
                         : setupLabel("模拟范围 · 非 GTO　　动作占比按本席到达量计算"))}
               <span>{setupLabel("可分配上限 ")}{percent(coverage(limit))}{setupLabel(" · 加权")}{" "}
                 {amount(weightedCombos(limit))}{setupLabel(" 组")}</span>

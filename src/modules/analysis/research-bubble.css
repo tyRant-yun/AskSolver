@@ -1256,6 +1256,19 @@
   color: var(--study-text);
   min-width: 0;
 }
+.rl-agent-readings {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  min-width: 0;
+  border-inline-start: 2px solid var(--hu-focus);
+  color: var(--study-text);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rl-agent-readings small { color: var(--study-muted); }
+.rl-agent-readings p { margin: 4px 0 0; }
 .rl-agent-draft {
   margin: 8px 0 0;
   padding: 6px 10px;

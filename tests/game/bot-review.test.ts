@@ -203,15 +203,35 @@ test(
       const r = await report(hand.id);
       assert.equal(r.target, "bot");
       assert.equal(r.referenceHash, null);
+      // auto-review/3 includes the opponent's public actions alongside the
+      // original Hero decisions. There is no same-source EV for this Bot.
+      assert.equal(r.actionCoverage, "all");
+      assert.equal(r.nodes.length, hand.events.length);
+      const hero = r.nodes.filter((n) => n.actorRole === "hero");
+      assert.deepEqual(
+        hero.map((n) => n.sequence),
+        hand.decisions.map((d) => d.sequence),
+      );
+      assert(hero.length > 0 && hero.length < r.nodes.length);
+      for (const [sequence, node] of r.nodes.entries()) {
+        assert.equal(node.sequence, sequence);
+        const ours = hand.events[sequence].actor === hand.hero;
+        assert.equal(node.actorRole, ours ? "hero" : "bot");
+        if (ours) continue;
+        assert.equal(node.status, "facts");
+        assert.equal(node.botRange, undefined);
+        assert.equal(node.actions, undefined);
+        assert.equal(node.gapBb, undefined);
+      }
       assert(
-        r.nodes.every((n) => n.botRange?.status === "available"),
+        hero.every((n) => n.botRange?.status === "available"),
         JSON.stringify(r),
       );
-      const river = r.nodes.find((n) => n.street === 3 && n.actions);
+      const river = hero.find((n) => n.street === 3 && n.actions);
       assert(river, JSON.stringify(r));
       assert(river.actions!.length >= 4);
       assert(
-        r.nodes.every(
+        hero.every(
           (n) =>
             n.botRange?.weights &&
             Object.keys(n.botRange.weights).length ===
@@ -228,7 +248,7 @@ test(
       assert(river.gapBb !== undefined);
       assert(river.botRange!.snapshots?.length);
       for (const street of [1, 2]) {
-        const post = r.nodes.find((n) => n.street === street && n.actions);
+        const post = hero.find((n) => n.street === street && n.actions);
         assert(
           post,
           JSON.stringify(r.nodes.filter((n) => n.street === street)),
@@ -278,8 +298,10 @@ test(
       // Represent a real legacy count-only report, while retaining its own fixed solution.
       const legacy = structuredClone(archived);
       for (const n of legacy.nodes) {
-        delete n.botRange!.weights;
-        delete n.botRange!.weightsSource;
+        if (n.botRange) {
+          delete n.botRange.weights;
+          delete n.botRange.weightsSource;
+        }
         delete n.sourceTableContext;
       }
       legacyDb = new DatabaseSync(

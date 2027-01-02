@@ -9,6 +9,7 @@ import { handClasses } from "../../src/modules/study/domain.ts";
 import { groupPhysicalComboSlots } from "../../src/modules/analysis/combo-slot-matrix.ts";
 import { comboKey } from "../../src/modules/analysis/workbench-data.ts";
 import { actionDisplayOrder } from "../../src/modules/analysis/action-colors.ts";
+import { frozenAstraSource } from "./astra-source.mjs";
 
 const [src, mode, extra] = process.argv.slice(2);
 assert(
@@ -59,15 +60,16 @@ function displayCombo(combo: string) {
 
 const product="39be45a82f5452dec4887cdf3a3ff827872a99f3",core="0da8eb11242232ed79079d72a76e907e81355245";
 const source="https://github.com/tyRant-yun/AskSolver/blob/main/site/samples/astra.input.json";
-const studyId="5a138a8fcdcc22dc135bb2b346572b49e9834781c6072e8f36abccb36c9ee880";
+const receipts = frozenAstraSource();
 const id="astra",board=["Qs","8h","4d"],paths:Record<string,unknown>={};
 const packs=new Map<string,Record<string,any>>();
 for(const name of readdirSync(src).sort()){
   if(!/^(?:root|[0-9]+(?:-(?:[0-9]+|[2-9TJQKA][cdhs]))*)\.json$/.test(name))continue;
-  const {node:n,ledger:l,rows,cards:deals}=read(name);
+  const receipt=read(name);
+  const {node:n,ledger:l,rows,cards:deals}=receipt;
   if(n.kind==="chance" && deals?.every((c:any)=>c.frequencies===null))continue;
   if(n.board.length>4||n.board.length===4&&n.kind==="chance")continue;
-  assert.equal(n.gameId,"e46ca34e4dc79a1fa063c12a4fe68b79b5adf3c4b7598787e3f1cddd5b892ba4");
+  const studyId=receipts.add(name,receipt);
   assert.equal(l.status,"verified");
   assert.equal(n.valueStatus,"ready");
   const {path,board:community,kind,actor,potBb,actions,absoluteReach,ev,eq,frequencies}=n;
@@ -84,6 +86,8 @@ for(const name of readdirSync(src).sort()){
   if(kind==="chance")entry.cards=deals.map(({card,probability,actions,frequencies}:any)=>({card,probability,actions,frequencies}));
   packs.get(file)![key]=entry;
 }
+receipts.verify();
+const studyId=packs.get("root")!.root.original.studyId;
 for(const [file,pack] of packs){
   const sha256=emit(id+"-"+file+".json",pack);
   for(const [key,{path}] of Object.entries(pack))paths[key]={file,sha256,path};

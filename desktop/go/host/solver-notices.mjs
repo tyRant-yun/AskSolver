@@ -51,6 +51,8 @@ export function solverNotices() {
       [solver.paired ? "Compact CPU, Resident CUDA, kernels, Study and paired NodeLock" : "Compact CPU, Resident CUDA, kernels and Study",["https://github.com/tyRant-yun/AskSolver-Core",solver.resident.sourceCommit]],
     ]);
     if(!bot?.commit)throw Error("Missing bot provenance");
+    if(!solver.sixmax?.embeddedPythonProbe || solver.sixmax.commit!==lock.components.sixmax.commit)
+      throw Error("Missing desktop six-max provenance");
     const cpu=lock.components.solver;
     if(cpu?.commit!==solver.postflop.sourceCommit)throw Error("Missing postflop reader provenance");
     sources.set("Postflop compatibility and starter reader",[cpu.repository,cpu.commit]);
@@ -67,6 +69,7 @@ export function solverNotices() {
       lines.push("- "+label+" — "+repo+"/tree/"+revision,"  "+repo+"/archive/"+revision+".zip","");
     }
     lines.push("The matching postflop source and notices are in native/postflop-source.zip (engines/postflop/THIRD_PARTY.md).",
+      "Six-max practice opponent "+solver.sixmax.id+" is included. See "+solver.sixmax.notice+" for the scoped data permission and original file hashes.",
       "Bundled JS notices are in JAVASCRIPT-NOTICES.txt. See NODE-LICENSE.txt and compact/python for Node, Python, PokerKit and numerical dependency notices.",
       "NVIDIA drivers are not distributed. Window component notices accompany the native window.");
     write("CORRESPONDING-SOURCE.md",lines.join("\n")+"\n");

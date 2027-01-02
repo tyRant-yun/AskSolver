@@ -3,6 +3,7 @@ import { z } from "zod";
 import { researchFocus } from "../../contracts/research.ts";
 import { domainModelInstructions } from "./domain-assumptions.ts";
 import { knowledgeContext, type KnowledgeCall } from "./knowledge-context.ts";
+import { localInstance } from "./local-harness.ts";
 
 import type { tutorReply } from "../../contracts/research-tutor.ts";
 type Facts = Extract<z.infer<typeof tutorReply>, { ok: true }>["facts"];
@@ -45,6 +46,8 @@ export function tutor(
     const parsed = request.safeParse(raw);
     if (!parsed.success) return fail("请核对当前视图、问题和模型设置。");
     const q = parsed.data;
+    if ("question" in q && localInstance())
+      return fail("隔离实例不允许远端教学请求。");
     try {
       const { facts } = await evidence(q.focus);
       if (!allowed() || signal.aborted) return fail("已退出研究。");

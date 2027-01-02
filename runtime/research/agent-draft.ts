@@ -12,7 +12,9 @@ function pendingPrefix(full: string, token: string) {
 
 const fence = "```asksolver-ui";
 export function visibleDraft(full: string, credential: string) {
-  const marker = full.search(/```asksolver-ui/i);
+  // Stream prose. Defer code fences and possible unlabelled control objects
+  // to the final-answer parser so a malformed UI block cannot flash on screen.
+  const marker = full.search(/\x60{3}|^[ \t]*\x60?\{/m);
   // Lower-case only the ASCII delimiter candidate; a Unicode case expansion
   // elsewhere must not change UTF-16 offsets into the actual public text.
   const suffix = full

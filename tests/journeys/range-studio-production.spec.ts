@@ -48,11 +48,233 @@ test("automatic call and 3-bet are order independent until manual confirmation",
   // Even a stroke that confirms the existing 100% value protects this range.
   await page.reload();
   await action("call");
-  const manual = (await stored()).call;
+  const manual = (await stored()).call, full = handClasses.findIndex(h=>h.combos.every(c=>manual[c]===10000));
   await page.getByLabel("拖动批量赋权").check();
-  await page.locator("[data-range-cell]").first().click();
+  await page.locator('[data-range-cell="'+full+'"]').click();
   await action("three");
   expect((await stored()).call).toEqual(manual);
+});
+
+test("condensed tail stays fixed after a per-hand edit, a reload and a denominator switch",async({page},info)=>{
+  await page.setViewportSize({width:1366,height:850});
+  const data = blankStudio(["BTN","BB"]);
+  data.sizes = {stack:"100", open:"2.5", three:"10", four:"24"};
+  const key = pairKey(data.pair);
+  await page.addInitScript(({ key, data, lastPairKey })=>{
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key,JSON.stringify(data));
+    localStorage.setItem(lastPairKey,JSON.stringify(data.pair));
+  }, {key, data,lastPairKey});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const button = (name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const stored=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const tail=page.getByLabel("后段组合数",{exact:true});
+  const premium=page.getByLabel("前段保留",{exact:true});
+  const edit = async () => {
+    await page.getByRole("complementary").getByRole("button",{name:/^BB 跟注 .*面对开池/}).click();
+    await button("生成范围").click();
+    await button("凝聚防守").click();
+  };
+  const apply=button(/^应用到 BB/);
+  await edit();
+  await expect(premium).toHaveValue("5");
+  await tail.fill("310.12345");
+  await apply.click();
+  const before=(await stored()).ranges.call;
+  expect(before.AsAh).toBe(500);
+  await page.reload();
+  await edit();
+  await expect(tail).toHaveValue("310.12345");
+  await premium.fill("12.5");
+  await page.locator("[data-condensed] summary").first().click();
+  await page.getByLabel("AA 前段保留",{exact:true}).fill("2");
+  await expect(tail).toHaveValue("310.12345");
+  await button("上游范围").click();
+  await expect(tail).toHaveValue("310.12345");
+  await page.screenshot({path:info.outputPath("fixed-tail.png")});
+  await apply.click();
+  const after=await stored();
+  expect(after.ranges.call.AsAh).toBe(200);
+  expect(after.ranges.call.KsKh).toBe(1250);
+  expect(after.automatic?.call?.call?.backCombos).toBe(310.12345);
+  for(const h of handClasses.filter(h=>!["AA","KK","QQ","AKs","AKo"].includes(h.label)))
+    for(const c of h.combos)expect(after.ranges.call[c]).toBe(before[c]);
+  await page.reload();
+  await edit();
+  await expect(premium).toHaveValue("12.5");
+  await tail.fill("1292.01");
+  await expect(apply).toBeDisabled();
+  await tail.fill("1292");
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  const max=(await stored()).ranges.call;
+  expect(max.AsAh).toBe(200);
+  expect(max.KsKh).toBe(1250);
+  for(const h of handClasses.filter(h=>!["AA","KK","QQ","AKs","AKo"].includes(h.label)))
+    for(const c of h.combos)expect(max[c]).toBe(10000);
+});
+
+test("condensed small parents start in reach units and cannot silently absorb a manual 4-bet",async({page},info)=>{
+  const data=blankStudio(["BTN","BB"]);
+  data.sizes={stack:"100",open:"2.5",three:"10",four:"24"};
+  data.ranges.open={AsAh:2400,AdAc:900,KsKh:7700,JsJh:9000,TsTh:4000};
+  data.ranges.three={AsAh:1000,AdAc:2000,KsKh:7000,JsJh:9000,TsTh:1000};
+  data.ranges.four={AsAh:2300};
+  const key=pairKey(data.pair);
+  await page.addInitScript(({key,data,lastPairKey})=>{
+    if(localStorage.getItem(key))return;
+    localStorage.setItem(key,JSON.stringify(data));
+    localStorage.setItem(lastPairKey,JSON.stringify(data.pair));
+  },{key,data,lastPairKey});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const current=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const button=(name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const front=page.getByLabel("前段保留",{exact:true});
+  const tail=page.getByLabel("后段组合数",{exact:true});
+  const start=async(name:RegExp)=>{
+    const rail=page.getByRole("complementary");
+    await rail.getByRole("button",{name:/^BB 3-bet/}).click({timeout:8000});
+    await rail.getByRole("button",{name:/^BTN 4-bet/}).click({timeout:8000});
+    await rail.getByRole("button",{name}).click({timeout:8000});
+    await button("生成范围").click();
+    await button("凝聚防守").click();
+  };
+  const last=/^BB 跟注 .*面对 4-bet/;
+  await start(last);
+  await expect(front).toHaveValue("18");
+  await expect(tail).toHaveValue("0.46");
+  await expect(button("上游范围")).toHaveAttribute("aria-pressed","true");
+  await button(/^应用到 BB/).click();
+  const saved=(await current()).ranges.last;
+  expect(saved.AsAh).toBe(180);
+  expect(saved.AdAc).toBe(360);
+  expect(saved.KsKh).toBe(1260);
+  await page.reload();
+  await start(last);
+  await expect(tail).toHaveValue("0.46");
+  await front.fill("8");
+  await expect(tail).toHaveValue("0.46");
+  await button(/^应用到 BB/).click();
+  const changed=(await current()).ranges.last;
+  expect(changed.AsAh).toBe(80);
+  expect(changed.JsJh).toBeCloseTo(saved.JsJh,8);
+  expect(changed.TsTh??0).toBeCloseTo(saved.TsTh??0,8);
+  await start(/^BTN 跟注 .*面对 3-bet/);
+  await expect(front).toHaveValue("12");
+  await expect(page.getByText(/AsAh 与手工份额冲突/)).toBeVisible();
+  await expect(button(/^应用到 BTN/)).toBeDisabled();
+  await page.screenshot({path:info.outputPath("manual-conflict.png")});
+  const prior=await tail.inputValue();
+  await front.fill("4");
+  await expect(tail).toHaveValue(prior);
+  await button(/^应用到 BTN/).click();
+  const result=await current();
+  expect(result.ranges.four).toEqual(data.ranges.four);
+  expect(result.ranges.defend.AsAh).toBe(96);
+  expect(result.ranges.defend.AdAc).toBe(36);
+});
+
+test("six-max research library navigates verified prefixes, exports own factors and keeps the current line intact",async({page},info)=>{
+  await page.setViewportSize({width:1366,height:850});
+  const data=blankStudio(["BTN","BB"]);
+  data.sizes={stack:"100",open:"2.5",three:"10",four:"24"};
+  const key=pairKey(data.pair);
+  await page.addInitScript(({key,data,lastPairKey})=>{
+    localStorage.setItem(key,JSON.stringify(data));
+    localStorage.setItem(lastPairKey,JSON.stringify(data.pair));
+  },{key,data,lastPairKey});
+  const errors:string[]=[];
+  page.on("pageerror",e=>errors.push(String(e)));
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const current=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const before=await current();
+  await page.getByRole("button",{name:"六人预解库 · 实验",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"六人预解库",exact:true});
+  await expect(dialog.getByText(/已校验内置包/)).toBeVisible();
+  await expect(dialog.getByText(/翻后强制过牌至摊牌/)).toBeVisible();
+  await expect(dialog.getByText(/位置和尺寸可定位/)).toBeVisible();
+  await expect(dialog.getByText(/SE 只表示回放抽样误差/)).toBeInViewport();
+  const nav=dialog.getByRole("navigation",{name:"六人预解节点"});
+  const cells=dialog.locator("[data-idx]");
+  await expect(cells).toHaveCount(169);
+  for(const [i,name] of ["BTN 首入","BB 对开池","BTN 对 3-bet","BB 对 4-bet","BTN 对全下"].entries()){
+    const step=nav.getByRole("button",{name:new RegExp(name)});
+    await step.click();
+    await expect(step).toHaveAttribute("aria-pressed","true");
+    await expect(dialog.getByText(/节点到达约/)).toBeVisible();
+    await expect(dialog.getByText(/已采到.*\/169/)).toBeVisible();
+    if(i===4){
+      await expect(dialog.getByText(/只按己方 52.97% · 六席兼容 48.82%/)).toBeVisible();
+      await expect(dialog.getByText(/16\/169 · — 未采到/)).toBeVisible();
+      await expect(dialog.getByText(/回放少于 64 手/)).toBeVisible();
+      await expect(cells.and(dialog.locator("[data-sparse]"))).toHaveCount(9);
+      await expect(dialog.locator("[data-absent]")).toHaveCount(153);
+    }
+    await expect(cells.first()).toHaveAttribute("aria-label",/^AA /);
+    if(i===0){
+      await expect(dialog.locator("[data-sensitive]")).toHaveCount(2);
+      await dialog.getByRole("button",{name:/^J9s .*换种子差异大/}).click();
+      await expect(dialog.getByText(/84.43 个百分点/)).toBeInViewport();
+      await page.screenshot({path:info.outputPath("seed-variation.png")});
+      await cells.first().click();
+    }
+    if(i===1){
+      await dialog.getByRole("button",{name:/^加注至 10/}).click();
+      await cells.first().focus();await page.keyboard.press("ArrowRight");
+      await expect(cells.nth(1)).toHaveAttribute("aria-pressed","true");
+      await page.screenshot({path:info.outputPath("six-bb.png")});
+    }
+    if(i===2){
+      const [factor]=await Promise.all([page.waitForEvent("download"),dialog.getByRole("button",{name:/^导出己方权重/}).click()]);
+      const out=info.outputPath("btn-call-percent.txt");await factor.saveAs(out);
+      const raw=await readFile(out,"utf8");
+      expect(raw).toContain("AsAh:");
+      const pack=JSON.parse(await readFile("src/modules/analysis/sixmax-100-checkdown-v1.json","utf8"));
+      const value=Number(raw.split("\n").find(line=>line.startsWith("AsAh:"))!.slice(5));
+      expect(value).toBeCloseTo(100*pack.nodes[0].policy[0][1]*pack.nodes[2].policy[0][1],9);
+    }
+  }
+  await dialog.getByRole("button",{name:"来源与复算"}).click();
+  await expect(dialog.getByText(/条件矩阵保留四席弃牌阻断/)).toBeInViewport();
+  await page.screenshot({path:info.outputPath("six-coverage.png")});
+  const [download]=await Promise.all([page.waitForEvent("download"),dialog.getByRole("button",{name:"导出参考包"}).click()]);
+  const file=info.outputPath("six.json"); await download.saveAs(file);
+  const input=dialog.getByLabel("六人参考包文件");
+  await input.setInputFiles(file);
+  await expect(dialog.getByText(/已校验导入包/)).toBeVisible();
+  const copy=JSON.parse(await readFile(file,"utf8"));
+  copy.model.stackCbb=5000;
+  await input.setInputFiles({name:"foreign.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(copy))});
+  await expect(dialog.getByRole("alert")).toContainText("已保留原参考");
+  await expect(dialog.getByRole("alert")).toBeInViewport();
+  await expect(nav.getByRole("button",{name:/BTN 对全下/})).toHaveAttribute("aria-pressed","true");
+  await expect(cells).toHaveCount(169);
+  await page.screenshot({path:info.outputPath("rejected-depth.png")});
+  await dialog.getByRole("button",{name:"返回范围"}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await current()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test("six-max research refuses to apply to a HU draft and stays usable in narrow English",async({page},info)=>{
+  await page.setViewportSize({width:1000,height:760});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("en");
+  const open=page.getByRole("button",{name:"Six-max library · Lab"});
+  await open.click();
+  const dialog=page.getByRole("dialog",{name:"Six-max library"});
+  await expect(dialog.getByText(/do not match/)).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"Find current node"})).toHaveCount(0);
+  await expect(dialog.locator("[data-idx]")).toHaveCount(169);
+  const geometry=await dialog.evaluate(d=>({width:d.clientWidth,full:d.scrollWidth}));
+  expect(geometry.full).toBeLessThanOrEqual(geometry.width+1);
+  await page.screenshot({path:info.outputPath("six-english.png")});
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"HU",exact:true})).toHaveAttribute("aria-pressed","true");
 });
 
 const maxError=(a:RangeWeights,b:RangeWeights)=>Math.max(...allCombos.map(c=>Math.abs((a[c]??0)-(b[c]??0))));
@@ -130,7 +352,7 @@ test("range scenarios share a reversible pair and a named study across both real
  const input=(name:string)=>d.getByLabel(name,{exact:true});
  await expect(input("跟注目标 %")).toHaveValue("34");
  await expect(input("3-bet 目标 %")).toHaveValue("9.6");
- await expect(d.getByLabel("OOP AA",{exact:true})).toHaveAttribute("title",/20%/);
+ await expect(d.getByLabel("OOP AA",{exact:true})).toHaveAttribute("title",/5%/);
  await input("跟注目标 %").fill("97");
  await button("更新双方范围").click();
  await expect(d.getByRole("alert")).toContainText("100%");
@@ -262,7 +484,7 @@ test("range scene preserves imported zero weights, edit units and raw cards thro
   const first=await save("scene-export");
   expect(first.overrides.oop).toHaveLength(79);
   expect(first.oop.As5s).toBeCloseTo(3712.5, 8);
-  expect(first.oop.AdAc).toBeCloseTo(1750, 8);
+  expect(first.oop.AdAc).toBeCloseTo(500 - 250, 8);
   expect(first.potCbb).toBe(550);
   expect(first.stackCbb).toBe(9750);
   await button("收藏与导入").click();
@@ -316,7 +538,7 @@ test("persisted sibling targets rebalance after a real reload without changing a
   async function generate(slot:"call"|"three",percent:string){
     await page.getByRole("complementary").getByRole("button",{name:slot==="call"?/^BB 跟注 .*面对开池/:/^BB 3-bet/}).click();
     await button("生成范围").click();
-    await button(slot==="call"?"凝聚防守":"极化").click();
+    await button(slot==="call"?"凝聚防守":"极化").click(); if(slot==="call") await page.getByLabel("前段保留",{exact:true}).fill("7");
     await page.getByRole("spinbutton",{name:/目标覆盖率/}).fill(percent);
     const joint=button("应用跟注与反击");
     if(await joint.isVisible())await joint.click();else await button(/^应用到 BB/).click();
@@ -328,8 +550,8 @@ test("persisted sibling targets rebalance after a real reload without changing a
   const a=(await stored()).ranges;
   await page.screenshot({path:info.outputPath("after-reload.png")});
   await info.attach("after-reload.json",{body:JSON.stringify(a),contentType:"application/json"});
-  expect.soft(a.three.AsAh??0).toBeCloseTo(8000,6);
-  expect.soft(a.call.AsAh??0).toBeCloseTo(2000,6);
+  expect.soft(a.three.AsAh??0).toBeCloseTo(9300,6);
+  expect.soft(a.call.AsAh??0).toBeCloseTo(700,6);
   const total=(w:RangeWeights)=>Object.values(w).reduce((sum,v)=>sum+v,0)/10000;
   expect(total(a.call)).toBeCloseTo(450.84,7);
   expect(total(a.three)).toBeCloseTo(127.296,7);
@@ -338,7 +560,7 @@ test("persisted sibling targets rebalance after a real reload without changing a
   const b=(await stored()).ranges;
   expect(total(b.call)).toBeCloseTo(450.84,7);
   expect(total(b.three)).toBeCloseTo(159.12,7);
-  expect(b.three.AsAh??0).toBeCloseTo(8000,6);
+  expect(b.three.AsAh??0).toBeCloseTo(9300,6);
   await page.getByRole("complementary").getByRole("button",{name:/^BB 跟注 .*面对开池/}).click();
   await page.getByLabel("拖动批量赋权").check();
   await page.locator("[data-range-cell]").first().click();
@@ -394,7 +616,7 @@ test("joint physical locks share one reachable budget in scenes and the standalo
   await scene.getByRole("button",{name:"导出快照",exact:true}).click();
   const snapshot=parseRangeSnapshot(JSON.parse(await readFile(await (await captured).path(),"utf-8")));
   expect(snapshot.oop.AsAh).toBe(1000);
-  expect(snapshot.oop.AsAd).toBeCloseTo(2000,5);
+  expect(snapshot.oop.AsAd).toBeCloseTo(500,5);
   await scene.getByRole("button",{name:"关闭",exact:true}).click();
   await page.setViewportSize({width:1000,height:700});
   await button("六人桌").click();
@@ -423,7 +645,7 @@ test("joint physical locks share one reachable budget in scenes and the standalo
   await expect(field("所选跟注 %")).toHaveValue("10");
   await inside("解除所选").click();
   await inside("应用联合行动").click();
-  await expect.poll(async()=>(await stored()).ranges.three.AsAh).toBeCloseTo(8000,6);
+  await expect.poll(async()=>(await stored()).ranges.three.AsAh).toBeCloseTo(9500,6);
 });
 
 test("the current study and the independent line reopen their own verified branches, including range-only transfers",async({page},info)=>{
@@ -461,7 +683,7 @@ test("the current study and the independent line reopen their own verified branc
     return parseRangeSnapshot(JSON.parse(await readFile(await (await event).path(),"utf-8")));
   };
   const before=await exportPair();
-  expect(before.oop.AsAh).toBeCloseTo(2000,5);
+  expect(before.oop.AsAh).toBeCloseTo(500,5);
   await dialogButton("关闭").click();
   await button("编辑双方范围").click();
   await pot.fill("12");
@@ -577,7 +799,7 @@ test("nine-max fifth bet and heads-up limp raise preserve actual totals and deci
   await joint.getByRole("button",{name:"锁定比例"}).click();
   await joint.getByRole("button",{name:"应用联合行动"}).click();
   const b=await download();
-  expect(b.oop.AsAh).toBeCloseTo(7200,4);
+  expect(b.oop.AsAh).toBeCloseTo(9500 * .90,4);
   const switchToLimp = async () => {
     await field("桌型").selectOption("hu");
     await field("行动线").selectOption("limp-reraise");
@@ -1042,14 +1264,18 @@ test("box and modifier selection, suit-filtered edits and combo budgets share on
  await b("重做").click();expect((await read()).oop).toEqual(next.oop);
  await b("撤销").click();
  await b(/^联合编辑 · BB/).click();
- const j=page.getByRole("dialog",{name:"联合行动"});
+ const j=page.getByRole("dialog",{name:"联合行动"}).locator("[data-dialog-page]");
  const field=(name:string)=>j.getByLabel(name,{exact:true});
  await expect(field("跟注组合数")).toHaveValue("450.84");
  await field("加注组合数").fill("132.6");
  await expect(field("联合加注目标 %")).toHaveValue("10");
  await field("联合行动 AA").click();
  await field("联合行动 AA").press("Shift+ArrowRight");
- await expect(j.locator("[data-marked]")).toHaveCount(2);
+ // The dialog keeps the scene matrix mounted while its joint editor is open.
+ const marked = j.locator("[data-marked]");
+ await expect(marked).toHaveCount(2);
+ await expect(marked.nth(0)).toHaveAttribute("aria-label", "联合行动 AA");
+ await expect(marked.nth(1)).toHaveAttribute("aria-label", "联合行动 AKs");
  await field("筛选花色").selectOption("h");
  await field("所选跟注 %").fill("25");
  await field("所选加注 %").fill("75");
@@ -1326,4 +1552,334 @@ test("line choices leave room for the native arrow in both languages", async ({ 
     }
     await scene.getByRole("button", { name: en ? "Close" : "关闭", exact: true }).click();
   }
+});
+
+test("HU comparison · published sizes, conditional rates, independent model and an untouched draft", async ({page},info)=>{
+  await page.setViewportSize({width:1366,height:850});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const btn=(name:string)=>page.getByRole("button",{name,exact:true});
+  await btn("启发式行动线示例").click();
+  const saved=()=>page.evaluate(key=>localStorage.getItem(key),pairKey());
+  await expect.poll(async()=>Boolean((await saved())?.includes("range-profile-demo"))).toBe(true);
+  const before=await saved();
+  await btn("HU 翻前对照").click();
+  const dialog=page.getByRole("dialog",{name:"HU 翻前对照"});
+  const actions=dialog.getByRole("group",{name:"选择矩阵动作"});
+  const grid=dialog.getByRole("group",{name:"169 类手牌"});
+  const table=dialog.getByRole("table");
+  await expect(grid.getByRole("button")).toHaveCount(169);
+  await expect(dialog.getByText(/2.5 bb 开池未收录/)).toBeVisible();
+  await expect(btn("定位当前草稿动作")).toBeDisabled();
+  await expect(actions.getByRole("button",{name:/开池至 2 /})).toContainText("13.55%");
+  await page.screenshot({path:info.outputPath("public-root.png")});
+  await grid.getByRole("button",{name:/^AKs /}).click();
+  await expect(dialog.getByText(/复算后最高 EV 动作改变/)).toBeVisible();
+  await grid.getByRole("button",{name:/^AA /}).click();
+  await btn("查看下一决策 →").click();
+  await expect(actions.getByRole("button",{name:/^跟注/})).toContainText("76.79%");
+  await actions.getByRole("button",{name:/3-bet · 6 /}).click();
+  await btn("查看下一决策 →").click();
+  await actions.getByRole("button",{name:/4-bet · 14 /}).click();
+  await btn("查看下一决策 →").click();
+  await expect(actions.getByRole("button")).toHaveCount(2);
+  await expect(dialog.getByText(/局部策略可能很不稳定/)).toBeVisible();
+  await expect(table.getByRole("row").nth(1)).toContainText("-6.000");
+  await dialog.getByText("来源、假设与误差").click();
+  await expect(dialog.getByText(/MIT · © 2026 ashen/)).toBeVisible();
+  await page.screenshot({path:info.outputPath("public-rare.png")});
+  await btn("50 bb").click();
+  await expect(dialog.getByText("50 bb 缺少公开表")).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await btn("查看 50 bb 单尺度模型").click();
+  await expect(dialog.getByText(/当前深度不同/)).toBeVisible();
+  await btn("100 bb").click();
+  await btn("定位当前草稿动作").click();
+  await expect(dialog.getByText(/当前 HU 草稿/)).toBeVisible();
+  await expect(dialog.locator("span").filter({hasText:/^动作频率\s*58%$/})).toBeVisible();
+  await expect(actions.getByRole("button",{name:/开池至 2.5/})).toContainText("58.73%");
+  await btn("查看下一决策 →").click();
+  await expect(table).toContainText("5.767");
+  await expect(dialog.getByText("36.4%",{exact:true})).toBeVisible();
+  const matched=dialog.getByText(/按共同牌类查看差异/);
+  await expect(matched).toContainText("72.69 个百分点");
+  await matched.click();
+  await expect(dialog.getByText("36.42%",{exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:/^42o ↓/}).click();
+  await expect(grid.getByRole("button",{name:/^42o /})).toHaveAttribute("aria-pressed","true");
+  await page.screenshot({path:info.outputPath("draft-vs-single.png")});
+  await grid.getByRole("button").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(grid.getByRole("button",{name:/^AKs /})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await saved()).toBe(before);
+  await btn("六人桌").click();
+  await expect(btn("HU 翻前对照")).toHaveCount(0);
+});
+
+test("HU comparison · English screen rejects corrupt assets, restores only the requested source",async({page},info)=>{
+  await page.setViewportSize({width:1000,height:720});
+  await page.goto("/solver/real/range-studio");
+  await page.locator(".product-language-select").selectOption("en");
+  const published=/\/published-100[^/]*\.json(?:\?.*)?$/;
+  await page.route(published,r=>r.fulfill({status:200,body:"{}"}));
+  await page.getByRole("button",{name:"HU preflop comparison",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"HU preflop comparison"});
+  const btn=(name:string)=>dialog.getByRole("button",{name,exact:true});
+  await expect(dialog.getByRole("alert")).toContainText("Missing or unverified");
+  await expect(dialog.getByRole("table")).toHaveCount(0);
+  await page.unroute(published);
+  await btn("Retry verification").click();
+  await expect(dialog.getByRole("table")).toBeVisible();
+  await btn("20 bb").click();
+  await expect(dialog.getByRole("group",{name:"Matrix action"})).toContainText("67.88%");
+  await btn("Single-size model").click();
+  await dialog.getByLabel("Single-size line").selectOption("2.5");
+  await btn("Compare heuristic example").click();
+  await btn("Next decision →").click();
+  await expect(dialog.getByRole("table")).toContainText("3-bet · 7");
+  await expect(dialog.getByText(/Heuristic example · Call/)).toBeVisible();
+  await page.screenshot({path:info.outputPath("english-20.png")});
+  const overflow=()=>dialog.evaluate(el=>[el,...el.querySelectorAll("table,[role=group],section")].filter(v=>v.scrollWidth>v.clientWidth+2).map(v=>v.tagName+":"+v.scrollWidth+"/"+v.clientWidth));
+  expect(await overflow()).toEqual([]);
+  await page.setViewportSize({width:760,height:780});
+  expect(await overflow()).toEqual([]);
+  await btn("Close HU comparison").click();
+});
+
+test("HU comparison · available from the solver library with no candidate package",async({page},info)=>{
+  await page.goto("/solver/real?new=1&library=1");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  await page.getByRole("tab",{name:/来源/}).click();
+  await page.getByRole("button",{name:"HU 翻前对照",exact:true}).click();
+  await expect(page.getByRole("table",{name:"逐手动作净收益"})).toBeVisible();
+  await page.screenshot({path:info.outputPath("library.png")});
+  const cells=page.getByRole("group",{name:"169 类手牌"}).getByRole("button");
+  await expect(cells).toHaveCount(169);
+  const clipped=()=>cells.evaluateAll(nodes=>nodes.filter(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.width<22||el.scrollWidth>el.clientWidth+1||[...el.children].some(c=>c.scrollWidth>c.clientWidth+1);
+  }).map(el=>el.textContent));
+  expect((await clipped()).length).toBe(0);
+  expect(await cells.evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).backgroundColor)).size)).toBeGreaterThan(5);
+  await page.getByRole("button",{name:"关闭 HU 对照"}).click();
+  await expect(page.getByRole("button",{name:/HU 翻前参考 V1/})).toBeVisible();
+});
+
+test("HU comparison · an absent local candidate stays unavailable after viewing the offline table", async({page},info)=>{
+  // Keep the real clean-install failure. On a workstation with this optional
+  // candidate installed, simulate only its absence, never the comparison data.
+  await page.route("**/api/analysis/call",async route=>{
+    if (route.request().postDataJSON()?.tool!=="real_preflop_query") return route.continue();
+    const response=await route.fetch();
+    const body=await response.json();
+    if(!body.ok)return route.fulfill({response});
+    return route.fulfill({json:{ok:false,code:"VALIDATION_ERROR",message:"未安装 HU 候选包",retryable:false}});
+  });
+  await page.goto("/solver/real?preflop=hu-v1");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const source=page.getByRole("combobox",{name:"翻前来源"});
+  await expect(source).toHaveValue("hu-v1");
+  const action=page.getByRole("button",{name:"HU 翻前对照",exact:true});
+  await expect(action).toBeVisible();
+  await page.screenshot({path:info.outputPath("missing-candidate.png")});
+  await expect(page.locator(".hu-main-matrix:visible")).toHaveCount(0);
+  await action.click();
+  const table=page.getByRole("table",{name:"逐手动作净收益"});
+  await expect(table).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(source).toHaveValue("hu-v1");
+  await expect(table).toHaveCount(0);
+  await expect(action).toBeVisible();
+});
+
+test("HU condensed · independent order, premium overrides and the fixed tail survive a real HU reopen",async({page},info)=>{
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const data=blankStudio();
+  data.ranges={open:{AsAh:10000,AdAc:5000,QsJh:6000},call:{},three:{},defend:{},four:{},last:{}};
+  const key=pairKey();
+  const b=(name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const stored=async()=>parseStudio(await page.evaluate(k=>localStorage.getItem(k)!,key));
+  const reset=async()=>{
+    await page.evaluate(({key,data,lastPairKey})=>{
+      localStorage.setItem(key,JSON.stringify(data));
+      localStorage.removeItem(lastPairKey);
+    },{key,data,lastPairKey});
+    await page.reload();
+    await expect(b("HU 翻前对照")).toBeVisible();
+  };
+  const tail=page.getByLabel("后段组合数",{exact:true});
+  const front=page.getByLabel("前段保留",{exact:true});
+  async function edit(slot:"call"|"three"){
+    const call=slot==="call";
+    await page.getByRole("complementary").getByRole("button",{name:call?/^BB 跟注 .*面对开池/:/^BB 3-bet/}).click();
+    await b("生成范围").click();
+    await b(call?"凝聚防守":"极化").click();
+  }
+  async function apply(slot:"call"|"three",linked=false){
+    await edit(slot);
+    if(slot==="call"){
+      await front.fill("5");
+      await tail.fill("310.12345");
+    }else await page.getByRole("spinbutton",{name:/目标覆盖率/}).fill("9.6");
+    await b(linked?"应用跟注与反击":/^应用到 BB/).click();
+    await expect.poll(async()=>Object.keys((await stored()).ranges[slot]).length).toBeGreaterThan(0);
+  }
+  await reset();
+  await apply("call");
+  await apply("three",true);
+  const forward=await stored();
+  expect(forward.pair).toBeUndefined();
+  expect(forward.ranges.call.AsAh).toBe(500);
+  expect(forward.ranges.open).toEqual(data.ranges.open);
+  expect(forward.automatic?.call?.call?.backCombos).toBe(310.12345);
+  await reset();
+  await apply("three");
+  await apply("call",true);
+  const reverse=await stored();
+  expect(reverse.ranges).toEqual(forward.ranges);
+  await page.reload();
+  await edit("call");
+  await expect(tail).toHaveValue("310.12345");
+  await front.fill("12.5");
+  await page.locator("[data-condensed] summary").first().click();
+  await page.getByLabel("AA 前段保留",{exact:true}).fill("2");
+  await expect(tail).toHaveValue("310.12345");
+  await page.screenshot({path:info.outputPath("hu-tail.png")});
+  await b("应用跟注与反击").click();
+  const after=await stored();
+  expect(after.ranges.call.AsAh).toBe(200);
+  expect(after.ranges.call.KsKh).toBe(1250);
+  for(const h of handClasses.filter(h=>!["AA","KK","QQ","AKs","AKo"].includes(h.label)))
+    for(const c of h.combos)expect(after.ranges.call[c]).toBe(forward.ranges.call[c]);
+  expect(after.ranges.open).toEqual(data.ranges.open);
+  await page.reload();
+  await edit("call");
+  await expect(tail).toHaveValue("310.12345");
+  await expect(front).toHaveValue("12.5");
+  expect((await stored()).ranges).toEqual(after.ranges);
+});
+
+test("HU comparison · a single-size study needs confirmation, keeps mixed weights and reopens in the real solver",async({page},info)=>{
+  const errors:string[]=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const key=pairKey();
+  const saved=()=>page.evaluate(k=>localStorage.getItem(k)!,key);
+  const stored=async()=>parseStudio(await saved());
+  const button=(name:string|RegExp)=>page.getByRole("button",{name,exact:true});
+  const open=button("HU 翻前对照");
+  const start=button("用单尺度模型填写空白草稿");
+  const accept=button("确认填入六个范围");
+  const single=button("单尺度模型");
+  const dialog=page.getByRole("dialog",{name:"HU 翻前对照"});
+  await expect(open).toBeVisible();
+  const before=await saved();
+  await open.click();
+  await expect(dialog.getByRole("table")).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await single.click();
+  await start.click();
+  await expect(accept).toBeVisible();
+  await dialog.getByRole("button",{name:"取消",exact:true}).click();
+  await expect(accept).toHaveCount(0);
+  expect(await saved()).toBe(before);
+  await start.click();
+  await dialog.getByLabel("单尺度行动线").selectOption("3");
+  await expect(accept).toHaveCount(0);
+  await dialog.getByLabel("单尺度行动线").selectOption("2.5");
+  await button("42o · 河牌反例").click();
+  const experiment=dialog.getByRole("region",{name:"42o 对照实验"});
+  await expect(experiment).toContainText("0.072 bb");
+  await expect(experiment).toContainText("-0.147 / -0.158 bb");
+  await experiment.getByText("查看配对估计与标准误").click();
+  await expect(experiment).toContainText("4096 牌面");
+  await page.screenshot({path:info.outputPath("42o-river.png")});
+  await button("50 bb").click();
+  await expect(dialog.getByRole("table")).toBeVisible();
+  await expect(button("42o · 河牌反例")).toHaveCount(0);
+  await button("100 bb").click();
+  await button("对照同尺度启发式示例").click();
+  await expect(start).toHaveCount(0);
+  await button("对照同尺度启发式示例").click();
+  await start.click();
+  await expect(dialog.getByText(/剩余份额包括弃牌和全下/)).toBeVisible();
+  await page.screenshot({path:info.outputPath("confirm-model.png")});
+  await accept.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async()=>(await stored()).reference).toContain("checkdown");
+  const generated=await stored();
+  expect(generated.sizes).toEqual({stack:"100",open:"2.5",three:"10",four:"24"});
+  expect(generated.pair).toBeUndefined();
+  expect(generated.automatic).toBeUndefined();
+  expect(generated.ranges.open["9s8d"]).toBeGreaterThan(3900);
+  expect(generated.ranges.open["9s8d"]).toBeLessThan(4000);
+  expect(generated.ranges.open["9s8d"]).toBe(generated.ranges.open["9c8h"]);
+  await button("撤销范围编辑").click();
+  await expect.poll(async()=>(await stored()).ranges).toEqual(parseStudio(before).ranges);
+  expect((await stored()).reference).toBeUndefined();
+  expect((await stored()).sizes).toEqual(generated.sizes);
+  await button("重做范围编辑").click();
+  await expect.poll(async()=>(await stored()).ranges).toEqual(generated.ranges);
+  await page.reload();
+  const rail=page.getByRole("complementary");
+  for(const name of [/^BB 3-bet/,/^SB 4-bet/,/^BB 跟注 .*面对 4-bet/])
+    await rail.getByRole("button",{name}).click({timeout:8000});
+  await open.click();
+  await single.click();
+  await expect(start).toHaveCount(0);
+  await button("定位当前草稿动作").click();
+  await expect(dialog.getByText(/按共同牌类查看差异/)).toContainText("0.00 个百分点");
+  await expect(dialog.getByText("与对照一致",{exact:false})).toBeVisible();
+  await expect(dialog.locator("span").filter({hasText:/^全牌覆盖\s*15\.109%$/})).toHaveCount(2);
+  await expect(dialog.locator("span").filter({hasText:/^节点动作频率\s*70\.66%$/})).toHaveCount(1);
+  await expect(dialog.locator("span").filter({hasText:/^仅按本席权重\s*69\.19%$/})).toHaveCount(1);
+  await page.screenshot({path:info.outputPath("copied-4bet.png")});
+  await page.keyboard.press("Escape");
+  await button(/^新建翻后研究/).click();
+  await expect(page.getByLabel("根底池 bb",{exact:true})).toHaveValue("48");
+  await button("从翻前行动线设置").click();
+  await expect(page.getByLabel("翻前行动线编辑",{exact:true})).toBeVisible();
+  await page.screenshot({path:info.outputPath("reopen-4bet.png")});
+  await open.click();
+  await single.click();
+  await expect(start).toHaveCount(0);
+  await button("定位当前草稿动作").click();
+  await expect(dialog.getByText(/按共同牌类查看差异/)).toContainText("0.00 个百分点");
+  await page.keyboard.press("Escape");
+  expect((await stored()).ranges).toEqual(generated.ranges);
+  expect(errors).toEqual([]);
+});
+
+test("HU comparison · mismatched prices and a concurrent edit cannot be overwritten",async({page})=>{
+  const key=pairKey();
+  const line=blankStudio();
+  line.ranges={open:{},call:{},three:{},defend:{},four:{},last:{}};
+  await page.addInitScript(({key,line,lastPairKey})=>{
+    if(!localStorage.getItem(key)) {
+      localStorage.setItem(key,JSON.stringify(line));
+      localStorage.removeItem(lastPairKey);
+    }
+  },{key,line,lastPairKey});
+  await page.goto("/ranges");
+  await page.locator(".product-language-select").selectOption("en");
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("HU preflop comparison").click();
+  await button("Single-size model").click();
+  await button("50 bb").click();
+  const start=button("Start an empty draft from this model");
+  await expect(page.getByText(/Entered amounts differ/)).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await button("100 bb").click();
+  await start.click();
+  line.ranges.open.AsAh=900;
+  const external=JSON.stringify(line);
+  await page.evaluate(({key,external})=>localStorage.setItem(key,external),{key,external});
+  await button("Confirm six ranges").click();
+  await expect(page.getByText(/The local draft changed/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBe(external);
 });

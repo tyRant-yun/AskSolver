@@ -28,7 +28,7 @@ async function call<T>(
 }
 async function finish(request: APIRequestContext) {
   const list = await call<HandSummary[]>(request, "game_list");
-  if (!list[0] || list[0].complete) return;
+  if (!list[0] || list[0].complete || list[0].stopped) return;
   let h = await call<HandView>(request, "game_get", { handId: list[0].id });
   for (let i = 0; !h.complete && i < 45; i++) {
     const a = h.legal.find((a) => a.kind === "check" || a.kind === "call")!;
@@ -203,12 +203,15 @@ test("6-max full hand: API/DOM references blocked until terminal, legal custom a
   request,
 }) => {
   await finish(request);
-  await page.goto("/play");
+  await page.goto("/play?table=6");
   await page.getByLabel("行动节奏", { exact: true }).selectOption("instant");
-  await page.getByLabel("桌型", { exact: true }).selectOption("6");
-  await page.getByRole("button", { name: /^(开始练习|下一手)$/ }).click();
+  await page.getByLabel("六人桌位置").selectOption("2");
+  await page.getByLabel("六人桌对手").selectOption("sixmax-reference/0.2");
+  await page
+    .getByRole("button", { name: /^(开始练习|下一手|新开一桌)$/ })
+    .click();
   await expect(
-    page.getByRole("button", { name: "标记疑问", exact: true }),
+    page.getByRole("button", { name: "标记复盘", exact: true }),
   ).toBeVisible();
   const list = await call<HandSummary[]>(request, "game_list");
   expect(list[0].players).toBe(6);
@@ -226,6 +229,8 @@ test("6-max full hand: API/DOM references blocked until terminal, legal custom a
   ).toBeVisible();
   await expect(page.getByLabel("OOP 输入范围", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "返回作答", exact: true }).click();
+  await page.getByRole("button", { name: "继续六人练习" }).click();
+  await expect(page.locator('[data-hero="true"] [data-suit]')).toHaveCount(2);
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     const size = await page.evaluate(() => ({
@@ -238,15 +243,21 @@ test("6-max full hand: API/DOM references blocked until terminal, legal custom a
     path: ".artifacts/first-round/screenshots/practice-mobile.png",
     fullPage: true,
   });
-  const input = page.getByLabel("下注/加注至 bb", { exact: true });
-  if (await input.isVisible()) {
-    await input.fill("0.01");
-    await page.getByRole("button", { name: "下注/加注", exact: true }).click();
-    await expect(page.getByRole("alert")).toContainText("金额不在合法范围");
+  const input = page.getByLabel("加注至 (bb)", { exact: true });
+  await input.fill("0.01");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('[data-action="raise"]')).toBeDisabled();
+  await input.fill("2.67");
+  await page.locator('[data-action="raise"]').click();
+  const review = page.getByRole("button", { name: "复盘本手", exact: true });
+  for (let i = 0; i < 45; i++) {
+    const next = page.locator(
+      '[data-action="call"]:enabled, [data-action="check"]:enabled',
+    );
+    await expect(next.or(review)).toBeVisible();
+    if (await review.isVisible()) break;
+    await next.click();
   }
-  await playHand(page);
-  await page.getByRole("button", { name: "复盘这手牌", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "手牌复盘", exact: true }),
-  ).toBeVisible();
+  await review.click();
+  await expect(page.getByLabel("逐步复盘", { exact: true })).toBeVisible();
 });

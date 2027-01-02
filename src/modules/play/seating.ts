@@ -1,6 +1,8 @@
 import { z } from "zod";
+export const sixmaxRing = ["SB", "BB", "UTG", "HJ", "CO", "BTN"] as const;
+export type SixmaxPosition = (typeof sixmaxRing)[number];
 export const positions = (players: number) =>
-  players === 2 ? ["BB", "BTN/SB"] : ["SB", "BB", "UTG", "HJ", "CO", "BTN"];
+  players === 2 ? ["BB", "BTN/SB"] : [...sixmaxRing];
 
 export const botIdSchema = z.enum([
   "baseline-heuristic/1",
@@ -60,6 +62,22 @@ export type Seating = z.infer<typeof seatingSchema>;
 export type SeatContext = Omit<Seating, "ruleToPhysical"> & {
   positions: string[];
 };
+/** Legacy hands have no seat permutation. A session must agree with its button. */
+export function sixmaxPositions(
+  session?: SeatContext,
+): SixmaxPosition[] | undefined {
+  if (session === undefined) return [...sixmaxRing];
+  if (
+    !session ||
+    !Array.isArray(session.positions) ||
+    session.positions.length !== 6
+  )
+    return;
+  const dealer = session.dealerSeat;
+  if (!Number.isInteger(dealer) || dealer < 0 || dealer >= 6) return;
+  const ring = sixmaxRing.map((_, seat) => sixmaxRing[(seat + 5 - dealer) % 6]);
+  if (ring.every((name, i) => session.positions[i] === name)) return ring;
+}
 export function seatContext(layout: Seating): SeatContext {
   const { ruleToPhysical, ...rest } = layout;
   const labels = positions(ruleToPhysical.length),

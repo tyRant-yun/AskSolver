@@ -24,13 +24,14 @@ import {
   weightedCombos,
 } from "./range-builder-model";
 import { prepareTuning } from "./studio-adjustment";
-import { profileAllocation, defaultSlowplayPct, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
+import { profileAllocation, condensedFront, defaultActionRates, slowplayFor, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
 import s from "./RangeInput.module.css";
 import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings";
-import type { ProfileShape, ReactionShape } from "./range-studio-profile";
+import type { AutomaticTarget, ProfileShape, ReactionShape } from "./range-studio-profile";
+import { backFromTotal, condensedBudget, totalPercent, type CondensedSource } from "./studio-condensed";
 type ProfileMode = ProfileShape | `reaction:${ReactionShape}`;
 const modeOf = (s:GeneratorSettings):ProfileMode|undefined => s.shape==="reaction" ? `reaction:${s.reactionShape??"polar"}` : s.shape==="linear"||s.shape==="polar"||s.shape==="condensed" ? s.shape : undefined;
-const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides};
+const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides,...(s.shape==="condensed" && {frontPct:s.frontPct,frontByHand:s.frontByHand})};
 const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
 type RangePreview = {
   next?: RangeWeights;
@@ -77,7 +78,7 @@ export function RangeInput({
     startFit?: boolean;
     showFitHelp: () => void;
     maximum: number;
-    profile?: { context: ProfileContext; parent: RangeWeights; capacity: RangeWeights; parentMass: number; readPreferences:(mode:ProfileMode)=>StudioProfilePreferences; savePreferences:(mode:ProfileMode,preferences:StudioProfilePreferences)=>void };
+    profile?: CondensedSource & { context: ProfileContext; applied?:AutomaticTarget; parentMass: number; readPreferences:(mode:ProfileMode)=>StudioProfilePreferences; savePreferences:(mode:ProfileMode,preferences:StudioProfilePreferences)=>void };
     split?: { combined: RangeWeights; apply: (split: ReactionSplit) => boolean };
     anchorPreview?: RangeWeights;
     mix?: {
@@ -133,11 +134,42 @@ export function RangeInput({
   }
   function withPreferences(next:GeneratorSettings):GeneratorSettings {
     const mode=modeOf(next);
+    const applied=studio?.profile?.applied;
+    if (mode==="condensed" && !next.continuing && next.relative && applied?.backCombos !== undefined)
+      return {...next,...applied,upper:String(applied.percent)};
     return mode ? { ...next, ...profile.readPreferences(mode) } : next;
   }
   const [settings, setSettings] = useState<GeneratorSettings>(() =>
     initialSettings(studio?.startFit),
   );
+  function enterProfile(next: GeneratorSettings): GeneratorSettings {
+    const value = withPreferences(next);
+    const context = profile.context;
+    const frontPct = condensedFront(value, context);
+    if (frontPct === undefined || value.backCombos !== undefined || !profile.parentMass)
+      return value;
+    const unopened = !currentMass && settings.shape === "linear" && settings.upper === "15"
+      && settings.relative === undefined && !settings.basis
+      && (context?.slot === "defend" || context?.slot === "last");
+    const reopening = settings.shape === "tune" && Number(settings.upper) === center;
+    if (!unopened && !reopening) return value;
+    try {
+      const b = condensedBudget(profile, {frontPct, frontByHand:value.frontByHand});
+      // Bound just the initial suggestion. Explicit targets and sibling conflicts
+      // always go through validation. A 15% deck default can exceed an entire 3-bet.
+      const backCombos = unopened
+        ? Math.min(b.maximumBack, Math.max(0,
+            profile.parentMass * defaultActionRates(context)[context.slot] / 100 - b.minimum))
+        // Recover unpinned calls directly, even when a tiny tail would round
+        // away if we subtracted the premium mass from a total.
+        : weightedCombos(Object.fromEntries(Object.keys(b.tail).map(c => [c, weights[c] ?? 0])));
+      const basis = unopened ? "parent" : value.basis;
+      return { ...value, basis, backCombos, relative:true,
+        upper:String(totalPercent(backCombos, b, basis === "parent" ? profile.parentMass : 1326)) };
+    } catch {
+      return value; // The regular preview exposes bad inputs and disables Apply.
+    }
+  }
   // This is a private, disposable checkpoint of the generator, not the
   // persisted seat/slot range. Every clip edit reads the same checkpoint.
   const [cropSource, setCropSource] = useState<{
@@ -239,7 +271,7 @@ export function RangeInput({
           return { issue: cropSource?.issue || tr("需要非空的继续范围作为来源", "A non-empty continuing range is required") };
         const input = { source: cropSource.weights, context: studio.profile.context,
           shape: settings.reactionShape ?? "polar", basis: settings.reactionBasis ?? "source",
-          percent: Number(upper), premiumSlowplayPct: settings.premiumSlowplay ?? defaultSlowplayPct,
+          percent: Number(upper), premiumSlowplayPct: settings.premiumSlowplay ?? slowplayFor(profile.context),
           reactionOverrides: settings.reactionOverrides, individualSlowplay: settings.individualSlowplay } as const;
         try {
           const reaction = allocateStudioReaction(input);
@@ -276,8 +308,15 @@ export function RangeInput({
           issue: "",
         };
       }
+      const frontPct = condensedFront(settings,profile.context);
+      const fixed = frontPct === undefined ? {} : {
+        frontPct, frontByHand:settings.frontByHand,
+        backCombos:settings.backCombos ?? backFromTotal(
+          Number(upper) * (settings.basis==="parent" ? profile.parentMass : 1326) / 100,
+          condensedBudget(profile, {frontPct,frontByHand:settings.frontByHand})),
+      };
       if (studio) {
-        const generated = studio.generate(settings);
+        const generated = studio.generate({...settings, frontPct:undefined, frontByHand:undefined, backCombos:undefined, ...fixed});
         const next = generated.next && !generated.linked && !(settings.continuing && studio.split)
           ? studio.constrain(generated.next) : generated.next;
         return { ...generated, next, issue: "" };
@@ -292,14 +331,16 @@ export function RangeInput({
       if (!Number.isFinite(Number(upper)) || Number(upper) > 100)
         throw Error(tr("目标覆盖率须在 0–100% 内", "Coverage must be between 0 and 100%"));
       const next = profileAllocation({
-        shape, context: undefined, overrides: settings.overrides, capacity: deck,
+        shape, ...fixed, context: undefined, overrides: settings.overrides, capacity: deck,
         basis: "deck", parentMass: allCombos.length, percent: Number(upper),
       }).weights;
       return { next, issue: "" };
     } catch (e) {
       return {
         next: undefined,
-        issue: e instanceof Error ? e.message : String(e),
+        issue: e instanceof Error && e.message === "profile-front-capacity" ? tr("总量和前段保留冲突，请调整覆盖率或前段比例", "Adjust total coverage or the fixed premium share")
+          : e instanceof Error && e.message === "profile-front-sibling" ? tr("手工加注已占用前段份额，请降低保留或调整兄弟动作", "Manual raises use this reach. Reduce the premium share or edit the sibling.")
+          : e instanceof Error ? e.message : String(e),
       };
     }
   }, [generating, settings, weights, studio, center, cropSource, tune]);
@@ -341,7 +382,7 @@ export function RangeInput({
       return;
     }
     const nextMode=modeOf(next), currentMode=modeOf(settings);
-    if(nextMode&&nextMode!==currentMode){setSettings(withPreferences({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?defaultSlowplayPct:undefined}));return;}
+    if(nextMode&&nextMode!==currentMode){setSettings(enterProfile({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?slowplayFor(profile.context):undefined}));return;}
     if(nextMode&&JSON.stringify(preferencesOf(next))!==JSON.stringify(preferencesOf(settings)))profile.savePreferences(nextMode,preferencesOf(next));
     setSettings(next);
   }
@@ -349,7 +390,7 @@ export function RangeInput({
     if (!studio?.split || !weightedCombos(studio.split.combined)) return;
     changeFocus(false);
     setCropSource({ weights: { ...studio.split.combined }, settings: initialSettings(), fromPreview: false });
-    setSettings(withPreferences({ shape: "reaction", upper: "0", lower: "0", reactionShape: "polar", reactionBasis: "source", reactionView: "call", premiumSlowplay: defaultSlowplayPct }));
+    setSettings(withPreferences({ shape: "reaction", upper: "0", lower: "0", reactionShape: "polar", reactionBasis: "source", reactionView: "call", premiumSlowplay: slowplayFor(profile.context) }));
     setGenerating(true);
     setMessage("");
   }
@@ -634,7 +675,7 @@ export function RangeInput({
           <div className={s.workspace}>
             <RangeBuilderMatrix
               mix={preview?.linked
-                ? { call: preview.linked.call, raise: preview.linked.raise, base: profile.parent }
+                ? { call: preview.linked.call, raise: preview.linked.raise, base: profile.parent, partial:true }
                 : generating || stroke ? undefined : studio?.mix}
               label={preview?.reaction ? settings.reactionView === "raise" ? tr("反击预览","Reaction preview") : tr("跟注预览","Call preview") : label}
               weights={visible}
@@ -676,7 +717,7 @@ export function RangeInput({
                 available={preview?.reaction ? Object.keys(preview.reaction.source).length : summary?.effectiveCount ?? 0}
                 onApply={() => {
                   if(settings.continuing&&settings.shape!=="reaction"&&studio?.split){
-                    changeSettings({shape:"reaction",upper:"0",lower:"0",reactionBasis:"source",reactionView:"call",premiumSlowplay:defaultSlowplayPct});
+                    changeSettings({shape:"reaction",upper:"0",lower:"0",reactionBasis:"source",reactionView:"call",premiumSlowplay:slowplayFor(profile.context)});
                     return;
                   }
                   if (preview?.reaction && !preview.issue && studio?.split) {

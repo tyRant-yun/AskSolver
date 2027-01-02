@@ -142,7 +142,12 @@ export function OfflineTurnWorkbenchSource({
   const deferred = availability === "deferred" || availability === "stored-deferred";
   // Preserve ordinary reader/job defaults. A repeated location with prior
   // metrics must not start a new evaluation if validation fails.
-  const automatic = !presentation?.proofTarget && !presentation?.previousValues;
+  // A proof applies only to its requested frame. A later manual action
+  // belongs to normal archive navigation. Never replay the proof or use
+  // the former seat's values to stand in for the new decision.
+  const [userPath, setUserPath] = useState<string>();
+  const exploring = userPath === pathKey && pathKey !== initialPath && !presentation?.finish;
+  const automatic = exploring || (!presentation?.proofTarget && !presentation?.previousValues);
   const state = useArchiveQuery(
     study,
     profile,
@@ -154,7 +159,7 @@ export function OfflineTurnWorkbenchSource({
     automatic || availability === "archived-ready",
     automatic || availability === "fixed-policy-ready",
     !presentation,
-    presentation?.previousValues,
+    exploring ? undefined : presentation?.previousValues,
     // The acknowledgement is for strategy only. After that commit, keep
     // validated local values visible without sending or recomputing them.
     deferred && !!presentation?.finish,
@@ -309,6 +314,7 @@ export function OfflineTurnWorkbenchSource({
   const visits = useArchivePosition(managed, rows, picked, initialVisit, labels.join(" → "));
   const selection = visits.selection;
   function revisit(path: string, seat: 0 | 1 | null = null) {
+    if (!presentation?.finish) setUserPath(path);
     setPathKey(path);
     setPlayer(seat);
     setSelection(undefined);

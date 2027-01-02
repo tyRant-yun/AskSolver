@@ -164,6 +164,7 @@ export function RangeScenarioSettings({
     if (f.line !== "custom") {
       p.sizes.stack = f.sizes.stack;
       p.slowplay = f.slowplay;
+      p.stagedSlowplay = f.stagedSlowplay;
       p.costs = f.costs;
       p.shape = f.shape;
       // Common raised paths share the user's positions and sizing.
@@ -223,6 +224,7 @@ export function RangeScenarioSettings({
         ...next,
         shape: f.shape,
         slowplay: f.slowplay,
+        stagedSlowplay: f.stagedSlowplay,
         costs: f.costs,
         targets: f.targets,
       });
@@ -464,12 +466,21 @@ export function RangeScenarioSettings({
               </select>
             </label>
             {(!limp || line === "limp-reraise") && (
-              <Numeric
-                title={tr("强牌慢打下限", "Slowplay floor")}
-                unit="%"
-                value={f.slowplay}
-                set={(slowplay) => change({ ...f, slowplay })}
-              />
+              <>
+                <label>
+                  <input type="checkbox" checked={!!f.stagedSlowplay}
+                    onChange={e=>change({...f,stagedSlowplay:e.target.checked?true:undefined,
+                      slowplay:e.target.checked?"5":f.slowplay})} />
+                  {tr("分节点慢打下限 · 面对开池 5%、3-bet 12%、4-bet 18%（启发式）",
+                    "Slowplay floors vs open 5%, 3-bet 12%, 4-bet 18% (heuristic)")}
+                </label>
+                {!f.stagedSlowplay && <Numeric
+                  title={tr("强牌慢打下限", "Slowplay floor")}
+                  unit="%"
+                  value={f.slowplay}
+                  set={(slowplay) => change({ ...f, slowplay })}
+                />}
+              </>
             )}
           </div>
           {Object.keys(f.styles??{}).length>0 && <div className={styles.callout}>

@@ -20,12 +20,14 @@ import {
   FixedTablePolicyEngine,
   HeadsUpPolicyEngine,
   PolicyRegistry,
+  type DecisionResult,
   type PolicyAction,
   type PolicyEngine,
   type LegalAction,
 } from "../../engines/policy-core/index.ts";
 import {
   policyContext,
+  noSixmaxReference,
   policyReason,
   localizeRange,
   type HeroReferenceOptions,
@@ -185,16 +187,17 @@ export class StrategyService {
     options: HeroReferenceOptions,
     frozen?: string | null,
   ): HeroReferenceRange {
-    this.refreshPolicy();
-    if (frozen === null)
+    if (frozen === null || !Number.isInteger(input.snapshot.hero))
       return {
         status: "unavailable",
         approximate: false,
         adjustments: [],
         path: [],
-        reason: "此报告没有匹配的固定标准来源。",
+        reason: frozen === null ? "此报告没有匹配的固定标准来源。" : "缺少本人座位。",
       };
     const context = policyContext(input);
+    if (context.players === 6) return noSixmaxReference(context);
+    this.refreshPolicy();
     if (frozen) context.sourceHash = frozen;
     return localizeRange(this.policy.range(context, options));
   }
@@ -202,10 +205,13 @@ export class StrategyService {
     input: ReviewInput,
     unitRandom: number,
     legal: readonly LegalAction[],
-  ) {
+  ): DecisionResult {
+    const context = policyContext(input);
+    if (context.players === 6)
+      return { status: "unavailable", reason: noSixmaxReference(context).reason };
     this.refreshPolicy();
     return this.policy.decide(
-      policyContext(input),
+      context,
       input.snapshot.heroCards,
       unitRandom,
       legal,
@@ -216,8 +222,9 @@ export class StrategyService {
     return {
       engineId: this.policy.id,
       handId,
-      nodes: inputs.map((input) => {
+      nodes: inputs.flatMap((input) => {
         const context = policyContext(input);
+        if (context.players === 6) return [];
         const actual: PolicyAction = {
           position: context.position,
           kind: input.chosen.kind,
@@ -269,9 +276,10 @@ export class StrategyService {
     input: ReviewInput,
     frozen?: string | null,
   ): Partial<ReviewNode> | undefined {
-    this.refreshPolicy();
     if (frozen === null) return;
     const context = policyContext(input);
+    if (context.players !== 2) return;
+    this.refreshPolicy();
     if (frozen) context.sourceHash = frozen;
     const actual: PolicyAction = {
       position: context.position,

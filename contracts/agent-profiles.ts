@@ -17,6 +17,7 @@ export const profileList = z.strictObject({
       endpoint: agentConfig.shape.endpoint,
       reasoning: agentConfig.shape.reasoning,
       researchBudget: agentConfig.shape.researchBudget,
+      researchMode: agentConfig.shape.researchMode,
       maxOutputTokens: agentConfig.shape.maxOutputTokens,
       maxModelRequests: agentConfig.shape.maxModelRequests,
       maxToolRounds: agentConfig.shape.maxToolRounds,

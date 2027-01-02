@@ -15,6 +15,8 @@ import {
   primaryPresentationIndex,
 } from "./AgentPresentation";
 import type { Focus } from "./research-focus";
+import { validLesson, lessonProjection, sameLessonPosition } from "../../../contracts/research-lesson";
+import { LessonPanel } from "./lesson/LessonPanel";
 import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import type { Display } from "./agent-client";
 import { CoachGroupEvidence } from "./CoachGroupEvidence";
@@ -88,6 +90,11 @@ export function AgentResult({
       </div>
     </details>
   );
+  const lesson = outcome?.lesson;
+  const inline = lesson && !noChart(question ?? "") && validLesson(lesson,outcome?.trace) && (
+    <LessonPanel key={lesson.turn} snapshot={lessonProjection(lesson)}
+      stale={!sameLessonPosition(lesson.focus,focus)}/>
+  );
   const visuals = outcome?.visuals ?? [];
   const rich =
     !error &&
@@ -109,12 +116,12 @@ export function AgentResult({
       focus={focus} display={display} disabled={disabled}/>
   ));
   const hasSheet = visuals.some(v => "contributions" in v && v.contributions);
-  const proseFirst = rich || groupCards.length > 0 || hasSheet;
+  const proseFirst = rich || inline || groupCards.length > 0 || hasSheet;
   const hasVisuals = visuals.length > 0 || groupCards.length>0;
   const { lead, rest } =
-    (hasVisuals || rich) && !error
+    (hasVisuals || rich || inline) && !error
       ? proseFirst || text.trim().length <= 500
-        ? splitAnswerForPresentation(text)
+        ? splitAnswerForPresentation(text, (primary >= 0 || !!inline) && !hasSheet)
         : splitAnswerLead(text)
       : { lead: "", rest: text };
   const short = !lead && text.trim().length <= 320;
@@ -180,13 +187,45 @@ export function AgentResult({
       <AgentCopy label="回答" read={() => answerCopyText(copyRoot.current)} />
     </div>
   );
+  if (lesson?.layout==="guided" && inline) {
+    // Keep the answer, evidence at question time, and optional live source
+    // separate. Changing a chart tab must not change the user's workbench.
+    const intro=splitAnswerLead(text);
+    const first=lead||intro.lead||text;
+    const detail=lead?rest:intro.rest;
+    return (
+      <div ref={copyRoot} className="rl-agent-result rl-guided-answer">
+        {copy}
+        {answerBlock(first, true)}
+        {notice}
+        {inline}
+        {first!==text && detail.trim() && answerBlock(detail)}
+        {(rich || hasVisuals) && (
+          <details className="rl-answer-support">
+            <summary>{aiUi("核对策略与数据")}</summary>
+            {evCheck}
+            {rich && outcome.trace ? (
+              <>
+                <AgentPresentation p={rich} trace={outcome.trace} visuals={visuals} part="primary" {...controls}/>
+                <AgentPresentation p={rich} trace={outcome.trace} visuals={visuals} part="support" {...controls}/>
+              </>
+            ) : evidence}
+            {groupCards}
+          </details>
+        )}
+        {sources}
+      </div>
+    );
+  }
   if (!hasVisuals && !rich)
     return (
       <div ref={copyRoot} className="rl-agent-result">
         {copy}
         {!afterLead && notice}
-        {answerBlock(text, true)}
+        {answerBlock(lead || text, true)}
         {afterLead && notice}
+        {inline}
+        {lead && rest.trim() && answerBlock(rest)}
         {sources}
       </div>
     );
@@ -246,6 +285,7 @@ export function AgentResult({
           </div>
         )}
         {groupCards}
+        {inline}
         {sources}
       </div>
     );
@@ -274,6 +314,7 @@ export function AgentResult({
         </div>
       )}
       {groupCards}
+      {inline}
       {sources}
     </div>
   );

@@ -184,10 +184,14 @@ export function researchService(
           const focus = local.focus;
           const revision = local.revision;
           const verify = local.verifyEvDisplay && attemptScope(local) && local.signal;
-          const result = await evidence(focus, verify ? { signal: verify } : undefined);
+          const metadata = local.workflowMetadata===true && !!attemptScope(local);
+          const result = await evidence(focus, verify ? { signal: verify } : undefined, metadata);
           if (focus !== local.focus || revision !== local.revision)
             throw problem("VIEW_UNAVAILABLE", "当前画面已切换");
-          return { focus, revision, ...result };
+          const row=result.facts.combo;
+          const displayed = metadata && row && !row.blocked && focus.combo &&
+            studies.displayedReady?.(focus.studyId,result.node,focus.seat,row);
+          return { focus, revision, ...result, ...(displayed?{selectedValuesDisplayed:true}:{}) };
         }
         return context.current(evidence);
       case "node.inspect": {
@@ -411,7 +415,8 @@ export function researchService(
           local?.guardRead?.();
           if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Action response must use the authenticated current parent position.");
         };
-        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead);
+        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead,
+          local?.removalProof===true && !!attemptScope(local));
       }
       case "range.equity": {
         const q=parse(tool),focus=local?.focus,revision=local?.revision;
@@ -518,10 +523,16 @@ export function researchService(
             (r) => r.combo === q.combo || r.combo === rev,
           );
           if (!row) throw problem("COMBO_NOT_FOUND", "该范围没有此组合");
+          const focus=local?.focus;
+          const visible=local?.displayedEvOnly && q.includeValues===false && focus?.combo &&
+            focus.studyId===q.studyId && q.seat===focus.seat && hash(focus.path)===hash(q.path) &&
+            (focus.combo===q.combo || focus.combo===rev) && node.actor===q.seat
+              ? studies.displayedEv?.(q.studyId,q.path,q.seat,q.combo) : undefined;
           return {
             node,
             seat: q.seat,
             ...row,
+            ...(visible?{displayedActions:visible}:{}),
             cardFacts: comboCardFacts(node, q.seat, row, node.valueStatus),
             comboMetricFacts: comboMetricsEvidence(node, q.seat, row, node.lockReference.encoding),
             evidence: { ...node.evidence, combo: row.combo },

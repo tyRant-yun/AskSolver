@@ -1,6 +1,7 @@
 import { contestablePot } from "./practice-price";
 import { handClasses } from "../study/domain";
 import type { HandView, GameAction } from "./domain";
+import type { SixmaxPosition } from "./seating";
 import {
   botPostflopConfiguration,
   localHeroPlayer,
@@ -13,11 +14,18 @@ export type HeroReferenceRange = {
   status: "available" | "unavailable";
   weights?: Record<string, number>;
   actualDepthBb?: number;
-  source?: { hash: string; name: string; depthBb: number };
+  source?: {
+    hash: string;
+    name: string;
+    depthBb: number;
+    /** Set only by a qualified six-seat cash practice provider. */
+    practice?: { players: 6; purpose: "cash-practice"; weightUnit: "combo-reach" };
+  };
+  heroPosition?: SixmaxPosition;
   approximate: boolean;
   adjustments: string[];
   path: {
-    position: "BB" | "BTN/SB";
+    position: "BB" | "BTN/SB" | SixmaxPosition;
     kind: "fold" | "check" | "call" | "raise";
     amount?: number;
   }[];

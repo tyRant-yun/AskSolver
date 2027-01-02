@@ -204,7 +204,7 @@ export function splitAnswerLead(text: string): { lead: string; rest: string } {
 // With an explicit opening heading, keep its whole section before the first
 // selected figure. Keep a compact explanation together, including its takeaway.
 // Without a safe block boundary, let the full answer precede the figure.
-export function splitAnswerForPresentation(text: string): {
+export function splitAnswerForPresentation(text: string, inlineEvidence = false): {
   lead: string;
   rest: string;
 } {
@@ -221,6 +221,14 @@ export function splitAnswerForPresentation(text: string): {
     } else if (tokens[first].type === "paragraph") {
       end = first + 1;
       let size = tokens[first].raw.length;
+      // For a verified primary card, anchor the data after one complete thought.
+      // Keep lists, tables, definitions and introductions together as before.
+      if (
+        inlineEvidence && size <= 220 &&
+        /[。！？.!?](?:\*\*)?\s*$/.test(tokens[first].raw) &&
+        tokens.filter(t => t.type === "paragraph").length >= 3 &&
+        tokens.every(t => t.type === "paragraph" || t.type === "space")
+      ) return splitAnswerLead(text);
       for (let i = end; i < tokens.length; i++) {
         size += tokens[i].raw.length;
         if (size > 500) break;

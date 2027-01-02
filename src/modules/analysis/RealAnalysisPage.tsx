@@ -20,6 +20,7 @@ import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import type { StudioRangeSetup } from "./RangeStudio";
+import { HuReferenceButton } from "./HuReference";
 import { PreflopStudy } from "./PreflopStudy";
 import {
   preflopStudySource,
@@ -59,6 +60,7 @@ import {
   type PracticeOrigin,
 } from "./study-library";
 import { practiceReplayUrl, practiceSeed } from "./practice-origin";
+import { sixmaxUrl } from "../play/sixmax-practice";
 import { PracticeOriginStrip } from "./PracticeOriginStrip";
 import {
   usesNativeFile,
@@ -2206,6 +2208,13 @@ function ResearchPage() {
     replaceStudyLocation(null, "", "/solver/real?new=1");
   }
   const isPracticeOrigin = directPractice.current || !!linkedPractice;
+  const sixPlayerSource = practiceSource?.snapshot.players === 6;
+  const tableLabel =
+    sixPlayerSource ||
+    (phase === "postflop" &&
+      readPreflopTableContext(draft.preflopTableContext)?.table === "6max")
+      ? studyText("nav6MaxHeadsUpPostflop")
+      : "HU";
   const practiceBack = practiceSource
     ? practiceReplayUrl(practiceSource.handId, practiceSource.sequence)
     : "/play";
@@ -2476,13 +2485,7 @@ function ResearchPage() {
           </div>
           <header className="hu-compact-bar" aria-label={studyText("navHUStudyTools")}>
             <div className="hu-compact-identity">
-              <b>
-                {phase === "postflop" &&
-                readPreflopTableContext(draft.preflopTableContext)?.table ===
-                  "6max"
-                  ? studyText("nav6MaxHeadsUpPostflop")
-                  : "HU"}
-              </b>
+              <b>{tableLabel}</b>
               <span
                 title={
                   phase === "preflop"
@@ -2568,6 +2571,7 @@ function ResearchPage() {
       ) : (
         <>
           <StudyToolbar
+            tableLabel={tableLabel}
             configuring={fixedEditor}
             canArchive={false}
             tools={fixedEditor && <div className="hu-nav-controls">
@@ -2617,6 +2621,7 @@ function ResearchPage() {
             {practiceSource && !research && !isPracticeOrigin && (
               <a
                 href={
+                  sixPlayerSource ? sixmaxUrl(practiceSource.handId, practiceSource.sequence) :
                   "/hands?hand=" +
                   encodeURIComponent(practiceSource.handId) +
                   "&decision=" +
@@ -2728,7 +2733,7 @@ function ResearchPage() {
           }}
           sources={
             <>
-              {" "}
+              <HuReferenceButton />
               {(
                 [
                   ["hu-v1", "HU 翻前参考 V1"],
@@ -2983,7 +2988,9 @@ function ResearchPage() {
         )}
         {practiceSource && !research && !isPracticeOrigin && (
           <p className={s.warning}>
-            旧入口未固定报告版本；返回原手后可从指定报告重新进入。
+            {sixPlayerSource
+              ? studyText("sixPlayerLocalStudy")
+              : "旧入口未固定报告版本；返回原手后可从指定报告重新进入。"}
           </p>
         )}
         {isPracticeOrigin && practiceError && (

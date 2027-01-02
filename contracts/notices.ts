@@ -5,6 +5,8 @@ import { noticeTopic } from "./notice-audience.ts";
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
 const integer = z.number().int().min(1).max(999_999_999);
 const time = z.iso.datetime({ precision: 0 });
+export const defaultNoticeValidityDays = 180;
+export const maxNoticeValidityDays = 365;
 export const officialNoticeUrl =
   "https://tyrant-yun.github.io/AskSolver/notices/v1/feed.json";
 export const noticeDigest = z.string().regex(/^[a-f0-9]{64}$/);

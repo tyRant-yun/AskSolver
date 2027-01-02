@@ -19,7 +19,7 @@ test("actual desktop HTTP route persists signed notice reads across service rest
   const genesisWire=signEnvelope(baseFeed,"fixture",privatePem,keys).wire;
   const payloadDigest=(wire:string)=>createHash("sha256").update(Buffer.from(JSON.parse(wire).payload,"base64")).digest("hex");
   const genesisDigest=payloadDigest(genesisWire);
-  let feed:NoticeFeed={...baseFeed,generation:2,issuedAt:stamp(now-1000),notices:[{id:"route-fixture",revision:1,category:"product",severity:"important",status:"active",platforms:["win32"],channels:["stable"],minVersion:"0.3.8",maxVersion:"0.3.8",publishedAt:stamp(now-1000),expiresAt:stamp(now+60000),text:{en:{title:"Route fixture",summary:"Verified notice"},"zh-CN":{title:"通知样例",summary:"验证公告"}}}],publication:{audience:officialNoticeUrl,genesisDigest,previousDigest:genesisDigest,lifetimeIds:["route-fixture"]}};
+  let feed:NoticeFeed={...baseFeed,generation:2,issuedAt:stamp(now-1000),validUntil:stamp(now-1000+180*86400000),notices:[{id:"route-fixture",revision:1,category:"product",severity:"important",status:"active",platforms:["win32"],channels:["stable"],minVersion:"0.3.8",maxVersion:"0.3.8",publishedAt:stamp(now-1000),expiresAt:stamp(now+60000),text:{en:{title:"Route fixture",summary:"Verified notice"},"zh-CN":{title:"通知样例",summary:"验证公告"}}}],publication:{audience:officialNoticeUrl,genesisDigest,previousDigest:genesisDigest,lifetimeIds:["route-fixture"]}};
   let wire=signEnvelope(feed,"fixture",privatePem,keys).wire, pulls=0;
   const fixture=createServer((req,res)=>{assert.equal(req.url,"/feed");pulls++;res.setHeader("Content-Type","application/json");res.end(wire);});
   await new Promise<void>(r=>fixture.listen(0,"127.0.0.1",r));

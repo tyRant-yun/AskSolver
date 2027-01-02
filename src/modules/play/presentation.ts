@@ -39,16 +39,21 @@ export function frameDelay(
             : 650;
   return speed === "fast" ? Math.round(base * 0.3) : base;
 }
-export function usePlayback(onError: (message: string) => void) {
+export function usePlayback(
+  onError: (message: string) => void,
+  initialSpeed: PlaybackSpeed = "comfort",
+) {
   const [frame, setFrame] = useState<PublicFrame>(),
     [thinking, setThinking] = useState<number>(),
     [playing, setPlaying] = useState(false);
   const [speed, setSpeedState] = useState<PlaybackSpeed>(() => {
     try {
       const v = localStorage.getItem("riverline-play-speed");
-      return v === "fast" || v === "instant" ? v : "comfort";
+      return v === "fast" || v === "instant" || v === "comfort"
+        ? v
+        : initialSpeed;
     } catch {
-      return "comfort";
+      return initialSpeed;
     }
   });
   const clock = useRef(new PlaybackClock()),

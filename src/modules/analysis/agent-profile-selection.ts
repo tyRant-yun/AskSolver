@@ -9,6 +9,7 @@ export function agentConfigFromSavedProfile(item:ProfileList["items"][number]):A
     researchBudget:item.researchBudget,maxOutputTokens:item.maxOutputTokens,maxModelRequests:item.maxModelRequests,
     maxToolRounds:item.maxToolRounds,key:"",
     ...(item.compatibleStream&&{compatibleStream:item.compatibleStream}),
+    ...(item.researchMode && {researchMode:item.researchMode}),
     ...(item.prices&&{prices:item.prices}),
   };
 }

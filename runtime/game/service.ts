@@ -12,6 +12,11 @@ import {
   huPracticalId,
 } from "../../src/modules/play/seating.ts";
 import { referenceIdentity } from "../bots/hu-reference-package.ts";
+import { sixmaxId } from "../bots/sixmax-package.ts";
+import {
+  sixmaxStudyBlock,
+  sixmaxStudyNotice,
+} from "../../src/modules/play/sixmax-practice.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -226,8 +231,9 @@ export class GameService {
     this.practical?.close();
     this.practice.close();
     this.rules.close();
-    this.providers.close();
+    const stopped = this.providers.close();
     this.db.close();
+    return stopped;
   }
   restricted() {
     if (this.drills.activeId()) return true;
@@ -488,12 +494,14 @@ export class GameService {
   async reviewInputs(
     handId: string,
     actorMode: "hero" | "bot" | "all" = "hero",
+    onlySequence?: number,
   ): Promise<ReviewInput[]> {
     const hand = this.get(handId);
     demand(hand.state.complete, "完成本手后生成报告", "INFORMATION_RESTRICTED");
     demand(!hand.practice, "指定局面请使用逐手练习复盘", "UNSUPPORTED_INPUT");
     const result: ReviewInput[] = [];
     for (let sequence = 0; sequence < hand.actions.length; sequence++) {
+      if (onlySequence !== undefined && sequence !== onlySequence) continue;
       if (
         actorMode !== "all" &&
         (hand.actions[sequence].actor === hand.hero) !== (actorMode === "hero")
@@ -554,7 +562,51 @@ export class GameService {
       .prepare("SELECT document FROM studies WHERE id=?")
       .get(id) as { document: string } | undefined;
     demand(row, "找不到研究来源", "NOT_FOUND");
-    return JSON.parse(row!.document);
+    const source = JSON.parse(row!.document) as ResearchSource;
+    // Older studies may count the survivors at the decision, not the street
+    // root. Keep their notes while refusing a three-seat path in a HU model.
+    if (source.snapshot.players === 6) {
+      const block = sixmaxStudyBlock(source.snapshot);
+      if (block) {
+        source.eligible = false;
+        source.reason = sixmaxStudyNotice(block, false);
+        delete source.root;
+      }
+    }
+    return source;
+  }
+  private async rebuildStudyRoot(hand: Hand, source: ResearchSource) {
+    const { snapshot, sequence } = source;
+    delete source.root;
+    if (snapshot.players === 6) {
+      const block = sixmaxStudyBlock(snapshot);
+      source.eligible = !block;
+      source.reason = sixmaxStudyNotice(block, false);
+    } else {
+      source.eligible =
+        [3, 4, 5].includes(snapshot.board.length) &&
+        snapshot.active.filter(Boolean).length === 2;
+    }
+    if (!source.eligible) return;
+    let start = sequence;
+    while (start > 0 && hand.state.events[start - 1].street === snapshot.street)
+      start--;
+    const root = await this.replay(hand, hand.actions.slice(0, start));
+    if (hand.players === 6 && root.active.filter(Boolean).length !== 2) {
+      source.eligible = false;
+      source.reason = sixmaxStudyNotice("multiway-root", false);
+      return;
+    }
+    source.root = {
+      heroPlayer: root.actor === hand.actions[sequence].actor ? 0 : 1,
+      board: root.board,
+      pot: root.pot,
+      stack: Math.min(...root.stacks.filter((_, i) => root.active[i])),
+      path: hand.actions.slice(start, sequence).map((a) => ({
+        ...a,
+        actor: hand.seating?.ruleToPhysical[a.actor] ?? a.actor,
+      })),
+    };
   }
   private save(hand: Hand) {
     this.db
@@ -1437,6 +1489,9 @@ export class GameService {
           this.catalog().some((b) => b.id === seating.botId && b.available),
           "对手发行包或运行环境不可用，请检查固定Bot包和Python环境",
         );
+        // Overlap Python imports only. No cards or actions are sent before
+        // the selected worker has passed its package and handshake checks.
+        if (seating.botId === sixmaxId) this.rules.warmStandard();
         if (
           ![huSolverPreviewId, huPracticalId].includes(
             seating.botId as typeof huSolverPreviewId,
@@ -1597,7 +1652,7 @@ export class GameService {
             !hand.state.complete &&
             !hand.stopped &&
             (hand.players === 6 || !!hand.sng),
-          "只能归档最近一手不再支持的未完成旧牌局",
+          "只能归档最近一手未完成的六人桌或旧 SNG",
         );
         demand(
           hand.revision === arg.handRevision,
@@ -1685,6 +1740,10 @@ export class GameService {
               "金额不在合法范围内",
             );
           else demand(arg.amount === undefined, "此行动不需要下注额");
+          // A resumed hand must keep its original opponent. Validate before
+          // applying the hero's action, including direct API / MCP submissions.
+          if (hand.seating?.botId === sixmaxId)
+            await this.providers.warm(sixmaxId);
           if (hand.seating?.botId === huPracticalId) {
             const { observation, session } = this.practicalState(hand);
             this.practical!.observe(
@@ -1761,36 +1820,10 @@ export class GameService {
                 sequence: seq,
                 handHash: hash([hand.deck, hand.actions]),
                 snapshot,
-                eligible:
-                  [3, 4, 5].includes(state.board.length) &&
-                  state.active.filter(Boolean).length === 2,
+                eligible: false,
                 reason:
                   "当前可计算两人翻牌、转牌或河牌的受限局部模型；范围来源和行动覆盖以固定解为准，其余节点可保存研究笔记。",
               };
-            if (source.eligible) {
-              let start = seq;
-              while (
-                start > 0 &&
-                hand.state.events[start - 1].street === state.street
-              )
-                start--;
-              const root = await this.replay(
-                hand,
-                hand.actions.slice(0, start),
-              );
-              source.root = {
-                heroPlayer: root.actor === hand.actions[seq].actor ? 0 : 1,
-                board: root.board,
-                pot: root.pot,
-                stack: Math.min(
-                  ...root.stacks.filter((_, i) => root.active[i]),
-                ),
-                path: hand.actions.slice(start, seq).map((a) => ({
-                  ...a,
-                  actor: hand.seating?.ruleToPhysical[a.actor] ?? a.actor,
-                })),
-              };
-            }
             const existing = this.db
               .prepare("SELECT document FROM studies WHERE id=?")
               .get(id) as { document: string } | undefined;
@@ -1801,6 +1834,7 @@ export class GameService {
               ? { ...JSON.parse(existing.document), ...source }
               : source;
             saveSource = result as ResearchSource;
+            await this.rebuildStudyRoot(hand, saveSource);
           }
         }
       } else if (name === "game_study_get") {
@@ -2195,7 +2229,8 @@ export class GameService {
             hand.marks.every(
               (n) =>
                 hand.actions[n]?.actor === hand.hero ||
-                (hand.practice &&
+                ((hand.practice ||
+                  (hand.legacyArchived && hand.players === 6)) &&
                   hand.stopped &&
                   n === hand.actions.length &&
                   hand.state.actor === hand.hero),
@@ -2265,32 +2300,7 @@ export class GameService {
             "研究快照不是原始行动前信息",
           );
           // Recreate the research origin using the rule replay rather than trusting imported model metadata.
-          source.eligible =
-            [3, 4, 5].includes(prior.board.length) &&
-            prior.active.filter(Boolean).length === 2;
-          if (source.eligible) {
-            let start = source.sequence;
-            while (
-              start > 0 &&
-              hand!.state.events[start - 1].street === prior.street
-            )
-              start--;
-            const root = await this.replay(
-              hand!,
-              hand!.actions.slice(0, start),
-            );
-            source.root = {
-              heroPlayer:
-                root.actor === hand!.actions[source.sequence].actor ? 0 : 1,
-              board: root.board,
-              pot: root.pot,
-              stack: Math.min(...root.stacks.filter((_, i) => root.active[i])),
-              path: hand!.actions.slice(start, source.sequence).map((a) => ({
-                ...a,
-                actor: hand!.seating?.ruleToPhysical[a.actor] ?? a.actor,
-              })),
-            };
-          } else delete source.root;
+          await this.rebuildStudyRoot(hand!, source);
           delete source.caseRef; // Analysis is a separate backup, never silently bind a local similarly named case.
           const exists = this.db
             .prepare("SELECT id FROM studies WHERE id=?")

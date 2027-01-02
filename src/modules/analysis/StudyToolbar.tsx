@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import s from "./StudyToolbar.module.css";
 export function StudyToolbar({
   name,
+  tableLabel = "HU",
   phase,
   onLibrary,
   onConfig,
@@ -16,6 +17,7 @@ export function StudyToolbar({
   tools,
 }: {
   name: string;
+  tableLabel?: string;
   phase: "preflop" | "postflop";
   onLibrary: () => void;
   onConfig: () => void;
@@ -55,7 +57,7 @@ export function StudyToolbar({
         {tools}
         <header className="hu-compact-bar" aria-label={t("spotTools")}>
           <div className="hu-compact-identity">
-            <b>HU</b>
+            <b>{tableLabel}</b>
             <span title={title}>{title}</span>
           </div>
           <div className="hu-compact-actions">{actions}</div>

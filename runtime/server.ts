@@ -9,6 +9,7 @@ import { noticePath, releaseVersion, type LocalNotice } from "../contracts/notic
 import productPackage from "../package.json";
 import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
+import { localInstance } from "./research/local-harness.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
 import { readOpponentReceipt } from "./research/opponent-evidence.ts";
@@ -115,7 +116,7 @@ export function startRuntime(
   const evaluate=platform ? desktopRootTasks(platform,readRoot) : readRoot;
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
-  const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
+  const debugAgent = !options.toolAllowlist && !localInstance() && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
     researchService(studies,practice.allowed,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent,platform);
   if (research) practice.options.readExperiment = jobId => research.call("job.get", { jobId }, true);

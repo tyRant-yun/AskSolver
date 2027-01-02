@@ -398,3 +398,53 @@ test("production manual signing cannot jump revisions or rewrite original public
   const retimed=sign(active,g2,raw(3,[{...item(),revision:2,publishedAt:time(1000)}],1000),now+1000);
   assert.throws(()=>reviewPublication(active,g2,retimed.wire,"prepare",now+1000),/preserve/);
 });
+
+test("long validity is bounded; legacy refresh and notice expiry stay independent", async () => {
+  const day = 86_400_000;
+  const draft = createNoticeDraft(active, g2, { kind: "refresh" }, now + 1000);
+  assert.equal(Date.parse(draft.validUntil) - Date.parse(draft.issuedAt), 180 * day);
+  assert.equal(draft.generation, 3);
+  const short = createNoticeDraft(active, g2, { kind: "refresh" }, now + 1000, 7);
+  assert.equal(Date.parse(short.validUntil) - Date.parse(short.issuedAt), 7 * day);
+  const max = createNoticeDraft(active, g2, { kind: "refresh" }, now + 1000, 365);
+  const signed = sign(active, g2, max, now + 1000);
+  assert.equal(verifyNoticeWire(signed.wire, active.keys).feed.validUntil, max.validUntil);
+  assert.equal(reviewPublication(active, g2, signed.wire, "prepare", now + 1000).action, "successor");
+  assert.throws(() => signEnvelope({ ...max, validUntil: time(1000 + 365 * day + 1000) }, "fixture", key, active.keys), /invalid feed lifetime/);
+  for (const invalid of [0, -1, 366, 1.5, NaN, Infinity]) {
+    assert.throws(() => createNoticeDraft(active, g2, { kind: "refresh" }, now, invalid), /Invalid notice validity days/);
+  }
+  const long = sign(active, g2, draft, now + 1000);
+  assert.throws(() => reviewPublication(active, long, g2.wire, "prepare", now + 1000));
+  const dir = mkdtempSync(join(tmpdir(), "notice-long-validity-"));
+  let at = now + 1000;
+  const svc = noticeCenter(dir, {
+    version: "0.6.0",
+    channel: "stable",
+    platform: "win32",
+    keys: active.keys,
+    genesisDigest: first.verified.digest,
+    clock: () => at,
+    transport: async () => ({ status: 200, wire: long.wire }),
+  });
+  const settle = async () => {
+    for (let i = 0; i < 80; i++) {
+      const r = svc.command({ op: "get" }, []);
+      if (r.status !== "busy") return r;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw Error("not settled");
+  };
+  try {
+    svc.command({ op: "refresh" }, []);
+    assert.equal((await settle()).remote.length, 1);
+    at = now + day;
+    const expired = await settle();
+    assert.equal(expired.remote.length, 0);
+    assert.equal(expired.history.length, 1);
+    assert.equal(expired.status, "fresh");
+  } finally {
+    svc.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

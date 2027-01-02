@@ -5,6 +5,7 @@ import { researchLatency } from "./research-latency.ts";
 import { z } from "zod";
 import { spot } from "./research-solve.ts";
 import { researchFocus } from "./research.ts";
+import { researchLesson } from "./research-lesson.ts";
 import { researchBudgetMode, turnBudgetReceipt } from "./research-budget.ts";
 import {
   researchPresentation,
@@ -27,6 +28,8 @@ export const agentConfig = z
     endpoint: z.string().trim().max(512).optional(),
     reasoning: reasoningEffort.optional(),
     researchBudget: researchBudgetMode.optional(),
+    // Explicit opt-in. Unversioned clients and existing profiles keep their original route.
+    researchMode: z.enum(["verified", "classic"]).optional(),
     maxOutputTokens: z.number().int().positive().max(24576).optional(),
     maxModelRequests: z.number().int().min(2).max(24).optional(),
     maxToolRounds: z.number().int().min(0).max(23).optional(),
@@ -380,6 +383,7 @@ export function validPresentation(
 }
 
 export const outcome = z.object({
+  lesson: researchLesson.optional(),
   presentation: researchPresentation.optional(),
   trace: researchTrace.optional(),
   answer: z.string(),

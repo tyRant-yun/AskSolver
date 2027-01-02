@@ -162,7 +162,7 @@ BB 对 BTN，翻牌 Q♠ 8♥ 4♦，底池 20 bb，有效后手 90 bb。下注 
 
 历史 W4 实验使用 synthetic ranges、0.1% 根底池半 NashConv 目标和 CPU FP64 独立核对，并等待新进程读取 100 个根节点策略行。它展示的是可复核的实验方法，不代表任意宽树能装进显存。公开数据及条件见 [性能研究](https://tyrant-yun.github.io/AskSolver/performance/) 与 [W4 固定提交的实验协议及复现命令](https://github.com/tyRant-yun/AskSolver-Core/blob/0da8eb11242232ed79079d72a76e907e81355245/benchmarks/tts/w4/README.md)。按协议在历史检出中离线执行 `verify.py` 和 `analyze.py` 可核对[公开测量数据](https://github.com/tyRant-yun/AskSolver-Core/blob/0da8eb11242232ed79079d72a76e907e81355245/benchmarks/tts/w4/results/measurements.json)，无需重新训练。[归档索引](https://github.com/tyRant-yun/AskSolver-Core/blob/0870f3256752e163b70c84626eb9506b5cdc9c17/docs/research/archive-0da8eb11.md)记录当前主线迁出实验脚本的原因和恢复步骤。
 
-两份示例的公开参数和投影可用 `node docs/examples/check-0.5-studies.mjs` 离线检查（无需重跑 Solver 或模型）。不要把数值检查、文件 SHA-256 和独立收敛质量审计视为同一个证明。
+两份 0.5 历史案例的测试投影可用 `node docs/examples/check-0.5-studies.mjs` 离线检查（无需重跑 Solver 或模型）。不要把数值检查、文件 SHA-256 和独立收敛质量审计视为同一个证明。
 
 ## Agent Integration · 让你已有的 Agent 调用真实 Solver
 

@@ -1007,6 +1007,10 @@ const messages = {
   navReturnToPractice: ["返回作答","Return to practice"],
   navHUStudyTools: ["HU 快捷工具","HU study tools"],
   nav6MaxHeadsUpPostflop: ["6-max · 两人翻后","6-max · heads-up postflop"],
+  sixPlayerLocalStudy: [
+    "仅研究本街剩余两人。底池保留弃牌者的投入，模型忽略其手牌阻断。求解前请核对双方范围。",
+    "This study covers the two remaining players on this street. The pot includes chips from folded players. Their blockers are ignored. Check both ranges before solving.",
+  ],
   navUnappliedChanges: ["未应用的输入","Unapplied changes"],
   navSaved: ["已保存","Saved"],
   navReadOnlyLibrary: ["只读解库","Read-only library"],

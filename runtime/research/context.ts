@@ -119,7 +119,7 @@ function format(action: string) {
 }
 type Reader = ReturnType<typeof observations>;
 export function viewEvidence(reader: Reader) {
-  return async (f: ResearchFocus, verifyEv?: {signal:AbortSignal}) => {
+  return async (f: ResearchFocus, verifyEv?: {signal:AbortSignal}, workflowMetadata=false) => {
     const { studyId, path, seat, combo, hand } = f;
     const { observation: node, report } = await reader.inspect(
       studyId,
@@ -165,7 +165,14 @@ export function viewEvidence(reader: Reader) {
       : !assessment
         ? "精度未知"
         : studyQuality(assessment, (rootPotBb ?? 0) * 100) || "精度未知";
+    // This range was already used for the selected combo. Check its
+    // denominator locally instead of sending the range or valuing it again.
+    const total = workflowMetadata && report && row && row.jointMass>0 && report.seat===seat &&
+      report.jointMass >= row.jointMass && Number.isFinite(report.jointMass) &&
+      Math.abs(report.rows.reduce((sum,x)=>sum+x.jointMass,0)-report.jointMass)<=1e-7*report.jointMass
+      ? report.jointMass : undefined;
     const facts = {
+      ...(total && row ? { observedRangeMass:total, selectedShare:row.jointMass/total } : {}),
       board: node.board,
       line,
       kind: node.kind,

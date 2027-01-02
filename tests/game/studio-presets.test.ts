@@ -24,6 +24,20 @@ import { parseRange } from "../../src/modules/analysis/range-text.ts";
 
 const close = (a: number, b: number) =>
   assert(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+test("new call presets separate premium mixes by stage, legacy flat floors retain their value", () => {
+  for (const table of ["hu", "6max"] as const) {
+    const form = defaultPreset(table, "4bp");
+    const {branches:r} = generatePreset(form);
+    for (const c of ["AsAh", "KsKh"]) {
+      assert(r.call[c] > 0 && r.call[c] < 1000);
+      assert(r.defend[c] / r.open[c] > .10);
+      close(r.last[c] / r.three[c], .18);
+    }
+    const legacy = generatePreset({...form, stagedSlowplay:undefined, slowplay:"20"});
+    close(legacy.branches.call.AsAh, 2000);
+  }
+});
+
 test("standard routes share the existing action editor's exact targets, parents and push to study", () => {
   for (const table of ["hu", "6max"] as const) {
     const data = blankStudio(table === "hu" ? undefined : ["BTN", "BB"]);

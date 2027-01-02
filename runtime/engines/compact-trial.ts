@@ -1,6 +1,6 @@
 import { spawn, execFileSync } from "node:child_process";
 import { packagedValueCache } from "./policy-value-cache.ts";
-import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,authenticatePolicyImport,assertRecoveredCpuPolicyTarget } from "./policy-publication.ts";
+import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,authenticatePolicyImport,assertRecoveredCpuPolicyTarget,exportManagedPolicy } from "./policy-publication.ts";
 import { isLazyPolicyArchive, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -334,6 +334,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     }
   };
   let waiting:AbortController|undefined;
+  let exporting: AbortController | undefined;
   const cancel = () => {
     if (waiting) {
       waiting.abort();
@@ -890,10 +891,14 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if(active)fail("已有 CPU 作业在运行");
       const host=policyHost;
       if(!host)throw Error("POLICY_ARCHIVE_NOT_ENABLED");
-      return catalog.exportAuthenticated(studyDigest.parse(r.key),p=>{
-        if(!canAuthenticateManagedPolicyPublication(host,p.receipt))throw Error("POLICY_EXPORT_REQUIRED");
-        return authenticateManagedPolicyPublication(host,p.archive,p.receipt);
-      });
+      active = true;
+      exporting = new AbortController();
+      try {
+        return await exportManagedPolicy(catalog, studyDigest.parse(r.key), host, platform, exporting.signal);
+      } finally {
+        exporting = undefined;
+        active = false;
+      }
     }
     const result=catalog.manage(r);
     return "entries" in result?list(result):result;
@@ -903,7 +908,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     threadLimit,
     research,
     researchProgress(jobId: string) {
-      if (!active || state.id !== jobId) return undefined;
+      if (!active || exporting || state.id !== jobId) return undefined;
       // Never forward raw worker events, diagnostics or local file paths.
       const count = (v: unknown) =>
         typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))
@@ -938,13 +943,15 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       };
     },
     cancelDesktop(id:string) {
-      if(!active || gpuWriting || state.owner!=="desktop" || state.id!==id) return false;
+      if(!active || gpuWriting || exporting || state.owner!=="desktop" || state.id!==id) return false;
       cancel();
       return true;
     },
     cancel,
     async close() {
+      exporting?.abort();
       cancel();
+      await host.valueCache?.close();
       while (active || reading)
         await new Promise((resolve) => setTimeout(resolve, 100));
     },
