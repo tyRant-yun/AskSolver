@@ -43,6 +43,19 @@ const distribution = z.strictObject({
   coverage: nullableFraction,
   actions: actionMass.array().min(1).max(256),
 });
+// Bounded witness for the embedded research workflow. Two physical
+// holdings can be contrasted by subtracting their excluded sets. No full
+// opponent matrix or alternative path is required in the model request.
+const removal = z.strictObject({
+  live: z.number().int().positive().max(1326),
+  reach: mass.positive(),
+  excluded: z.array(z.strictObject({
+    combo: studyCombo,
+    reach: mass.positive(),
+    strategy: fraction.array().min(1).max(12).nullable(),
+  })).max(99),
+});
+export type RemovalProof = z.infer<typeof removal>;
 export const actionResponseResult = z
   .strictObject({
     version: z.literal(harnessVersion),
@@ -81,6 +94,7 @@ export const actionResponseResult = z
         )
         .max(12),
     }),
+    removal: removal.optional(),
     actualChildRange: z.strictObject({
       recordedJointMass: mass,
       expectedJointMass: mass,
@@ -168,6 +182,24 @@ export const actionResponseResult = z
     const board = new Set(r.parent.board),
       suits = [..."cdhs"],
       legalSuits = (rank: string) => suits.filter((s) => !board.has(rank + s));
+    if (r.removal) {
+      const {live,reach,excluded}=r.removal;
+      const hero=r.hero.combos[0];
+      const heroCards:string[]=hero?.combo.match(/../g)??[];
+      if(r.query.target.kind!=="combo"||!hero||r.status!=="complete-observed"||
+        r.child.actions.length>12||live>r.coverage.opponentArchivedLegal||
+        live<=excluded.length||new Set(excluded.map(x=>key(x.combo))).size!==excluded.length||
+        !near(reach,hero.observedCompatibleOpponentMass+excluded.reduce((s,x)=>s+x.reach,0)))
+        bad("unreconciled removal coverage");
+      for(const row of excluded) {
+        const cards=row.combo.match(/../g)!;
+        if(cards[0]===cards[1]||cards.some(x=>board.has(x))||
+          !cards.some(x=>heroCards.includes(x))||
+          (row.strategy && (row.strategy.length!==r.child.actions.length||
+          !near(row.strategy.reduce((s,v)=>s+v,0),1))))
+          bad("invalid card removal row");
+      }
+    }
     let expectedPhysical = 1,
       expectedLegal = 0;
     if (r.query.target.kind === "combo")

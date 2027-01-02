@@ -1,5 +1,5 @@
 import { projectEnv } from "../project-env.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -27,7 +27,7 @@ const actionSchema = z
     id: z.string().min(1),
     kind: z.enum(["check", "call", "raise", "all-in", "fold"]),
     raiseToBb: z.number().positive().nullable().optional(),
-    next: z.string().optional(),
+    next: z.string().min(1).optional(),
     outcome: z.enum(["flop", "all-in-runout", "fold"]).optional(),
     weights,
   })
@@ -84,6 +84,10 @@ const sourceFiles = {
   },
 } as const;
 type CandidateId = keyof typeof sourceFiles;
+function candidateId(id: PreflopStudyQuery["dataset"]): CandidateId {
+  if (id !== "hu-v1" && id !== "hu-open-fold") throw Error("未知 HU 候选来源");
+  return id;
+}
 function sourceLocation(id: CandidateId) {
   const directory = projectEnv("LOCAL_HU_DATA");
   return directory
@@ -98,15 +102,23 @@ export function defaultLocalHuSource(): CandidateId | null {
 }
 const refs = new Map<
   CandidateId,
-  { data: z.infer<typeof dataSchema>; identity: PreflopStudyNode["source"] }
+  {
+    revision: string;
+    data: z.infer<typeof dataSchema>;
+    identity: PreflopStudyNode["source"];
+  }
 >();
 function load(id: CandidateId) {
   const cached = refs.get(id);
-  if (cached) return cached;
   const source = sourceFiles[id];
-  let bytes: Buffer;
+  let bytes: Buffer, revision: string;
   try {
-    bytes = readFileSync(sourceLocation(id));
+    const file = sourceLocation(id);
+    const s = statSync(file, { bigint: true });
+    if (s.size > 16 * 1024 * 1024) throw Error("HU 参考文件过大");
+    revision = [file, s.size, s.ino, s.mtimeNs, s.ctimeNs].join("/");
+    if (cached?.revision === revision) return cached;
+    bytes = readFileSync(file);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       throw Error(
@@ -116,18 +128,36 @@ function load(id: CandidateId) {
     throw error;
   }
   const data = dataSchema.parse(JSON.parse(bytes.toString("utf8")));
+  const expected =
+    id === "hu-v1" ? ["Limp", "Raise(250)", "Fold"] : ["Raise(250)", "Fold"];
+  if (
+    JSON.stringify(data.nodes.root?.actions.map(enc)) !==
+    JSON.stringify(expected)
+  )
+    throw Error("HU 候选根行动与所选树不符");
   const seen = new Set<string>();
   function walk(
-    id: string,
+    key: string,
     ranges: [Range, Range],
     actor: 0 | 1,
-    facingJam = false,
+    previous?: z.infer<typeof actionSchema>,
+    currentCbb = 100,
+    incrementCbb = 100,
   ) {
-    const n = data.nodes[id];
-    if (!n || seen.has(id) || i(n.player) !== actor)
+    const n = data.nodes[key];
+    if (
+      !Object.hasOwn(data.nodes, key) ||
+      !n ||
+      seen.has(key) ||
+      i(n.player) !== actor
+    )
       throw Error("HU V1 行动树结构不一致");
-    seen.add(id);
-    if (new Set(n.actions.map((a) => a.id)).size !== n.actions.length)
+    seen.add(key);
+    const facingJam = previous?.kind === "all-in";
+    if (
+      new Set(n.actions.map((a) => a.id)).size !== n.actions.length ||
+      new Set(n.actions.map(enc)).size !== n.actions.length
+    )
       throw Error("HU V1 行动重复");
     if (
       facingJam &&
@@ -147,17 +177,42 @@ function load(id: CandidateId) {
         throw Error("HU V1 到达权重不守恒");
     }
     for (const a of n.actions) {
+      const limp = a.id === "limp";
+      const freeCheck = previous?.id === "limp";
+      const to =
+        a.raiseToBb == null ? undefined : Math.round(a.raiseToBb * 100);
+      // A big blind is 100 centibb regardless of stack. Only an explicit
+      // all-in may be short. Its amount is unknown in this source.
       if (
         Boolean(a.next) === Boolean(a.outcome) ||
-        (a.kind === "raise" && !a.raiseToBb) ||
+        (limp && (previous || a.kind !== "call" || !a.next)) ||
+        (a.kind !== "raise" && a.raiseToBb != null) ||
+        (a.kind === "raise" &&
+          (!a.next ||
+            to === undefined ||
+            !Number.isSafeInteger(to) ||
+            to / 100 !== a.raiseToBb ||
+            to < currentCbb + incrementCbb)) ||
+        (a.kind === "check" && (!freeCheck || a.outcome !== "flop")) ||
+        (a.kind === "call" &&
+          !limp &&
+          (freeCheck ||
+            a.outcome !== (facingJam ? "all-in-runout" : "flop"))) ||
         (a.kind === "all-in" && (a.raiseToBb != null || !a.next)) ||
-        (a.kind === "fold" && a.outcome !== "fold")
+        (a.kind === "fold" && (freeCheck || a.outcome !== "fold"))
       )
         throw Error("HU V1 行动与终点不一致");
       if (a.next) {
         const next = [...ranges] as [Range, Range];
         next[actor] = a.weights;
-        walk(a.next, next, actor === 0 ? 1 : 0, a.kind === "all-in");
+        walk(
+          a.next,
+          next,
+          actor === 0 ? 1 : 0,
+          a,
+          to ?? currentCbb,
+          to === undefined ? incrementCbb : to - currentCbb,
+        );
       }
     }
   }
@@ -168,6 +223,7 @@ function load(id: CandidateId) {
   )
     throw Error("HU V1 节点清单不一致");
   const ref = {
+    revision,
     data,
     identity: {
       id,
@@ -225,14 +281,22 @@ function marginal(own: Range, opp: Range) {
 }
 const nodeCache = new Map<string, PreflopStudyNode>();
 export function queryHuV1(a: PreflopStudyQuery): PreflopStudyNode {
-  const id = a.dataset === "hu-open-fold" ? "hu-open-fold" : "hu-v1";
-  const key = JSON.stringify([id, a.path, a.player]);
+  const id = candidateId(a.dataset);
+  if (a.scenario || a.board)
+    throw Error("翻前查询只使用原树参数，牌面及手填参数仅用于翻牌交接");
+  const key = JSON.stringify([
+    id,
+    load(id).identity.blueprintHash,
+    a.path,
+    a.player,
+  ]);
   const cached = nodeCache.get(key);
-  const page = (n: PreflopStudyNode) => ({
-    ...n,
-    items: n.items.slice(a.offset, a.offset + a.limit),
-    nextOffset: a.offset + a.limit < n.total ? a.offset + a.limit : null,
-  });
+  const page = (n: PreflopStudyNode) =>
+    structuredClone({
+      ...n,
+      items: n.items.slice(a.offset, a.offset + a.limit),
+      nextOffset: a.offset + a.limit < n.total ? a.offset + a.limit : null,
+    });
   if (cached) return page(cached);
   const c = locate(a.path, id),
     actor = c.status === "decision" ? i(c.node.player) : null,
@@ -245,7 +309,7 @@ export function queryHuV1(a: PreflopStudyQuery): PreflopStudyNode {
     hand: comboHand(v.combo),
     conditionalProbability: denominator ? v.mass / denominator : null,
     allocation:
-      actor === player && v.own > 0
+      actor === player && v.mass > 0
         ? c.node.actions.map((action) => (action.weights[v.combo] ?? 0) / v.own)
         : null,
     equity: null,
@@ -266,7 +330,7 @@ export function queryHuV1(a: PreflopStudyQuery): PreflopStudyNode {
     );
   const result: PreflopStudyNode = {
     source: c.identity,
-    path: a.path,
+    path: [...a.path],
     labels: c.labels,
     actor,
     player,
@@ -302,10 +366,7 @@ export function queryHuV1(a: PreflopStudyQuery): PreflopStudyNode {
   return page(result);
 }
 export function handoffHuV1(a: PreflopStudyQuery): PreflopStudyHandoff {
-  const c = locate(
-    a.path,
-    a.dataset === "hu-open-fold" ? "hu-open-fold" : "hu-v1",
-  );
+  const c = locate(a.path, candidateId(a.dataset));
   if (c.status !== "flop")
     throw Error("只有普通翻牌入口可交接；弃牌或全下不创建翻后研究");
   if (
@@ -333,8 +394,8 @@ export function handoffHuV1(a: PreflopStudyQuery): PreflopStudyHandoff {
     pot: Math.round(a.scenario.potBb * 100),
     stack: Math.round(a.scenario.stackBb * 100),
     ranges,
-    source: c.identity,
-    path: a.path,
+    source: { ...c.identity },
+    path: [...a.path],
     note:
       c.identity.name +
       "：整理候选范围；底池和有效后手由用户填写，源配置未核验。翻后使用双方范围独立求解。",

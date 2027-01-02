@@ -39,7 +39,7 @@ export function alignedComparison(
   );
 }
 export const noChart = (q: string) =>
-  /(?:不要|不用|别|无需|禁止)[^。！？\n]*(?:图|表)|(?:只|仅)(?:要|读|给|看|用|报|显示)[^。！？\n]{0,12}(?:数字|文字|文本|数值)|no charts?|(?:text|numbers?) only|just (?:the )?number/i.test(q);
+  /(?:不要|不用|(?<![区分性特个识差级])别|无需|禁止)[^。！？\n]*(?:图|表)|(?:只|仅)(?:要|读|给|看|用|报|显示)[^。！？\n]{0,12}(?:数字|文字|文本|数值)|no charts?|(?:text|numbers?) only|just (?:the )?number/i.test(q);
 export const crossResearchIntent = (q: string) =>
   /两(?:份|个)?(?:档|研究)|不同(?:档|研究)|控制档|派生档|对照档|原档|two (?:studies|archives)|different (?:studies|archives)/i.test(
     q,

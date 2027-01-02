@@ -111,6 +111,7 @@ type Props = {
     identity: string;
     rootLabel: string;
     sourceControl: ReactNode;
+    unavailable?: ReactNode;
     sourceNote: string;
     nodeTitle?: string;
     labelFor: (p: 0 | 1) => string;
@@ -1351,7 +1352,10 @@ export function HuResearchWorkbench(e: Props) {
               {e.equityStatus}
             </p>
           ) : null}
-          {n === `strategy` && (
+          {/* A missing preflop source has no distribution. Rendering the
+              empty matrix would advertise every hand as 0%. */}
+          {e.preflop && e.kind === "unavailable" && e.preflop.unavailable}
+          {n === `strategy` && !(e.preflop && e.kind === "unavailable") && (
             <>
               {e.kind === `chance` ? (
                 <div className={`hu-scroll`}>
@@ -1451,7 +1455,7 @@ export function HuResearchWorkbench(e: Props) {
               )}
             </>
           )}
-          {n === `ranges` && (
+          {n === `ranges` && !(e.preflop && e.kind === "unavailable") && (
             <div className={`hu-scroll`}>
               {ee ? (
                 e.kind === `terminal` && !e.preflop ? (

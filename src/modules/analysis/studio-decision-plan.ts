@@ -4,7 +4,7 @@ import { weightedCombos } from "./range-builder-model.ts";
 import {
   defaultActionRates,
   reactionSlots,
-  type ProfileContext,
+  slowplayFor, type ProfileContext,
   type ReactionSplit,
 } from "./range-studio-profile.ts";
 import {
@@ -17,7 +17,6 @@ import {
   decisionContext,
   nodeStyle,
   type DecisionNode,
-  readPercent,
   type Preset,
   type PresetResult,
 } from "./studio-presets.ts";
@@ -141,11 +140,11 @@ export function revisePreset(
   )
     throw Error("profile-target-invalid");
   const styles = { ...f.styles };
-  const slowplay = next.preferences.premiumSlowplay ?? 20,
+  const slowplay = next.preferences.premiumSlowplay ?? slowplayFor({slot}),
     generator = next.preferences.generator;
   if (
     !generator &&
-    slowplay === readPercent(f.slowplay) &&
+    slowplay === nodeStyle({...f, styles:undefined}, slot).slowplay &&
     next.raise.shape === f.shape
   )
     delete styles[slot];

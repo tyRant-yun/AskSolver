@@ -80,7 +80,8 @@ test("action explanation is conditional on own earlier action, zero support stay
   assert.equal(decisionForHand(r, "ip", "72o").raise, undefined);
   const atBB = decisionForHand(r, "oop", "AA");
   assert.equal(atBB.slot, "last");
-  near(atBB.parent, 80);
+  // The BB arrives here through its 3-bet, after keeping 5% of AA vs the open.
+  near(atBB.parent, 95);
   const limp = decisionForHand(
     generatePreset(defaultPreset("hu", "limp")),
     "oop",

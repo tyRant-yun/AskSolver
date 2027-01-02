@@ -10,6 +10,7 @@ import {
 } from "../../contracts/research-agent.ts";
 import { presentationPlan } from "../../contracts/research-presentation.ts";
 import { savedTurn } from "../../contracts/research-notebook.ts";
+import { visibleDraft } from "../../runtime/research/agent-draft.ts";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 import {
@@ -342,4 +343,20 @@ test("embedded fallback retains current-turn initial hand only for explicit same
   } finally {
     agent.close();
   }
+});
+
+test("unlabelled UI payloads never become prose or authorize layout",()=>{
+  const data=JSON.stringify({version:1,blocks:[{kind:"evidence",ref:"e2",view:"frequency"}]});
+  const prose="先看过牌收益。";
+  for(const block of [data,fence+"\n"+data+"\n"+fence,fence+"json\r\n"+data+"\r\n"+fence]){
+    const answer=prose+"\n"+block;
+    assert.equal(extractPresentation(answer).answer,prose);
+    assert.equal(extractPresentation(answer).plan,undefined);
+    for(let i=0;i<=answer.length;i++){
+      const draft=visibleDraft(answer.slice(0,i),"fixture-credential");
+      assert.ok(!draft.includes("version"));
+    }
+  }
+  const example=fence+"json\n"+JSON.stringify({version:1,blocks:[{kind:"paragraph"}]})+"\n"+fence;
+  assert.equal(extractPresentation(example).answer,example);
 });

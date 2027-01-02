@@ -426,6 +426,16 @@ export function AgentProfiles({
               ))}
             </select>
           </label>
+          {!custom && <label>
+            {t("解库问答", "Archive research")}
+            <select aria-label={t("解库问答", "Archive research")}
+              value={config.researchMode ?? "classic"}
+              onChange={(event) => setConfig({ ...config,
+                researchMode: agentConfig.shape.researchMode.parse(event.target.value) })}>
+              <option value="verified">{t("工作流 · 证据与图解", "Workflows · verified charts")}</option>
+              <option value="classic">{t("通用工具", "General tools")}</option>
+            </select>
+          </label>}
           <label>
             {aiUi("研究预算")}
             <select
@@ -479,6 +489,10 @@ export function AgentProfiles({
               ? aiUi("仅在接口明确支持 reasoning_effort 时使用。")
               : aiUi("更高推理强度可能增加耗时与费用。")}
         </p>
+        {!custom && config.researchMode === "verified" && <p>
+          {t("中文界面下，按问题读取当前解库并核验图文。建议使用中或高推理。其他语言和研究入口沿用通用工具。",
+             "Available in the Chinese interface for the open archive. Medium or high reasoning is recommended. Other languages and research tasks use general tools.")}
+        </p>}
         <AgentBudgetSettings config={config} change={setConfig}/>
         <details className="rl-profile-details">
           <summary>{aiUi("协议与预算详情")}</summary>

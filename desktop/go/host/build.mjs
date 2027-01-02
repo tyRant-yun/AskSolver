@@ -4,6 +4,7 @@ import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, symlin
 import {dirname, isAbsolute, join, resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {solverNotices} from "./solver-notices.mjs";
+import {bundlePolicyWriter} from "./policy-writer.mjs";
 import {productVersion} from "../launcher/identity.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,10 @@ if(product && (git("status","--porcelain").trim() || JSON.parse(readFileSync("pa
   throw Error("Use a clean DesktopV1 product revision");
 const stage=payload?await import("./stage-policy.mjs"):null;
 const solver=full?await stage.stageProductSolver(root,out,payload,pin):null;
+if (full) {
+  const {stageSixmax}=await import("./stage-sixmax.mjs");
+  solver.sixmax=stageSixmax(root,out);
+}
 if (product) {
   solver.paired = JSON.parse(execFileSync(process.execPath,
     [join(root, "scripts/stage-node-lock.mjs"), core, out], { encoding:"utf8", windowsHide:true }));
@@ -79,10 +84,14 @@ const input=checkOnly?{stdin:{contents:[
   'export { botCatalog } from "./runtime/bots/registry.ts"',
   'export { storageIntentForMode } from "./contracts/solver/storage-target.ts"',
 ].join(";\n"),resolveDir:root,loader:"ts"}}:{entryPoints:["runtime/go-host-entry.ts"]};
+const writer=await bundlePolicyWriter(bundle,root);
 const node=await bundle({...input,bundle:true,platform:"node",format:"esm",target:"node24",metafile:full,
-  define:{__GO_HOST_COMPACT__:JSON.stringify(compact),__GO_HOST_PRODUCT__:JSON.stringify(product)},
+  define:{__GO_HOST_COMPACT__:JSON.stringify(compact),__GO_HOST_PRODUCT__:JSON.stringify(product),
+    __GO_HOST_SIXMAX__:JSON.stringify(full),
+    __GO_POLICY_WRITER__:JSON.stringify(writer.url)},
   nodePaths:[modules],outfile:join(out,checkOnly?"solver-check.mjs":"runtime.mjs"),
   banner:{js:'import {createRequire} from "node:module";const require=createRequire(import.meta.url);'}});
+if(full)Object.assign(node.metafile.inputs,writer.inputs);
 if (product) {
   const cli = await bundle({
     entryPoints: ["runtime/agent/cli.ts"], bundle: true, platform: "node",

@@ -4,8 +4,10 @@ import {existsSync,lstatSync,mkdtempSync,readFileSync,writeFileSync,rmSync,symli
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
+import {Duplex} from "node:stream";
+import {DesktopPlatform} from "../../runtime/desktop-platform.ts";
 import {managedStudies,archivePublicationIdentity} from "../../runtime/analysis/managed-studies.ts";
-import {authenticatePolicyImport,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication} from "../../runtime/engines/policy-publication.ts";
+import {authenticatePolicyImport,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,exportManagedPolicy} from "../../runtime/engines/policy-publication.ts";
 import {PolicyArchiveReader} from "../../runtime/engines/policy-archive-reader.ts";
 function workspace(t:TestContext){
  const root=mkdtempSync(join(tmpdir(),"policy-xfer-"));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;
@@ -32,7 +34,29 @@ test("actual complete policy import, verified duplicate and exact independent ex
  const second=await authenticatePolicyImport(f.host,duplicate,f.manifest);
  book.publishGpu(duplicateId,{...second.receipt,jobId:duplicateId},"duplicate",second.identity);
  assert.deepEqual(book.list().entries[0].receipt,originalRow,"exact duplicate preserves registered provenance");
- const output=await book.exportAuthenticated(f.manifest,p=>authenticateManagedPolicyPublication(f.host,p.archive,p.receipt));
+ const platform=new DesktopPlatform(),events:string[]=[];
+ t.after(()=>platform.close());
+ assert(platform.attach(new Duplex({
+  read(){},
+  write(data,_encoding,done){
+   const r=JSON.parse(data);
+   events.push(r.op);
+   if(r.op==="submit"){
+    assert.equal(r.kind,"verify");
+    assert.equal(r.interruptible,true);
+    assert(r.budget.diskBytes>f.original.length);
+    assert.deepEqual(readdirSync(join(book.home,"exports")),[]);
+    this.push(JSON.stringify({action:"start",id:r.id,grant:{
+     cpuThreads:1,memoryBytes:r.budget.minBytes,diskBytes:r.budget.diskBytes,
+    }})+"\n");
+   }
+   if(r.op==="track")assert(r.pid>0);
+   if(r.op==="finish")assert.equal(r.status,"succeeded");
+   done();
+  },
+ })));
+ const output=await exportManagedPolicy(book,f.manifest,f.host,platform);
+ assert.deepEqual(events,["submit","track","finish"]);
  const exported=join(output.path,"study.rls");
  assert.deepEqual(readFileSync(exported),f.original);
  assert.notDeepEqual(archivePublicationIdentity(exported),archivePublicationIdentity(book.find(f.manifest)!.archive),"export is independent");

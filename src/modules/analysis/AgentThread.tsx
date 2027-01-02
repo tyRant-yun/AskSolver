@@ -1107,6 +1107,7 @@ export function AgentThread({
               {!outcome && !error && startedAt !== undefined && activity ? (
                 <AgentActivity
                   activity={activity}
+                  showReadings={!detached && !!startedFocus && sameFocus(displayedFocus ?? startedFocus, focus)}
                   startedAt={startedAt}
                   draft={startedFocus === undefined || sameFocus(displayedFocus ?? startedFocus,focus) ? draftText : undefined}
                 />

@@ -22,7 +22,44 @@ $ticket=[IO.File]::ReadAllText("$Output/release/AskSolver-desktop-win-x64.ticket
 # alone cannot show whether a user can interact with it, or reveal relative writes
 # from COM initialization under the window's private environment.
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-function Wait-StudyLink([IntPtr]$Handle) {
+# Process.MainWindowHandle may refer to a Windows input indicator owned by
+# the CEF process. Only inspect and close the workbench for this installed app.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class DesktopSmokeWindow {
+  private delegate bool Callback(IntPtr window, IntPtr param);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(Callback callback, IntPtr param);
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint id);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int length);
+  [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint msg, IntPtr w, IntPtr l);
+  public static IntPtr Find(uint[] pids, out uint owner) {
+    IntPtr found = IntPtr.Zero;
+    uint match = 0;
+    EnumWindows((w,p) => {
+      uint id;
+      GetWindowThreadProcessId(w, out id);
+      if (Array.IndexOf(pids, id) < 0) return true;
+      var name = new StringBuilder(128);
+      GetClassName(w, name, name.Capacity);
+      if (name.ToString() != "AskSolver.Native.Workbench") return true;
+      match = id;
+      found = w;
+      return false;
+    }, IntPtr.Zero);
+    owner = match;
+    return found;
+  }
+  public static bool Close(IntPtr handle, uint id) {
+    uint owner;
+    GetWindowThreadProcessId(handle, out owner);
+    return owner == id && PostMessage(handle, 0x10, IntPtr.Zero, IntPtr.Zero);
+  }
+}
+'@
+
+function Wait-WorkbenchLink([IntPtr]$Handle, [string[]]$Names) {
   $windowRoot=[System.Windows.Automation.AutomationElement]::FromHandle($Handle)
   $links=[System.Windows.Automation.PropertyCondition]::new(
     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -31,12 +68,12 @@ function Wait-StudyLink([IntPtr]$Handle) {
   do {
     foreach ($link in $windowRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,$links)) {
       $item=$link.Current
-      if ($item.Name -cin '研究','Study' -and $item.IsEnabled -and !$item.IsOffscreen -and
-          $item.BoundingRectangle.Width -gt 0 -and $item.BoundingRectangle.Height -gt 0) { return }
+      if ($item.Name -cin $Names -and $item.IsEnabled -and !$item.IsOffscreen -and
+          $item.BoundingRectangle.Width -gt 0 -and $item.BoundingRectangle.Height -gt 0) { return $link }
     }
     Start-Sleep -Milliseconds 40
   } while ($wait.ElapsedMilliseconds -lt 10000)
-  throw 'No actionable Study link in installed window'
+  throw "No actionable $($Names[-1]) link in installed window"
 }
 
 function Assert-InstalledInventory {
@@ -84,7 +121,10 @@ function Test-Launch([string]$Exe,[bool]$First) {
       if ($hostApp -and $hostApp.MainWindowHandle -ne 0 -and !$report.hostNoticeMs) {
         $report.hostNoticeMs=$timer.ElapsedMilliseconds
       }
-      $window=$running | Where-Object { $_.Path -eq $windowExe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+      $candidates=@($running | Where-Object Path -eq $windowExe)
+      [uint32]$ownerId=0
+      $handle=[DesktopSmokeWindow]::Find([uint32[]]@($candidates.Id), [ref]$ownerId)
+      $window=$candidates | Where-Object Id -eq $ownerId | Select-Object -First 1
       if ($window -and !$report.windowMs) { $report.windowMs=$timer.ElapsedMilliseconds }
       if ($window -and $report.hostNoticeMs -and $hostApp -and $hostApp.MainWindowHandle -eq 0) {
         $state=Get-Content -LiteralPath "$desktop/desktop.json" -Raw | ConvertFrom-Json
@@ -94,9 +134,9 @@ function Test-Launch([string]$Exe,[bool]$First) {
       Start-Sleep -Milliseconds 45
     } while ($true)
     $report.readyMs=$timer.ElapsedMilliseconds
-    Wait-StudyLink $window.MainWindowHandle
+    $null=Wait-WorkbenchLink $handle @('研究','Study')
     $report.studyLinkMs=$timer.ElapsedMilliseconds
-    $report.title=$window.MainWindowTitle
+    $report.title=[System.Windows.Automation.AutomationElement]::FromHandle($handle).Current.Name
     $modules=$window.Modules.FileName
     foreach ($name in 'libcef.dll','AskSolverWindow.dll') {
       if ($modules -notcontains "$app\window\$name") { throw "Missing private $name" }
@@ -107,12 +147,18 @@ function Test-Launch([string]$Exe,[bool]$First) {
     $report.processCount=$running.Count+1
     $report.privateMiB=[math]::Round((($running | Measure-Object PrivateMemorySize64 -Sum).Sum+$process.PrivateMemorySize64)/1MB,1)
     $report.cef=$true
-    while (!(Test-Path "$data/hands.sqlite") -and $timer.ElapsedMilliseconds -lt $report.readyMs+5000) {
+    # Practice initializes the hand database lazily. Use accessibility
+    # inside this window only, with no global input or focus changes.
+    $practice=Wait-WorkbenchLink $handle @('练习','Practice')
+    $practice.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $opened=$timer.ElapsedMilliseconds
+    while (!(Test-Path "$data/hands.sqlite") -and $timer.ElapsedMilliseconds -lt $opened+10000) {
       Start-Sleep -Milliseconds 30
     }
     if (!(Test-Path "$data/hands.sqlite") -or (Test-Path "$data/research-v1.json")) { throw 'Unexpected workspace' }
+    $report.practiceMs=$timer.ElapsedMilliseconds
     $before=$timer.ElapsedMilliseconds
-    if (!$window.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'Close failed' }
+    if (![DesktopSmokeWindow]::Close($handle,$window.Id) -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'Close failed' }
     $report.closeMs=$timer.ElapsedMilliseconds-$before
     if ((Get-ProductProcesses) -or (Test-Path $profile[0].FullName)) { throw 'Leaked process or profile' }
     Assert-InstalledInventory
@@ -120,7 +166,7 @@ function Test-Launch([string]$Exe,[bool]$First) {
     $report
   } finally {
     if (!$process.HasExited) {
-      if ($window -and !$window.HasExited) { [void]$window.CloseMainWindow() }
+      if ($window -and !$window.HasExited) { [void][DesktopSmokeWindow]::Close($handle,$window.Id) }
       if (!$process.WaitForExit(5000)) { $process.Kill($true) }
     }
     $process.Dispose()

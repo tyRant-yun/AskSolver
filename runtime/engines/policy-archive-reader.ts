@@ -725,10 +725,14 @@ export class PolicyArchiveReader {
       signal,
       background,
     );
-    signal.throwIfAborted();
-    this.check();
-    if (hybrid !== this.hybrid)
-      throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
+    const checkCurrent = () => {
+      signal.throwIfAborted();
+      this.check();
+      if (hybrid !== this.hybrid)
+        throw Object.assign(Error("Fixed-policy reader replaced"), { code: "POLICY_VALUE_CANCELLED" });
+      return true;
+    };
+    checkCurrent();
     for (const seat of [0, 1] as const) {
       const r = pair.ranges[seat];
       // A projection contradicting the active job invalidates a completion
@@ -768,8 +772,11 @@ export class PolicyArchiveReader {
       }
       if (strategyDigest(pair.ranges[seat]) !== expected) throw invalidProjection();
     }
-    this.check();
-    if (hybrid === this.hybrid) this.cache!.write(key, pair);
+    // Compression yields to other requests. Validate this exact flight again
+    // before publication and before returning, including on storage failure.
+    checkCurrent();
+    await this.cache!.writeAsync(key, pair, checkCurrent);
+    checkCurrent();
     return pair;
   }
 
@@ -784,6 +791,15 @@ export class PolicyArchiveReader {
     signal?.throwIfAborted();
     const key = this.cache!.key(this.identity, path, lane);
     let flight = this.flights.get(key);
+    if (!flight || flight.controller.signal.aborted) {
+      const pending = this.cache!.readBarrier(signal);
+      if (pending) {
+        await pending;
+        signal?.throwIfAborted();
+        this.check();
+        flight = this.flights.get(key);
+      }
+    }
     if (flight && flight.waiters >= 8 && !completed)
       throw Object.assign(Error("Fixed-policy evaluator busy"), { code: "BUSY" });
     if (!flight || flight.controller.signal.aborted) {
@@ -842,6 +858,13 @@ export class PolicyArchiveReader {
   async rootEvaluation(action:RootAction):Promise<RootState>{
     this.check();
     if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
+    if(this.cache&&!this.hybrid?.protectsRoot()){
+      const pending=this.cache.readBarrier();
+      if(pending){
+        await pending;
+        this.check();
+      }
+    }
     if(this.cache&&!this.hybrid?.protectsRoot()){
       const key=this.cache.key(this.identity,[],"values");
       const hit=this.restore(key,[],"values");

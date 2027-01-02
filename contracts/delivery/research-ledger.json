@@ -3,19 +3,18 @@
   "entries": [
     {
       "id": "bot.windows-pipe",
-      "disposition": "deferred",
+      "disposition": "partial",
       "owner": "Bot",
       "repository": "AskSolver-Bot",
       "checkpoints": [
         {
-          "commit": "911d23bc1b5b7acb514cfae0c0b4c4743e253e54",
+          "commit": "fd5cd3483cc991ff4efaa938be7cf514b83731be",
           "path": "adapters/riverline_sixmax/client.py",
-          "availability": "remote-ref",
-          "remoteBranch": "audit/windows-sixmax-pipe-20261222"
+          "availability": "main-history"
         }
       ],
-      "decision": "Separate Python six-max adapter; this fix is on audit/windows-sixmax-pipe-20261222, not on Bot main and not automatically the Product TS provider.",
-      "next": "Reproduce exited stdin close with EPIPE/EINVAL and unexpected-error control, update manifest, then evaluate Product pin."
+      "decision": "Bot PR #18 ported the exited-stdin close fix from 911d23bc1b5b7acb514cfae0c0b4c4743e253e54 to the revision 2 Python adapter. The Product TypeScript provider has a separate lifecycle and frozen source.",
+      "next": "Keep package revisions distinct. Recheck manifest, failure controls and installed practice before any Product pin change."
     },
     {
       "id": "core.size-discovery",

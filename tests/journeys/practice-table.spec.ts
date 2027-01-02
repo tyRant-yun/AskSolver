@@ -26,24 +26,24 @@ async function call<T>(
   return reply.data;
 }
 
-test("rounded practice table uses safe live cards, exact bets and readable non-overlapping layouts", async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(90000);
-  mkdirSync(".artifacts/practice-ui-implementation-20261129/screenshots", {
-    recursive: true,
-  });
-  await page.goto("/play");
-  await page.evaluate(() =>
-    localStorage.setItem("riverline-play-speed", "instant"),
-  );
-  for (const players of [2, 6]) {
+for (const players of [2, 6]) {
+  const title =
+    players +
+    "-seat rounded practice table uses safe live cards, exact bets and readable non-overlapping layouts";
+  test(title, async ({ page, request }) => {
+    test.setTimeout(90000);
+    mkdirSync(".artifacts/practice-ui-implementation-20261129/screenshots", {
+      recursive: true,
+    });
+    await page.goto("/play");
+    await page.evaluate(() =>
+      localStorage.setItem("riverline-play-speed", "instant"),
+    );
     let hand = await call<HandView>(request, "game_create", {
       players,
       botId: "baseline-heuristic/1",
       positionMode: "fixed",
-      fixedPosition: 0,
+      fixedPosition: players === 6 ? 2 : 0,
     });
     for (const phase of ["preflop", "river"]) {
       if (phase === "river") {
@@ -65,8 +65,10 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
         expect(hand.board).toHaveLength(5);
       }
       await page.goto(`/play?hand=${hand.id}`);
-      const table = page.getByLabel("当前牌桌", { exact: true });
-      if (hand.complete)
+      const table = page.getByLabel(players === 6 ? "六人牌桌" : "当前牌桌", {
+        exact: true,
+      });
+      if (hand.complete && players === 2)
         await page
           .getByRole("button", { name: "查看本手牌桌", exact: true })
           .click();
@@ -106,9 +108,21 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
             .filter((c) => getComputedStyle(c).visibility !== "hidden")
             .map(rect);
           const hero = el.querySelector('[data-hero="true"]')!;
+          const center =
+            el.querySelector('[aria-label="公共牌"]')?.parentElement;
+          const seats = [...el.querySelectorAll("[data-seat]")].map(rect);
           const plaques = [
             ...el.querySelectorAll("[data-seat] > div:last-child"),
           ].map(rect);
+          // Six-max prints the live bet on its own row inside the seat panel.
+          const labels =
+            el.getAttribute("data-players") === "6"
+              ? [
+                  ...el.querySelectorAll(
+                    "[data-seat] > div:last-child > :not([data-bet-seat])",
+                  ),
+                ].map(rect)
+              : plaques;
           const bets = [...el.querySelectorAll("[data-bet-seat]")].map(rect);
           const board = [
             ...el.querySelectorAll('[aria-label="公共牌"] [data-suit]'),
@@ -117,7 +131,10 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
             cards,
             board,
             hero: rect(hero),
+            center: center && rect(center),
+            seats,
             plaques,
+            labels,
             bets,
             table: rect(el),
             width: document.documentElement.scrollWidth,
@@ -153,6 +170,24 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
         ) =>
           Math.min(x.x + x.width, y.x + y.width) > Math.max(x.x, y.x) + 1 &&
           Math.min(x.y + x.height, y.y + y.height) > Math.max(x.y, y.y) + 1;
+        if (players === 6) {
+          // Include face-down cards and the pot label, not just the five community cards.
+          for (const [i, seat] of geometry.seats.entries()) {
+            for (const target of [
+              geometry.center!,
+              ...geometry.seats.slice(i + 1),
+            ]) {
+              expect(
+                overlaps(seat, target),
+                JSON.stringify({ phase, viewport, seat, target }),
+              ).toBe(false);
+            }
+            expect(seat.y).toBeGreaterThanOrEqual(geometry.table.y);
+            expect(seat.y + seat.height).toBeLessThanOrEqual(
+              geometry.table.y + geometry.table.height,
+            );
+          }
+        }
         for (const card of geometry.cards)
           for (const plaque of geometry.plaques)
             expect(
@@ -160,7 +195,11 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
               JSON.stringify({ players, phase, viewport, card, plaque }),
             ).toBe(false);
         for (const bet of geometry.bets)
-          for (const other of [...geometry.cards, ...geometry.plaques])
+          for (const other of [
+            ...geometry.cards,
+            ...geometry.labels,
+            ...geometry.bets.filter((b) => b !== bet),
+          ])
             expect(
               overlaps(bet, other),
               JSON.stringify({ players, phase, viewport, bet, other }),
@@ -170,7 +209,10 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
             Math.max(...geometry.board.map((c) => c.y)) -
               Math.min(...geometry.board.map((c) => c.y)),
           ).toBeLessThan(1);
-        const area = page.getByRole("region", { name: "行动区", exact: true });
+        const area = page.getByRole("region", {
+          name: "行动区",
+          exact: true,
+        });
         if (!hand.complete) {
           const box = await area.boundingBox();
           expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
@@ -192,5 +234,5 @@ test("rounded practice table uses safe live cards, exact bets and readable non-o
       });
     }
     expect(hand.complete).toBe(true);
-  }
-});
+  });
+}

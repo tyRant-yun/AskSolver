@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const base = process.argv[2] ?? fileURLToPath(new URL("../../site/samples/", import.meta.url));
+const base = process.argv[2] ?? fileURLToPath(new URL("../../tests/solver/fixtures/public-05/", import.meta.url));
 const data = async name => JSON.parse(await readFile(resolve(base, name + ".json"), "utf8"));
 const [flop, lock, faced] = await Promise.all(["bb77-root", "river-lock-root", "river-lock-bet"].map(data));
 assert.deepEqual(flop.actions, ["check","bet-to:563","bet-to:1688"]);

@@ -1,5 +1,7 @@
 import { studyTerm, studyText } from "../../i18n/study-copy";
-import { resultEv, resultFrequency } from "./result-display";
+// Preserve small signed contributions in the detailed accounting view.
+import { resultEv } from "./coach-display";
+import { resultFrequency } from "./result-display";
 import "./HuAttributionView.css";
 
 export const evOutcomes = [

@@ -87,6 +87,7 @@ const english = {
     "Used only for this question. The workbench stays unchanged.",
   带入问题: "Use in question",
   本轮已用时间: "Elapsed this turn",
+  "提问时的解库读数 · 正在整理讲解": "Archive readings at question time · Preparing explanation",
   "生成中的回答草稿 · 尚未核对": "Draft answer · not yet verified",
   "〔图片 ·": "[Image ·",
   未加载: "not loaded",

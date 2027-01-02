@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { projectEnv } from "../../runtime/project-env.ts";
 import { botPostflopConfiguration } from "../../runtime/game/bot-review-input.ts";
 import { positions } from "../../src/modules/play/seating.ts";
 import type {
@@ -75,8 +76,13 @@ test("PokerKit0.7.8 real sixmax prefixes reach all position-pair HU pots and pre
           }
   assert.equal(requests.length, 180);
   const run = spawnSync(
-    resolve(".venv-rules/Scripts/python.exe"),
-    [resolve("engines/rules/helper.py")],
+    projectEnv("PYTHON") ??
+      resolve(
+        process.platform === "win32"
+          ? ".venv-rules/Scripts/python.exe"
+          : ".venv-rules/bin/python",
+      ),
+    ["-B", resolve("engines/rules/helper.py")],
     {
       input:
         requests.map((request) => JSON.stringify(request)).join("\n") + "\n",
@@ -85,7 +91,7 @@ test("PokerKit0.7.8 real sixmax prefixes reach all position-pair HU pots and pre
       timeout: 30000,
     },
   );
-  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.status, 0, run.error?.message ?? run.stderr);
   const replies = run.stdout
     .trim()
     .split("\n")

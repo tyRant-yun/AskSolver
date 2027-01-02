@@ -1,0 +1,24 @@
+{
+  "upstream": "3b9426e242feb4b0a8ece7b5c95cfb60e19f33160e9eab063b30faf04179dcf0",
+  "hand": "42o",
+  "samples": [
+    {
+      "seed": "c4a-126285",
+      "boards": 2048,
+      "rounds": 128,
+      "check": 0.1038085,
+      "option": -0.0434055,
+      "change": -0.1472139,
+      "se": 0.0093053
+    },
+    {
+      "seed": "c4b-851362",
+      "boards": 4096,
+      "rounds": 256,
+      "check": 0.038089,
+      "option": -0.119583,
+      "change": -0.157672,
+      "se": 0.0064862
+    }
+  ]
+}

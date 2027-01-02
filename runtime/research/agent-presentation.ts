@@ -34,6 +34,27 @@ const source = (e: Event | undefined) =>
     ? { seq: e.seq, receiptSha256: e.receiptSha256 }
     : undefined;
 
+// Some providers emit the layout as a regular JSON code sample, without
+// the reserved fence. A stray declaration is neither prose nor consent to
+// render it. Keep arbitrary example JSON and other Markdown intact.
+function withoutStrayLayout(answer:string) {
+  function stray(body:string){
+    if(!/"blocks"\s*:/.test(body)||!/"version"\s*:/.test(body))return false;
+    try{
+      const v:unknown=JSON.parse(body.trim());
+      if(typeof v!=="object"||!v||!("version" in v)||!("blocks" in v))return false;
+      return v.version===1 && Array.isArray(v.blocks) &&
+        v.blocks.some(b=>typeof b==="object"&&b!==null&&["evidence","knowledge"].includes(b.kind));
+    }catch{return false}
+  }
+  const unwrapped=answer.replace(
+    /^[ \t]*\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)^[ \t]*\x60{3}[ \t]*\r?$/gim,
+    (code,body)=>stray(body)?"":code
+  );
+  return unwrapped.replace(/^[ \t]*(?:\x60)?(\{[^\n]*\})(?:\x60)?[ \t]*\r?$/gm,
+    (line,body)=>stray(body)?"":line);
+}
+
 // Optional, final-answer-only declaration; model prose remains a normal
 // Markdown answer. Never interpret model-supplied values or HTML as UI.
 export function extractPresentation(answer: string): {
@@ -42,7 +63,7 @@ export function extractPresentation(answer: string): {
 } {
   const fence = /^```asksolver-ui[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
   const blocks = [...answer.matchAll(fence)];
-  const remainder = answer.replace(fence, "");
+  const remainder = withoutStrayLayout(answer.replace(fence, ""));
   const unfinished = remainder.search(/^```asksolver-ui[ 	]*$/m);
   const cleaned = (
     unfinished >= 0 ? remainder.slice(0, unfinished) : remainder

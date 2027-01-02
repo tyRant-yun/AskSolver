@@ -131,7 +131,7 @@ export function priceResponse(
     curves: response,
     basis: "source",
     percent: (100 * raise) / total,
-    slowplayPct: preferences.premiumSlowplay ?? 20,
+    slowplayPct: preferences.premiumSlowplay ?? 5,
     individualSlowplay: preferences.individualSlowplay,
     overrides: preferences.reactionOverrides,
   });

@@ -70,6 +70,7 @@ test("output choice, existing receipts and a full read ban are independent", () 
     "频率是多少？不要计算 EV。",
     "不算 EV，只看跟注。",
     "不计算 EV。",
+    "请勿计算 EV。", "我不想计算 EV。", "请勿重算 EV。",
     "EV 别重算，可读缓存。",
     "只读已有的 EV。",
     "Do not calculate EV.",
@@ -84,6 +85,7 @@ test("output choice, existing receipts and a full read ban are independent", () 
   }
   for (const q of [
     "禁止读取 EV",
+    "请勿读取 EV。", "不要用 EV。", "请勿使用 EV。", "我不想查 EV。",
     "别查动作 EV，缓存里的也别用。",
     "EV 不能查，查权益就好。",
     "不要用已有 EV",

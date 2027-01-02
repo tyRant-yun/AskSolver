@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionLineReach } from "./action-line-reach";
-import { preflopSourceNames } from "./preflop-study";
+import { preflopSourceNames, samePreflopSource } from "./preflop-study";
+import { HuReferenceButton } from "./HuReference";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
 import { usePreflopStudy } from "./use-preflop-study";
 import { callAnalysis, connectAnalysis } from "./client";
 import { CardSlots } from "../../shared/CardSlots";
+import { isSetupEnglish } from "../../i18n/study-setup";
 import type {
   PreflopStudyHandoff,
   PreflopStudyNode,
@@ -91,7 +93,7 @@ function PreflopSourceWorkbench({
     ? secondary.value
     : undefined;
   const pair =
-    node && other
+    node && other && samePreflopSource(node.source, other.source)
       ? node.player === 0
         ? [node, other]
         : [other, node]
@@ -122,7 +124,7 @@ function PreflopSourceWorkbench({
       );
       if (
         !matches(data, dataset, prefix, seat) ||
-        data.source.blueprintHash !== node.source.blueprintHash
+        !samePreflopSource(data.source, node.source)
       )
         throw Error("行动线与当前翻前数据不一致");
       return data;
@@ -146,17 +148,22 @@ function PreflopSourceWorkbench({
     Number(value) >= 0.01 &&
     Number(value) <= 100000;
   const valid =
-    board.length === 3 && (!candidate || (useBb(pot) && useBb(stack)));
-  function navigate(next: number[]) {
+    board.length === 3 &&
+    board.every(Boolean) &&
+    (!candidate || (useBb(pot) && useBb(stack)));
+  function invalidateHandoff() {
     epoch.current++;
     setBusy(false);
+    setError("");
+  }
+  function navigate(next: number[]) {
+    invalidateHandoff();
     setPath(next);
     setPlayer(undefined);
     setHero("");
     setBoard([]);
     setPot("");
     setStack("");
-    setError("");
   }
   async function handoff() {
     if (!node || node.status !== "flop" || !valid || busy) return;
@@ -176,6 +183,16 @@ function PreflopSourceWorkbench({
             : undefined,
         },
       );
+      if (
+        !samePreflopSource(node.source, data.source) ||
+        JSON.stringify(data.path) !== JSON.stringify(path) ||
+        JSON.stringify(data.board) !== JSON.stringify(board) ||
+        data.pot !==
+          Math.round((candidate ? Number(pot) : node.potBb!) * 100) ||
+        data.stack !==
+          Math.round((candidate ? Number(stack) : node.stackBb!) * 100)
+      )
+        throw Error("HU 参考在交接前已更新，请重新加载并确认行动线");
       if (ticket === epoch.current) onHandoff(data);
     } catch (e) {
       if (ticket === epoch.current) setError(String(e));
@@ -196,7 +213,10 @@ function PreflopSourceWorkbench({
                 aria-label="翻牌底池（bb）"
                 inputMode="decimal"
                 value={pot}
-                onChange={(e) => setPot(e.target.value)}
+                onChange={(e) => {
+                  invalidateHandoff();
+                  setPot(e.target.value);
+                }}
               />
             </label>
             <label>
@@ -205,7 +225,10 @@ function PreflopSourceWorkbench({
                 aria-label="翻牌有效后手（bb）"
                 inputMode="decimal"
                 value={stack}
-                onChange={(e) => setStack(e.target.value)}
+                onChange={(e) => {
+                  invalidateHandoff();
+                  setStack(e.target.value);
+                }}
               />
             </label>
           </div>
@@ -215,7 +238,15 @@ function PreflopSourceWorkbench({
           交接双方范围、底池 {node?.potBb} bb、有效后手 {node?.stackBb} bb。
         </p>
       )}
-      <CardSlots label="选择翻牌" cards={board} count={3} onChange={setBoard} />
+      <CardSlots
+        label="选择翻牌"
+        cards={board}
+        count={3}
+        onChange={(cards) => {
+          invalidateHandoff();
+          setBoard(cards);
+        }}
+      />
       <button disabled={busy || !valid} onClick={() => void handoff()}>
         带入翻后研究
       </button>
@@ -249,11 +280,38 @@ function PreflopSourceWorkbench({
               </select>
             </label>
           ),
-          sourceNote: candidate
-            ? "研究候选 · 配置未核验 · 不用于评分"
-            : "候选参考 · 零抽水假设",
-          nodeTitle:
-            node?.status === "flop"
+          unavailable: main.error ? (
+            <section className="hu-empty" data-hu-unavailable>
+              <strong>
+                {isSetupEnglish()
+                  ? "The selected HU candidate could not be read."
+                  : "无法读取所选 HU 候选包"}
+              </strong>
+              <p>
+                {isSetupEnglish()
+                  ? "No frequencies or EV are available. You can inspect a separate offline model without changing the selected source."
+                  : "当前没有频率或 EV 数据。可查看独立的离线对照，所选来源保持不变。"}
+              </p>
+              <HuReferenceButton />
+              {path.length > 0 && (
+                <button type="button" onClick={() => navigate([])}>
+                  {isSetupEnglish() ? "Return to root" : "回到起点"}
+                </button>
+              )}
+            </section>
+          ) : undefined,
+          sourceNote: isSetupEnglish()
+            ? candidate
+              ? "HU candidate · depth and rake unknown · no grading"
+              : "HU 100 bb · assumes no rake · research only"
+            : candidate
+              ? "研究候选 · 配置未核验 · 不用于评分（深度与抽水未知）"
+              : "单挑 100bb · 零抽水假设 · 研究候选，非评分标准",
+          nodeTitle: main.error
+            ? isSetupEnglish()
+              ? "Unavailable"
+              : "来源不可用"
+            : node?.status === "flop"
               ? "等待翻牌"
               : node?.status === "fold"
                 ? "弃牌结束"
@@ -262,7 +320,10 @@ function PreflopSourceWorkbench({
                   : undefined,
           labelFor: (p) => (p === 0 ? "BB / OOP" : "SB / IP"),
           series,
-          rangeError: secondary.error,
+          rangeError:
+            node && other && !pair
+              ? "两席参考来源不一致，请重新加载"
+              : secondary.error,
           requestRanges: () => setWantBoth(true),
           loadActionLine,
         }}
@@ -312,7 +373,10 @@ function PreflopSourceWorkbench({
         onDepth={(d) => navigate(path.slice(0, d))}
         reportOpen={false}
         chance={node?.status === "flop" ? handoffForm : undefined}
-        onRefresh={() => reload((x) => x + 1)}
+        onRefresh={() => {
+          invalidateHandoff();
+          reload((x) => x + 1);
+        }}
       />
     </section>
   );
