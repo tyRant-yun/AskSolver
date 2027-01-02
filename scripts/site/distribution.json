@@ -1,29 +1,29 @@
 {
   "withdrawn": false,
   "release": {
-    "tag": "v0.6.0",
-    "file": "AskSolver-0.6.0-win-x64.exe",
-    "skill": "asksolver-research-0.6.0.zip",
-    "bytes": 283179849,
-    "sha256": "0b5f438345a86f0e1a0ac9ed0f69d7981ed63fb26aa159eb901e4553c83160f1",
+    "tag": "v0.6.1",
+    "file": "AskSolver-0.6.1-win-x64.exe",
+    "skill": "asksolver-research-0.6.1.zip",
+    "bytes": 284608266,
+    "sha256": "8286ddd576a6c621c014e328b84cdd4fe4a9a8a66e9cca4d19e27bae3b65ad22",
     "delta": {
-      "baseTag": "v0.5.4",
-      "base": "d9004a29869e16d8e1d99c80e96e9f89bbd07bac32c220ef6497e32291c2c4ea",
-      "targetTicketHash": "163bf4f5f700c1324397b76b89a293bdc1ae489c656ce8c1cbe70883656eb477",
-      "targetTag": "v0.6.0",
-      "targetZipHash": "9ed765bc4b3df8f8878e9bfda50b74eeab208d268a00942a8b10baa390518267",
-      "targetZipBytes": 278060549,
-      "bytes": 6859989,
-      "hash": "4d6a1a837ef85a1c860289e73a3758d35ae203bffaa711ee7e8d2abc171e258a",
-      "ticketHash": "2ff1f07f3ded707f640610f6e21c486da2e948c76eae03b3d6fabc88ce61506f"
+      "baseTag": "v0.6.0",
+      "base": "9ed765bc4b3df8f8878e9bfda50b74eeab208d268a00942a8b10baa390518267",
+      "targetTicketHash": "926c5dcfabb4c0e0ccfe5af4a5c21ed86023a1781540759efaee3f1151749685",
+      "targetTag": "v0.6.1",
+      "targetZipHash": "ad9ea0230f0962e350b01284084adc66fe089561f720379e7ae593205602ab2b",
+      "targetZipBytes": 279488966,
+      "bytes": 4380081,
+      "hash": "845dd8971e947bff2b283d5cd84e6913b2e9ffca6576414250b016fb108e08fa",
+      "ticketHash": "d9bfc57033cee95096953b2143db4a61c040831c04c29c018e2c31c8ef21c879"
     },
-    "label": "v0.6.0",
-    "source": "9d5a9f43a795a9da729b2beae918133334cc71c2",
-    "date": "2026-12-29",
+    "label": "v0.6.1",
+    "source": "458a3d9ce4aee5ae464e152cbeb0511b365a75d5",
+    "date": "2027-01-02",
     "platform": "Windows 11 x64",
     "signed": false,
     "manualInstall": true,
-    "skillSha256": "568e7a775819d8909615baf3ee7bdb1d7e36c67838ce78ef63b6ebb3097dd61e",
-    "serial": "7"
+    "skillSha256": "d570ed93d5417ca7decfde3c16b3299440de2ba4ecbe85fbea566386fef179b7",
+    "serial": "8"
   }
 }
